@@ -36,9 +36,7 @@ vi.mock("@/lib/db", async () => {
       set: (set: Fila) => {
         actualizaciones.push({ tabla, set });
         return {
-          where: () => ({
-            returning: () => Promise.resolve(encuentraLaFila ? [{ id: "x" }] : []),
-          }),
+          where: () => Promise.resolve([{ affectedRows: encuentraLaFila ? 1 : 0 }, []]),
         };
       },
     }),
@@ -48,7 +46,7 @@ vi.mock("@/lib/db", async () => {
 
 beforeAll(() => {
   process.env.APP_BASE_URL = "http://localhost:3000";
-  process.env.DATABASE_URL = "postgresql://t:t@localhost:5432/t";
+  process.env.DATABASE_URL = "mysql://t:t@localhost:3306/t";
   process.env.BETTER_AUTH_SECRET = "secret-de-test-suficiente";
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
   process.env.META_WEBHOOK_VERIFY_TOKEN = "verify-test";

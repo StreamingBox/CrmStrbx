@@ -19,15 +19,10 @@ export const PLACEHOLDER_PREFIX = "REEMPLAZA_";
 export const DEFAULT_DOMAIN = "localhost";
 
 /**
- * Los secretos que el arranque exige (src/lib/env.ts) más la contraseña de
- * Postgres del compose. El comando `openssl` es el que pedía la documentación:
+ * Los secretos que el arranque exige (src/lib/env.ts). El comando `openssl` es el que pedía la documentación:
  * `pnpm doctor` lo sugiere cuando falta uno en un `.env` que ya existe.
  */
 export const GENERATED_SECRETS = {
-  POSTGRES_PASSWORD: {
-    generate: () => randomBytes(24).toString("hex"),
-    openssl: "openssl rand -hex 24",
-  },
   BETTER_AUTH_SECRET: {
     generate: () => randomBytes(32).toString("base64"),
     openssl: "openssl rand -base64 32",
@@ -98,15 +93,6 @@ export function renderInitEnv(
       return `${key}=${secrets[key as GeneratedSecret]}`;
     }
     if (key in set) return `${key}=${set[key]}`;
-    if (key === "DATABASE_URL") {
-      // postgresql://usuario:REEMPLAZA_...@host:puerto/base → la misma
-      // contraseña que acaba de recibir POSTGRES_PASSWORD.
-      const url = /^(\w+:\/\/[^:/@]+:)REEMPLAZA_[^@]*(@.*)$/.exec(value);
-      if (url) {
-        generated.push(key);
-        return `${key}=${url[1]}${secrets.POSTGRES_PASSWORD}${url[2]}`;
-      }
-    }
     if (value.includes(PLACEHOLDER_PREFIX)) pending.push(key);
     return line;
   });

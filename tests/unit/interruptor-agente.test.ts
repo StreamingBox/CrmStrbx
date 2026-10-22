@@ -142,12 +142,14 @@ describe("PUT /api/agent/profile {enabled}", () => {
     vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch");
     vi.stubEnv("BOT_API_KEY", LLAVE);
     getBrainHealth.mockResolvedValue({ reachable: true, host: "nea:8000", checkedAt: "" });
+    cola.push([{ id: "agp_1" }]);
     const res = await encender(true);
     expect(res.status).toBe(200);
     expect(updates[0]).toMatchObject({ enabled: true });
   });
 
   it("apagar siempre se puede, sin preguntarle a nadie", async () => {
+    cola.push([{ id: "agp_1" }]);
     const res = await encender(false);
     expect(res.status).toBe(200);
     expect(updates[0]).toMatchObject({ enabled: false });

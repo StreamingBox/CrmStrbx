@@ -4,7 +4,7 @@ import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
 import { publish } from "@/server/events/bus";
 import { getCredentialsByPhoneNumberId } from "@/server/whatsapp/credentials";
-import { ensureAssetAvailable } from "@/server/whatsapp/media";
+import { ensureAssetAvailable, saveMediaFile } from "@/server/whatsapp/media";
 import type { Channel } from "@/lib/channels";
 import type {
   WebhookMediaPayload,
@@ -83,7 +83,7 @@ const BINARY_MEDIA_TYPES = new Set([
   "sticker",
 ] as const);
 
-type MediaInput = {
+export type MediaInput = {
   kind: (typeof schema.mediaAsset.$inferSelect)["kind"];
   waMediaId: string | null;
   mimeType: string | null;
@@ -91,6 +91,8 @@ type MediaInput = {
   caption: string | null;
   payload: unknown;
   fetchStatus: "available" | "pending";
+  /** Binario ya descargado por un transporte que no usa Graph API. */
+  data?: Buffer | Uint8Array;
 };
 
 /**
@@ -153,10 +155,24 @@ async function attachMediaAsset(
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
   try {
     const db = getDb();
-    const inserted = await db
+    let storagePath: string | null = null;
+    let fetchStatus = media.fetchStatus;
+    let fileSize: number | null = null;
+    const assetId = newId("mediaAsset");
+    if (media.data) {
+      storagePath = await saveMediaFile(
+        organizationId,
+        assetId,
+        media.data,
+        media.mimeType ?? undefined
+      );
+      fetchStatus = "available";
+      fileSize = media.data.byteLength;
+    }
+    await db
       .insert(schema.mediaAsset)
       .values({
-        id: newId("mediaAsset"),
+        id: assetId,
         organizationId,
         kind: media.kind,
         waMediaId: media.waMediaId,
@@ -164,9 +180,15 @@ async function attachMediaAsset(
         fileName: media.fileName,
         caption: media.caption,
         payload: media.payload ?? null,
-        fetchStatus: media.fetchStatus,
-      })
-      .returning();
+        storagePath,
+        fileSize,
+        fetchStatus,
+      });
+    const inserted = await db
+      .select()
+      .from(schema.mediaAsset)
+      .where(eq(schema.mediaAsset.id, assetId))
+      .limit(1);
     const asset = inserted[0];
     if (!asset) return null;
     await db
@@ -206,24 +228,36 @@ export async function getOrCreateContact(
 export async function getOrCreateConversation(
   organizationId: string,
   contactId: string,
-  opts?: { channel?: Channel; threadRef?: string | null }
+  opts?: {
+    channel?: Channel;
+    threadRef?: string | null;
+    whatsappWebAccountId?: string | null;
+  }
 ) {
   const db = getDb();
-  const inserted = await db
+  const channel = opts?.channel ?? "whatsapp";
+  const whatsappWebAccountId = opts?.whatsappWebAccountId ?? null;
+  const id = newId("conversation");
+  await db
     .insert(schema.conversation)
+    .ignore()
     .values({
-      id: newId("conversation"),
+      id,
       organizationId,
       contactId,
-      channel: opts?.channel ?? "whatsapp",
+      channel,
       channelThreadRef: opts?.threadRef ?? null,
+      whatsappWebAccountId,
       // 027: hereda la pausa del contacto en el mismo INSERT. Si se leyera
       // antes, cada mensaje entrante pagaría una consulta más, y entre la
       // lectura y la inserción cabría el primer turno del agente.
       aiEnabled: sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId}), true)`,
-    })
-    .onConflictDoNothing()
-    .returning();
+    });
+  const inserted = await db
+    .select()
+    .from(schema.conversation)
+    .where(eq(schema.conversation.id, id))
+    .limit(1);
   if (inserted[0]) return inserted[0];
 
   const rows = await db
@@ -233,7 +267,11 @@ export async function getOrCreateConversation(
       and(
         eq(schema.conversation.organizationId, organizationId),
         eq(schema.conversation.contactId, contactId),
-        eq(schema.conversation.isTest, false)
+        eq(schema.conversation.isTest, false),
+        eq(schema.conversation.channel, channel),
+        whatsappWebAccountId
+          ? eq(schema.conversation.whatsappWebAccountId, whatsappWebAccountId)
+          : sql`${schema.conversation.whatsappWebAccountId} is null`
       )
     )
     .limit(1);
@@ -350,43 +388,81 @@ async function ingestManualEcho(
   organizationId: string,
   echo: WebhookMessage
 ): Promise<void> {
-  const db = getDb();
   const identity = normalizeMx(echo.to!);
 
-  const { contact } = await getOrCreateContactByIdentity(organizationId, {
-    identity,
-    phone: identity,
-    waUserId: null,
-    profileName: null,
+  await ingestManualOutboundMessage({
+    organizationId,
+    identity: {
+      identity,
+      phone: identity,
+      waUserId: null,
+      profileName: null,
+    },
+    waMessageId: echo.id,
+    type: echo.type,
+    text: echo.text?.body ?? null,
+    timestamp: echo.timestamp,
+    media: mediaInputFrom(echo),
   });
-  const conversation = await getOrCreateConversation(organizationId, contact.id);
+}
 
-  const waTimestamp = toDate(echo.timestamp);
+/**
+ * Registra un mensaje saliente escrito manualmente por el dueño desde
+ * WhatsApp. Lo comparten el echo de Meta y el transporte WhatsApp Web para
+ * que ambos caminos tengan la misma idempotencia y publiquen la conversación.
+ */
+export async function ingestManualOutboundMessage(input: {
+  organizationId: string;
+  whatsappWebAccountId?: string | null;
+  identity: ResolvedIdentity;
+  waMessageId: string;
+  type: string;
+  text: string | null;
+  timestamp: string;
+  media?: MediaInput | null;
+}): Promise<void> {
+  const db = getDb();
+
+  const { contact } = await getOrCreateContactByIdentity(
+    input.organizationId,
+    input.identity
+  );
+  const conversation = await getOrCreateConversation(
+    input.organizationId,
+    contact.id,
+    { channel: input.identity.channel ?? "whatsapp", whatsappWebAccountId: input.whatsappWebAccountId }
+  );
+
+  const waTimestamp = toDate(input.timestamp);
 
   // Idempotencia dura: los mensajes ya registrados (o echoes repetidos) no
   // duplican efectos — mismo wa_message_id → sin inserción ni handoff extra.
-  const inserted = await db
+  const messageId = newId("message");
+  await db
     .insert(schema.message)
+    .ignore()
     .values({
-      id: newId("message"),
-      organizationId,
+      id: messageId,
+      organizationId: input.organizationId,
       conversationId: conversation.id,
-      waMessageId: echo.id,
+      waMessageId: input.waMessageId,
       direction: "out",
-      type: echo.type,
-      text: echo.text?.body ?? null,
+      type: input.type,
+      text: input.text,
       status: "sent",
       origin: "manual",
       waTimestamp,
-    })
-    .onConflictDoNothing({ target: [schema.message.waMessageId] })
-    .returning();
+    });
+  const inserted = await db
+    .select()
+    .from(schema.message)
+    .where(eq(schema.message.id, messageId))
+    .limit(1);
   const message = inserted[0];
   if (!message) return; // duplicado
 
-  const mediaInput = mediaInputFrom(echo);
-  const asset = mediaInput
-    ? await attachMediaAsset(organizationId, message.id, mediaInput)
+  const asset = input.media
+    ? await attachMediaAsset(input.organizationId, message.id, input.media)
     : null;
 
   // Solo lastMessageAt: un mensaje del negocio NUNCA abre la ventana de 24 h.
@@ -396,7 +472,17 @@ async function ingestManualEcho(
     .where(eq(schema.conversation.id, conversation.id));
 
   // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
-  const paused = await db
+  const openConversation = await db
+    .select({ id: schema.conversation.id })
+    .from(schema.conversation)
+    .where(
+      and(
+        eq(schema.conversation.id, conversation.id),
+        sql`${schema.conversation.handoffAt} is null`
+      )
+    )
+    .limit(1);
+  await db
     .update(schema.conversation)
     .set({
       aiEnabled: false,
@@ -409,22 +495,21 @@ async function ingestManualEcho(
         eq(schema.conversation.id, conversation.id),
         sql`${schema.conversation.handoffAt} is null`
       )
-    )
-    .returning();
-  if (paused[0]) {
+    );
+  if (openConversation[0]) {
     console.log(
       `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
     );
   }
 
-  publish(organizationId, {
+  publish(input.organizationId, {
     type: "message.new",
     data: {
       conversationId: conversation.id,
       message: serializeMessage(message, asset),
     },
   });
-  publish(organizationId, {
+  publish(input.organizationId, {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
   });
@@ -432,6 +517,7 @@ async function ingestManualEcho(
 
 export async function ingestInboundMessage(input: {
   organizationId: string;
+  whatsappWebAccountId?: string | null;
   identity: ResolvedIdentity;
   waMessageId: string;
   type: string;
@@ -453,7 +539,11 @@ export async function ingestInboundMessage(input: {
   const conversation = await getOrCreateConversation(
     organizationId,
     contact.id,
-    { channel: contact.channel, threadRef: input.threadRef ?? null }
+    {
+      channel: contact.channel,
+      threadRef: input.threadRef ?? null,
+      whatsappWebAccountId: input.whatsappWebAccountId,
+    }
   );
 
   // 016/018 — Si el mensaje viene de un anuncio, capturar su origen ANTES del
@@ -483,10 +573,12 @@ export async function ingestInboundMessage(input: {
   const waTimestamp = toDate(input.timestamp);
 
   // Idempotencia dura: mismo wa_message_id → sin efectos adicionales.
-  const inserted = await db
+  const messageId = newId("message");
+  await db
     .insert(schema.message)
+    .ignore()
     .values({
-      id: newId("message"),
+      id: messageId,
       organizationId,
       conversationId: conversation.id,
       waMessageId: input.waMessageId,
@@ -495,9 +587,12 @@ export async function ingestInboundMessage(input: {
       text: input.text,
       status: "delivered",
       waTimestamp,
-    })
-    .onConflictDoNothing({ target: [schema.message.waMessageId] })
-    .returning();
+    });
+  const inserted = await db
+    .select()
+    .from(schema.message)
+    .where(eq(schema.message.id, messageId))
+    .limit(1);
   const message = inserted[0];
   if (!message) return; // duplicado
 

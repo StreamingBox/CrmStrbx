@@ -181,10 +181,11 @@ export async function createSessionBooking(input: {
 
   let booking: BookingRow;
   try {
-    const inserted = await db
+    const bookingId = newId("booking");
+    await db
       .insert(schema.booking)
       .values({
-        id: newId("booking"),
+        id: bookingId,
         organizationId: input.organizationId,
         kind: "session",
         source: input.source === "ai" ? "ai" : "manual",
@@ -198,8 +199,12 @@ export async function createSessionBooking(input: {
         connector: settings.connector,
         isTest,
         notes: input.notes ?? null,
-      })
-      .returning();
+      });
+    const inserted = await db
+      .select()
+      .from(schema.booking)
+      .where(eq(schema.booking.id, bookingId))
+      .limit(1);
     booking = inserted[0]!;
   } catch (err) {
     // REGLA 2 (segunda mitad): la llave única cierra la carrera exacta. Dos
@@ -260,18 +265,23 @@ export async function createBlock(input: {
   }
   const db = getDb();
   try {
-    const inserted = await db
+    const id = newId("booking");
+    await db
       .insert(schema.booking)
       .values({
-        id: newId("booking"),
+        id,
         organizationId: input.organizationId,
         kind: "block",
         source: "manual",
         scheduledAt: new Date(input.startUtc),
         durationMinutes: input.durationMinutes,
         notes: input.notes ?? null,
-      })
-      .returning();
+      });
+    const inserted = await db
+      .select()
+      .from(schema.booking)
+      .where(eq(schema.booking.id, id))
+      .limit(1);
     const block = inserted[0]!;
     publish(input.organizationId, {
       type: "booking.updated",
@@ -311,11 +321,15 @@ export async function rescheduleBooking(input: {
 
   let next: BookingRow;
   try {
-    const updated = await db
+    await db
       .update(schema.booking)
       .set({ scheduledAt: new Date(slot.startUtc), updatedAt: new Date() })
+      .where(eq(schema.booking.id, booking.id));
+    const updated = await db
+      .select()
+      .from(schema.booking)
       .where(eq(schema.booking.id, booking.id))
-      .returning();
+      .limit(1);
     next = updated[0]!;
   } catch (err) {
     if (isUniqueViolation(err)) {
@@ -574,11 +588,15 @@ async function persistDelivery(
   }
 ): Promise<BookingRow> {
   const db = getDb();
-  const rows = await db
+  await db
     .update(schema.booking)
     .set({ ...values, updatedAt: new Date() })
+    .where(eq(schema.booking.id, bookingId));
+  const rows = await db
+    .select()
+    .from(schema.booking)
     .where(eq(schema.booking.id, bookingId))
-    .returning();
+    .limit(1);
   return rows[0]!;
 }
 
@@ -767,16 +785,17 @@ export async function hasActiveBooking(
   return rows.length > 0;
 }
 
-/** 23505 = unique_violation de Postgres. */
 function isUniqueViolation(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const code = (err as { code?: unknown }).code;
-  if (code === "23505") return true;
+  if (code === "23505" || code === "ER_DUP_ENTRY" || code === "1062") return true;
   // Drizzle envuelve el error del driver: el código real viaja en `cause`.
   const cause = (err as { cause?: unknown }).cause;
   return (
     typeof cause === "object" &&
     cause !== null &&
-    (cause as { code?: unknown }).code === "23505"
+    ((cause as { code?: unknown }).code === "23505" ||
+      (cause as { code?: unknown }).code === "ER_DUP_ENTRY" ||
+      (cause as { errno?: unknown }).errno === 1062)
   );
 }

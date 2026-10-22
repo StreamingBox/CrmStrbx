@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -180,7 +181,9 @@ export function ContactsClient() {
                 <div className="min-w-[60%] flex-1 sm:min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-medium">
-                      {c.name}
+                      {c.clientNumber !== null
+                        ? `${c.countryFlag ? `${c.countryFlag} ` : ""}${formatContactNumber(c.clientNumber)}`
+                        : c.name}
                     </span>
                     {c.priority && <PriorityBadge value={c.priority} />}
                     {c.stageName && (
@@ -208,7 +211,7 @@ export function ContactsClient() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {formatPhone(c.phone)}
+                    {c.clientNumber !== null ? `${c.name} · ` : ""}{formatPhone(c.phone)}
                     {c.notes ? ` · ${c.notes.slice(0, 60)}` : ""}
                   </p>
                 </div>

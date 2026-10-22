@@ -8,6 +8,7 @@ import { normalizeMx } from "@/lib/meta/client";
 import { digitsOnly, normalizeText } from "@/lib/search";
 import { serializeContact } from "@/server/contacts";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
+import { reserveContactNumbers } from "@/server/contact-number";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,9 @@ export const GET = withAuth(async (session, req: Request) => {
           qDigits.length >= 3
             ? sql`regexp_replace(coalesce(${schema.contact.phone}, ''), '\\D', '', 'g')
                   like ${`%${qDigits}%`}`
+            : undefined,
+          qDigits.length >= 1
+            ? sql`cast(coalesce(${schema.contact.clientNumber}, 0) as char) like ${`%${qDigits}%`}`
             : undefined
         )
       : undefined;
@@ -126,29 +130,41 @@ export const POST = withAuth(async (session, req: Request) => {
   const db = getDb();
   // 003: la identidad WhatsApp se deriva del teléfono normalizado.
   const phone = normalizeMx(body.data.phone);
-  const inserted = await db
+  const existing = await db
+    .select({ id: schema.contact.id })
+    .from(schema.contact)
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        session.organizationId,
+        eq(schema.contact.channel, "whatsapp"),
+        eq(schema.contact.waIdentity, phone)
+      )
+    )
+    .limit(1);
+  if (existing[0]) {
+    return apiError(409, "duplicate", "Ya existe un contacto con ese teléfono");
+  }
+
+  const id = newId("contact");
+  await db
     .insert(schema.contact)
+    .ignore()
     .values({
-      id: newId("contact"),
+      id,
       organizationId: session.organizationId,
       name: body.data.name,
+      clientNumber: await reserveContactNumbers(session.organizationId),
       phone,
       waIdentity: phone,
       notes: body.data.notes ?? null,
       source: body.data.source ?? null,
-    })
-    // El canal entra en el target porque entra en el índice único desde 014
-    // (`contact_org_channel_identity_uq`). Postgres exige que el ON CONFLICT
-    // nombre EXACTAMENTE las columnas de un índice existente: sin `channel`,
-    // el alta manual falla con "no unique or exclusion constraint matching".
-    .onConflictDoNothing({
-      target: [
-        schema.contact.organizationId,
-        schema.contact.channel,
-        schema.contact.waIdentity,
-      ],
-    })
-    .returning();
+    });
+  const inserted = await db
+    .select()
+    .from(schema.contact)
+    .where(eq(schema.contact.id, id))
+    .limit(1);
   if (!inserted[0]) {
     return apiError(409, "duplicate", "Ya existe un contacto con ese teléfono");
   }

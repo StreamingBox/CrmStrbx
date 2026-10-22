@@ -46,10 +46,12 @@ export async function registrarAnuncioDeOrigen(input: {
 }): Promise<void> {
   const db = getDb();
   const a = anuncioParaGuardar(input.anuncio);
-  const creadas = await db
+  const id = newId("adAttribution");
+  await db
     .insert(schema.adAttribution)
+    .ignore()
     .values({
-      id: newId("adAttribution"),
+      id,
       organizationId: input.organizationId,
       contactId: input.contactId,
       conversationId: input.conversationId,
@@ -61,14 +63,12 @@ export async function registrarAnuncioDeOrigen(input: {
       body: a.body,
       mediaType: a.mediaType,
       raw: a.raw,
-    })
-    .onConflictDoNothing({
-      target: [
-        schema.adAttribution.organizationId,
-        schema.adAttribution.conversationId,
-      ],
-    })
-    .returning({ id: schema.adAttribution.id });
+    });
+  const creadas = await db
+    .select({ id: schema.adAttribution.id })
+    .from(schema.adAttribution)
+    .where(eq(schema.adAttribution.id, id))
+    .limit(1);
 
   // Solo la fila nueva baja imagen: una reentrega no dispara otra descarga.
   if (creadas[0] && a.sourceId && a.imageUrl) {

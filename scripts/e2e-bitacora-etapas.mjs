@@ -10,7 +10,7 @@
  * Uso: node --env-file=.env scripts/e2e-bitacora-etapas.mjs
  * Requiere: app corriendo (pnpm dev) con WA_MOCK_ENABLED=true y BD migrada.
  */
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const PN = "PN-BIT-1";
@@ -57,13 +57,14 @@ async function api(path, opts = {}) {
 }
 
 // TimeZone UTC: invariante de tiempo del proyecto (ver src/lib/db/index.ts).
-const sql = postgres(process.env.DATABASE_URL, {
-  max: 1,
-  onnotice: () => {},
-  connection: { TimeZone: "UTC" },
-});
-const eventosDe = (leadId) =>
-  sql`select * from lead_stage_event where lead_id = ${leadId} order by occurred_at asc, created_at asc`;
+const sql = await mysql.createConnection(process.env.DATABASE_URL);
+const eventosDe = async (leadId) => {
+  const [rows] = await sql.execute(
+    "select * from lead_stage_event where lead_id = ? order by occurred_at asc, created_at asc",
+    [leadId]
+  );
+  return rows;
+};
 
 console.log("== Setup ==");
 const email = "e2e@vocero.test";
@@ -189,13 +190,14 @@ ok(
 console.log("\n== La base tampoco lo permite (no depende de la ruta) ==");
 let rechazadoPorLaBase = false;
 try {
-  await sql`
-    insert into lead_stage_event (id, organization_id, lead_id, contact_id,
+  await sql.execute(
+    `insert into lead_stage_event (id, organization_id, lead_id, contact_id,
       to_stage_name, to_stage_kind, source, approximate)
-    values (${"lse_probe_" + S}, ${ultimo.organization_id}, ${lead.id},
-      ${ultimo.contact_id}, 'Perdido', 'lost', 'dueno', false)`;
+     values (?, ?, ?, ?, 'Perdido', 'lost', 'dueno', false)`,
+    ["lse_probe_" + S, ultimo.organization_id, lead.id, ultimo.contact_id]
+  );
 } catch (err) {
-  rechazadoPorLaBase = String(err).includes("lse_loss_reason_ck");
+  rechazadoPorLaBase = String(err?.sqlMessage ?? err).includes("lse_loss_reason_ck");
 }
 ok(
   "un INSERT directo de 'perdido' sin motivo lo rechaza el CHECK",

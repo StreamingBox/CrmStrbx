@@ -6,6 +6,7 @@ import { ChevronLeft, PanelRight } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import type { ConversationDto, MessageDto } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
 import { useEvents } from "@/components/use-events";
@@ -166,6 +167,8 @@ export function InboxClient({
     },
     onConversationUpdated: () => {
       void refetchConversations();
+      // Un archivo recibido puede terminar de descargarse después del mensaje.
+      if (selectedIdRef.current) void refetchMessages(selectedIdRef.current);
       // El agente movió de etapa o cambió el handoff: refresca el panel en vivo.
       setDetailRev((v) => v + 1);
     },
@@ -363,25 +366,31 @@ export function InboxClient({
                 <div className="min-w-0">
                   <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold leading-tight tracking-tight">
                     {multiChannel && <ChannelBadge channel={selected.channel} />}
-                    <span className="truncate">{selected.contact.name}</span>
+                    <span className="truncate">
+                      {selected.contact.clientNumber !== null
+                        ? `${selected.contact.countryFlag ? `${selected.contact.countryFlag} ` : ""}${formatContactNumber(selected.contact.clientNumber)}`
+                        : selected.contact.name}
+                    </span>
                   </p>
                   <p
                     className={cn(
                       "mt-0.5 font-mono text-[10.5px] tracking-[0.04em]",
-                      selected.windowOpen
+                      selected.windowPolicyApplies && selected.windowOpen
                         ? "font-medium text-success-text"
-                        : selected.humanWindow?.open
+                        : selected.windowPolicyApplies && selected.humanWindow?.open
                           ? "font-medium text-info-text"
                           : "text-text-3"
                     )}
                   >
-                    {selected.windowOpen
+                    {selected.windowPolicyApplies && selected.windowOpen
                       ? "ventana abierta"
-                      : selected.humanWindow?.open
+                      : selected.windowPolicyApplies && selected.humanWindow?.open
                         ? // 024: pasadas 24 h en Instagram o Messenger solo
                           // contesta una persona. No se llama «atención
                           // humana»: eso ya es el traspaso, con la IA en pausa.
                           "ventana humana"
+                        : selected.whatsappAccount
+                        ? `${selected.whatsappAccount.label}${selected.whatsappAccount.phone ? ` · +${selected.whatsappAccount.phone}` : ""}`
                         : selected.contact.phone
                         ? formatPhone(selected.contact.phone)
                         : // Instagram no tiene teléfono: decir "Sin teléfono"

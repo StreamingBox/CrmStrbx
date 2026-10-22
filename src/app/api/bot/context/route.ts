@@ -4,8 +4,7 @@ import { apiError } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { serializeFicha } from "@/server/bot/ficha";
 import { findContactByIdentity } from "@/server/inbox/identity";
-import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
-import { windowMsFor } from "@/server/channels/capabilities";
+import { conversationWindowPolicy } from "@/server/inbox/window-policy";
 import { citasParaContexto } from "@/server/agenda/context";
 import { anuncioDelContacto } from "@/server/attribution/store";
 
@@ -116,6 +115,11 @@ export async function GET(req: Request) {
     anuncioDelContacto(organizationId, contact.id),
   ]);
 
+  const window = conversationWindowPolicy(
+    conversation.channel,
+    conversation.lastInboundAt
+  );
+
   return Response.json({
     contact: {
       id: contact.id,
@@ -134,17 +138,8 @@ export async function GET(req: Request) {
       // aunque el flag siga en true.
       aiEnabled: conversation.aiEnabled && !conversation.handoffAt,
       handoffAt: conversation.handoffAt?.toISOString() ?? null,
-      // 022: la ventana es la del canal de la conversación.
-      windowOpen: isWindowOpen(
-        conversation.lastInboundAt,
-        new Date(),
-        windowMsFor(conversation.channel)
-      ),
-      windowRemainingMs: windowRemainingMs(
-        conversation.lastInboundAt,
-        new Date(),
-        windowMsFor(conversation.channel)
-      ),
+      windowOpen: window.open,
+      windowRemainingMs: window.remainingMs,
     },
     lead: leadRows[0]
       ? { id: leadRows[0].lead.id, stageName: leadRows[0].stage.name }

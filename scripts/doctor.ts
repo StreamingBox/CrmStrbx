@@ -75,9 +75,7 @@ if (!env) {
   section("Adjuntos", [await checkMediaDir(env.MEDIA_DIR), ...(bucket ? [bucket] : [])]);
   if (db.status === "ok") {
     section("WhatsApp", await checkWhatsApp());
-    await getSql()
-      .end({ timeout: 1 })
-      .catch(() => {});
+    await getSql().end().catch(() => {});
   } else {
     section("WhatsApp", [
       skip("WhatsApp", "sin base de datos no se pueden leer las conexiones guardadas"),

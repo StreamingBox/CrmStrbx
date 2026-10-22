@@ -16,6 +16,7 @@ const SEND_ERROR_STATUS: Record<SendError["code"], number> = {
   text_too_long: 422,
   meta_error: 422,
   meta_unavailable: 503,
+  whatsapp_web_error: 502,
   upload_failed: 502,
 };
 

@@ -5,6 +5,10 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { verifyCalendar } from "./calendar-verifiers";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
+import {
+  whatsappWebEnabled,
+  whatsappWebSnapshots,
+} from "@/server/whatsapp-web/client";
 
 /**
  * Qué le falta a esta instancia para que el agente conteste (issue #86).
@@ -74,6 +78,11 @@ export async function onboardingStatus(
     .from(schema.metaCredentials)
     .where(scoped(schema.metaCredentials.organizationId, organizationId))
     .limit(1);
+  const whatsappWeb = whatsappWebEnabled() ? whatsappWebSnapshots() : [];
+  const whatsappReady =
+    channel?.status === "connected" || whatsappWeb.some((account) => account.state === "ready");
+  const whatsappWebReady = whatsappWeb.some((account) => account.state === "ready");
+  const whatsappWebAuthFailure = whatsappWeb.some((account) => account.state === "auth_failure");
   const ia = await estadoIaDe(organizationId);
 
   const steps: ReadinessStep[] = [
@@ -98,16 +107,21 @@ export async function onboardingStatus(
     {
       key: "whatsapp",
       label: "WhatsApp",
-      status: channel?.status === "connected" ? "ready" : "pending",
-      nextAction:
-        channel?.status === "connected"
-          ? "Número conectado"
+      status: whatsappReady ? "ready" : "pending",
+      nextAction: whatsappReady
+        ? whatsappWebReady
+          ? "Número vinculado por WhatsApp Web"
+          : "Número conectado"
+        : whatsappWebAuthFailure
+          ? "Vuelve a escanear el código QR"
           : channel
             ? "Vuelve a conectar el número con un token vigente"
             : "Vincular tu número",
       href: "/settings/whatsapp",
       problem:
-        channel?.status === "reconnect_required"
+        whatsappWebAuthFailure
+          ? "Una o más sesiones de WhatsApp Web necesitan reconectarse."
+          : channel?.status === "reconnect_required"
           ? "Meta dejó de aceptar el token de WhatsApp: vuelve a conectar el número."
           : null,
     },

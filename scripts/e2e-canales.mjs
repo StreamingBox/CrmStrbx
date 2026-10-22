@@ -17,7 +17,7 @@
  * Sale con código 1 si algún check falla. Guion: tests/e2e/us-canales.md.
  */
 import { createHmac } from "node:crypto";
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const VERIFY_TOKEN = process.env.META_WEBHOOK_VERIFY_TOKEN ?? "";
@@ -272,16 +272,16 @@ async function enReposo(S) {
     ok("DATABASE_URL para leer la base", false);
     return;
   }
-  const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  const sql = await mysql.createConnection(process.env.DATABASE_URL);
   try {
     for (const tabla of ["instagram_credentials", "messenger_credentials", "tiktok_credentials"]) {
-      const [f] = await sql`
-        select
-          count(*) filter (where webhook_secret is not null)::int as en_claro,
-          count(*) filter (where source = 'zernio' and (webhook_secret_cipher is null
-            or webhook_secret_iv is null or webhook_secret_tag is null))::int as sin_cifrar,
-          count(*) filter (where ${S ?? "∅"}::text <> '' and t::text like '%' || ${S ?? "∅"}::text || '%')::int as con_el_secreto
-        from ${sql(tabla)} t`;
+      const [rows] = await sql.query(`select * from \`${tabla}\``);
+      const f = {
+        en_claro: rows.filter((row) => row.webhook_secret != null).length,
+        sin_cifrar: rows.filter((row) => row.source === "zernio" &&
+          (row.webhook_secret_cipher == null || row.webhook_secret_iv == null || row.webhook_secret_tag == null)).length,
+        con_el_secreto: S ? rows.filter((row) => JSON.stringify(row).includes(S)).length : 0,
+      };
       ok(
         `${tabla}: sin secreto en claro, cifrado en las de Zernio, y la fila no lo contiene`,
         f.en_claro === 0 && f.sin_cifrar === 0 && f.con_el_secreto === 0,

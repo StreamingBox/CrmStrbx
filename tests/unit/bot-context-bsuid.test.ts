@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { findContactByIdentity, parseIdentity } from "@/server/inbox/identity";
 
 /**
@@ -37,7 +37,7 @@ function base(resultados: unknown[][]) {
   return wheres;
 }
 
-const sqlDe = (w: SQL) => new PgDialect().sqlToQuery(w);
+const sqlDe = (w: SQL) => new MySqlDialect().sqlToQuery(w);
 
 const CONTACTO = { id: "ct_tel", waIdentity: "525550001234", waUserId: "MX.bsu.1" };
 
@@ -81,8 +81,8 @@ describe("findContactByIdentity", () => {
     expect(wheres).toHaveLength(2);
     // La segunda es la regla de la ingesta: por wa_user_id, solo WhatsApp.
     const q = sqlDe(wheres[1]!);
-    expect(q.sql).toContain('"wa_user_id" = ');
-    expect(q.sql).toContain('"channel" = ');
+    expect(q.sql).toContain("`wa_user_id` = ");
+    expect(q.sql).toContain("`channel` = ");
     expect(q.params).toEqual(expect.arrayContaining(["org_1", "whatsapp", "MX.bsu.1"]));
   });
 

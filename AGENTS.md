@@ -11,10 +11,10 @@ de skills, scripts ni plugins de ningún asistente.
 ## Principios inviolables
 
 - **Una instancia = un negocio.** Self-hosted; aun así, toda tabla de dominio lleva `organization_id` y toda consulta pasa por `scoped()`.
-- **Solo WhatsApp Cloud API oficial.** Nada de Baileys ni sesiones web. Todo tráfico a Meta pasa por `src/lib/meta/client.ts`.
+- **Transporte WhatsApp explícito.** `meta` usa la Cloud API oficial y `web` permite varias sesiones QR persistentes para pruebas. Cada conversación QR conserva la línea que la recibió y responde por esa misma sesión. El modo QR no es la API oficial y puede provocar restricciones; no debe usarse con números críticos. El modo elegido vive en `WHATSAPP_TRANSPORT` y los adaptadores están separados.
 - **Secretos cifrados en reposo** (AES-256-GCM, `src/lib/crypto/`); jamás al cliente ni a logs. Los tokens de WhatsApp y del proveedor de IA solo enseñan sus últimos 4.
 - **El token de WhatsApp nunca sale del CRM.** Un bot externo conversa a través de `/api/bot/*`, no con Meta.
-- **Soberanía.** El núcleo depende solo de Postgres + WhatsApp Cloud API + un proveedor LLM OpenRouter-compatible opcional. Cualquier tercero entra como conector opcional tras bandera, apagado por defecto (`docs/adr-001-canales-opcionales.md`, `docs/adr-002-conectores-de-agenda.md`).
+- **Soberanía.** El núcleo depende de Postgres + el transporte WhatsApp elegido (`meta` o el conector QR experimental `web`) + un proveedor LLM OpenRouter-compatible opcional. El modo QR queda apagado salvo que `WHATSAPP_TRANSPORT=web` lo active de forma deliberada.
 - **Español** en código, comentarios, UI y documentación.
 - La autoridad máxima es `.specify/memory/constitution.md`; ante un conflicto, gana la constitución.
 
@@ -100,7 +100,7 @@ Apagada, cada superficie responde 404 (no 403). El despliegue en producción est
 | `tiktok/` | 022 — Adaptador del canal de TikTok (solo Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `onboarding/` | Guía de inicio: perfil, IA, WhatsApp, «Conecta tu agente» (opcional: despacho configurado y `/health` sano; sin él, bandeja manual) y, con `AGENDA`, agenda; los pasos que ve el dueño y si la guía es la primera pantalla (`guideFirst`: una bandeja manual no se queda atrapada) | `status.ts`, `guide.ts`, `calendar-verifiers.ts` |
 | `seed/` | Negocio demo idempotente «Ferretería El Martillo» | `demo.ts` |
-| `whatsapp/` | Credenciales cifradas, prueba de conexión y suscripción del webhook, media, plantillas | `credentials.ts`, `connect.ts`, `media.ts`, `templates.ts` |
+| `whatsapp/` y `whatsapp-web/` | Transporte Cloud API (credenciales, webhook, media, plantillas) y transporte QR experimental (sesión persistente, QR, ingesta y envío) | `src/server/whatsapp/` y `src/server/whatsapp-web/` |
 | `zernio/` | Transporte y firma de la API unificada de Zernio; reparte cada evento al canal que toca. 023 — resuelve la cuenta contra `GET /accounts` al guardar, da de alta el webhook limitado a las cuentas de la organización, y verifica la firma contra los secretos guardados y los que Zernio tiene para esta instancia. 030 — el secreto de firma se guarda cifrado, como el token; el arranque cifra el que una versión anterior dejó en claro | `index.ts`, `dispatch.ts`, `cuentas.ts`, `webhooks.ts`, `conexiones.ts`, `guardar.ts`, `secreto-guardado.ts` |
 
 Sueltos: `contacts.ts` (serialización), `contact-source.ts` (fuente del prospecto), `branding.ts` (marca guardada en la organización), `health.ts` (lo que responde `/api/health`: BD, versión, banderas activas, `mediaWritable`), `media-dir.ts` (sondeo de escritura de donde se guardan los adjuntos —`MEDIA_DIR` o, con `MEDIA_STORE=bucket`, el bucket—, cacheado 60 s; lo comparten el arranque y el health).

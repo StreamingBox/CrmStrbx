@@ -1,0 +1,87 @@
+import { z } from "zod";
+import { apiError, parseBody, withAuth } from "@/lib/api";
+import {
+  createWhatsappWebAccount,
+  getWhatsappWebAccount,
+  listWhatsappWebAccounts,
+  setWhatsappWebAccountAutoConnect,
+} from "@/server/whatsapp-web/accounts";
+import {
+  startWhatsappWeb,
+  stopWhatsappWeb,
+  whatsappWebEnabled,
+  whatsappWebSnapshot,
+} from "@/server/whatsapp-web/client";
+
+export const dynamic = "force-dynamic";
+
+const accountBody = z.object({ accountId: z.string().min(1).optional() });
+
+export const GET = withAuth(async (session) => {
+  const records = await listWhatsappWebAccounts(session.organizationId);
+  const accounts = [];
+  for (const record of records) {
+    let connection = whatsappWebSnapshot(record.id);
+    // Cada fila recuerda su preferencia; una cuenta desconectada a mano nunca
+    // se reinicia al consultar la pantalla.
+    if (
+      whatsappWebEnabled() &&
+      record.autoConnect &&
+      connection.state === "disconnected" &&
+      !connection.error
+    ) {
+      try {
+        connection = await startWhatsappWeb(session.organizationId, record.id);
+      } catch (error) {
+        connection = { ...connection, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    accounts.push({
+      ...connection,
+      phone: connection.phone ?? record.phone,
+      label: record.label,
+      autoConnect: record.autoConnect,
+    });
+  }
+  return Response.json({ accounts });
+});
+
+export const POST = withAuth(async (session, req: Request) => {
+  const body = await parseBody(req, accountBody);
+  if (!body.ok) return body.response;
+
+  const existing = body.data.accountId
+    ? await getWhatsappWebAccount(session.organizationId, body.data.accountId)
+    : null;
+  if (body.data.accountId && !existing) {
+    return apiError(404, "not_found", "No se encontró esa cuenta de WhatsApp");
+  }
+  const accountId = existing?.id ?? (await createWhatsappWebAccount(session.organizationId)).id;
+  const account = await getWhatsappWebAccount(session.organizationId, accountId);
+  if (!account) return apiError(500, "whatsapp_account_error", "No se pudo guardar la cuenta");
+  await setWhatsappWebAccountAutoConnect(session.organizationId, accountId, true);
+
+  try {
+    const connection = await startWhatsappWeb(session.organizationId, account.id);
+    return Response.json({
+      account: { ...connection, label: account.label, autoConnect: true },
+    });
+  } catch (error) {
+    return apiError(
+      409,
+      "whatsapp_web_unavailable",
+      error instanceof Error ? error.message : "No se pudo iniciar WhatsApp Web"
+    );
+  }
+});
+
+export const DELETE = withAuth(async (session, req: Request) => {
+  const body = await parseBody(req, accountBody.required());
+  if (!body.ok) return body.response;
+  const account = await getWhatsappWebAccount(session.organizationId, body.data.accountId);
+  if (!account) return apiError(404, "not_found", "No se encontró esa cuenta de WhatsApp");
+
+  await setWhatsappWebAccountAutoConnect(session.organizationId, account.id, false);
+  await stopWhatsappWeb(account.id, true);
+  return Response.json({ ok: true, accountId: account.id });
+});

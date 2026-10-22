@@ -3,9 +3,10 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import type { ImportRow } from "@/lib/contact-import";
+import { reserveContactNumbers } from "@/server/contact-number";
 
-/** Postgres admite ~65k parámetros por consulta; con margen de sobra. */
-const CHUNK = 500;
+/** El límite práctico de placeholders de MariaDB es menor que en Postgres. */
+const CHUNK = 250;
 
 function chunks<T>(items: T[]): T[][] {
   const out: T[][] = [];
@@ -80,27 +81,26 @@ export async function importContacts(
     const fresh = batch.filter((r) => !known.has(r.phone));
     let insertedIds: string[] = [];
     if (fresh.length > 0) {
-      const inserted = await db
+      const firstNumber = await reserveContactNumbers(organizationId, fresh.length);
+      const payload = fresh.map((r, index) => ({
+        id: newId("contact"),
+        organizationId,
+        name: r.name,
+        clientNumber: firstNumber + index,
+        nameSource: r.name === r.phone ? ("perfil" as const) : ("manual" as const),
+        phone: r.phone,
+        waIdentity: r.phone,
+        aiPaused: opts.aiPaused,
+      }));
+      await db
         .insert(schema.contact)
-        .values(
-          fresh.map((r) => ({
-            id: newId("contact"),
-            organizationId,
-            name: r.name,
-            nameSource: r.name === r.phone ? ("perfil" as const) : ("manual" as const),
-            phone: r.phone,
-            waIdentity: r.phone,
-            aiPaused: opts.aiPaused,
-          }))
-        )
-        .onConflictDoNothing({
-          target: [
-            schema.contact.organizationId,
-            schema.contact.channel,
-            schema.contact.waIdentity,
-          ],
-        })
-        .returning({ id: schema.contact.id });
+        .ignore()
+        .values(payload)
+        ;
+      const inserted = await db
+        .select({ id: schema.contact.id })
+        .from(schema.contact)
+        .where(inArray(schema.contact.id, payload.map((r) => r.id)));
       insertedIds = inserted.map((c) => c.id);
       created += insertedIds.length;
       // Carrera con la ingesta: alguien escribió entre el SELECT y el INSERT.

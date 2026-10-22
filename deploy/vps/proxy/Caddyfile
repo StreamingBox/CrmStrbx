@@ -1,0 +1,4 @@
+crm.strbx.com.co {
+	encode zstd gzip
+	reverse_proxy crm:3000
+}

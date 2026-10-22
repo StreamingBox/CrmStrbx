@@ -23,6 +23,24 @@ set -u
 
 APP_USER=vocero
 
+install_whatsapp_browser() {
+  [ "${WHATSAPP_TRANSPORT:-}" = "web" ] || return 0
+  if command -v chromium-browser >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-headless-shell >/dev/null 2>&1; then
+    return 0
+  fi
+
+  echo "[entrypoint] Instalando Chromium headless para WhatsApp Web..." >&2
+  apk add --no-cache chromium-headless-shell nss freetype harfbuzz ca-certificates ttf-freefont ||
+    warn "no se pudo instalar Chromium; WhatsApp Web no podrá iniciar"
+
+  if [ -x /usr/bin/chromium-headless-shell ]; then
+    ln -sf /usr/bin/chromium-headless-shell /usr/bin/chromium-browser
+    if [ "${PUPPETEER_EXECUTABLE_PATH:-/usr/bin/chromium-browser}" = "/usr/bin/chromium-browser" ]; then
+      export PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+    fi
+  fi
+}
+
 # Vacía cuenta como ausente, igual que en la app (src/lib/env.ts): un panel que
 # inyecta MEDIA_DIR="" no debe mandar los archivos fuera del volumen.
 : "${MEDIA_DIR:=/data/media}"
@@ -42,6 +60,7 @@ fix_owner() {
 }
 
 if [ "$(id -u)" = "0" ]; then
+  install_whatsapp_browser
   mkdir -p "$MEDIA_DIR" || warn "no se pudo crear MEDIA_DIR=$MEDIA_DIR"
   fix_owner /data
   case "$MEDIA_DIR" in

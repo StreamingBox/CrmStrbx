@@ -1,8 +1,9 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
+import { reserveContactNumbers } from "@/server/contact-number";
 import type { WebhookMessage, WebhookValue } from "@/server/inbox/webhook";
 
 /**
@@ -35,6 +36,8 @@ export type ResolvedIdentity = {
   phone: string | null;
   waUserId: string | null;
   profileName: string | null;
+  /** Nombre enviado explícitamente por un operador, que no pisa WhatsApp. */
+  nameSource?: "perfil" | "manual";
 };
 
 /**
@@ -85,6 +88,10 @@ export async function findWhatsappContact(
   organizationId: string,
   resolved: ResolvedIdentity
 ) {
+  // Preferir siempre la identidad exacta evita que un LID conocido termine
+  // en otro contacto solo porque ambos comparten el mismo teléfono. Esto es
+  // especialmente importante durante la migración de WhatsApp Web de @c.us
+  // a @lid: el hilo existente debe conservarse, no abrirse uno nuevo.
   const matchers = [eq(schema.contact.waIdentity, resolved.identity)];
   if (resolved.waUserId) {
     matchers.push(eq(schema.contact.waUserId, resolved.waUserId));
@@ -106,7 +113,10 @@ export async function findWhatsappContact(
         or(...matchers)
       )
     )
-    .orderBy(schema.contact.createdAt)
+    .orderBy(
+      desc(eq(schema.contact.waIdentity, resolved.identity)),
+      schema.contact.createdAt
+    )
     .limit(1);
   return rows[0];
 }
@@ -205,25 +215,27 @@ export async function getOrCreateContactByIdentity(
       }
       return { contact: existingIg, isNew: false };
     }
-    const createdIg = await db
+    const clientNumber = await reserveContactNumbers(organizationId);
+    const createdIgId = newId("contact");
+    await db
       .insert(schema.contact)
+      .ignore()
       .values({
-        id: newId("contact"),
+        id: createdIgId,
         organizationId,
         channel,
         waIdentity: resolved.identity,
         phone: null,
         waUserId: null,
         name: resolved.profileName?.trim() || channelFallback(channel),
-      })
-      .onConflictDoNothing({
-        target: [
-          schema.contact.organizationId,
-          schema.contact.channel,
-          schema.contact.waIdentity,
-        ],
-      })
-      .returning();
+        nameSource: resolved.nameSource ?? "perfil",
+        clientNumber,
+      });
+    const createdIg = await db
+      .select()
+      .from(schema.contact)
+      .where(eq(schema.contact.id, createdIgId))
+      .limit(1);
     if (createdIg[0]) return { contact: createdIg[0], isNew: true };
     const racedIg = await db
       .select()
@@ -260,10 +272,13 @@ export async function getOrCreateContactByIdentity(
     const delPerfil = resolved.profileName?.trim();
     if (
       delPerfil &&
-      existing.nameSource === "perfil" &&
+      (resolved.nameSource === "manual"
+        ? existing.nameSource !== "manual"
+        : existing.nameSource === "perfil") &&
       delPerfil !== existing.name
     ) {
       patch.name = delPerfil;
+      if (resolved.nameSource === "manual") patch.nameSource = "manual";
     }
     if (existing.archivedAt) patch.archivedAt = null;
     if (Object.keys(patch).length > 0) {
@@ -277,24 +292,26 @@ export async function getOrCreateContactByIdentity(
     return { contact: existing, isNew: false };
   }
 
-  const inserted = await db
+  const clientNumber = await reserveContactNumbers(organizationId);
+  const newContactId = newId("contact");
+  await db
     .insert(schema.contact)
+    .ignore()
     .values({
-      id: newId("contact"),
+      id: newContactId,
       organizationId,
       waIdentity: resolved.identity,
       phone: resolved.phone,
       waUserId: resolved.waUserId,
       name: resolved.profileName?.trim() || displayFallback(resolved),
-    })
-    .onConflictDoNothing({
-      target: [
-        schema.contact.organizationId,
-        schema.contact.channel,
-        schema.contact.waIdentity,
-      ],
-    })
-    .returning();
+      nameSource: resolved.nameSource ?? "perfil",
+      clientNumber,
+    });
+  const inserted = await db
+    .select()
+    .from(schema.contact)
+    .where(eq(schema.contact.id, newContactId))
+    .limit(1);
   if (inserted[0]) return { contact: inserted[0], isNew: true };
 
   // Carrera: otro request lo creó entre el SELECT y el INSERT.

@@ -46,11 +46,10 @@ export async function startRun(organizationId: string): Promise<string> {
   const db = getDb();
   let runId: string;
   try {
-    const inserted = await db
+    runId = newId("testRun");
+    await db
       .insert(schema.agentTestRun)
-      .values({ id: newId("testRun"), organizationId, status: "running" })
-      .returning();
-    runId = inserted[0]!.id;
+      .values({ id: runId, organizationId, status: "running" });
   } catch (err) {
     // Violación del índice parcial UNIQUE → ya hay una corrida activa.
     if (isUniqueViolation(err)) {
@@ -439,27 +438,28 @@ async function upsertTestContact(
   persona: Persona
 ): Promise<string> {
   const db = getDb();
-  const inserted = await db
+  const id = newId("contact");
+  await db
     .insert(schema.contact)
+      .ignore()
     .values({
-      id: newId("contact"),
+      id,
       organizationId,
       phone: persona.phone,
       waIdentity: persona.phone,
       name: persona.contactName,
+      clientNumber: null,
       archivedAt: new Date(),
     })
     // Ídem que en el alta manual: desde 014 el índice único incluye `channel`,
     // y un ON CONFLICT que no lo nombra no corresponde a ningún índice. Sin
     // esto, TODA corrida del Laboratorio muere antes de la primera persona.
-    .onConflictDoNothing({
-      target: [
-        schema.contact.organizationId,
-        schema.contact.channel,
-        schema.contact.waIdentity,
-      ],
-    })
-    .returning();
+    ;
+  const inserted = await db
+    .select({ id: schema.contact.id })
+    .from(schema.contact)
+    .where(eq(schema.contact.id, id))
+    .limit(1);
   if (inserted[0]) return inserted[0].id;
   const rows = await db
     .select({ id: schema.contact.id })
@@ -503,6 +503,17 @@ function publishProgress(
 
 function isUniqueViolation(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e.code === "23505" || e.cause?.code === "23505";
+  const e = err as {
+    code?: string;
+    errno?: number;
+    cause?: { code?: string; errno?: number };
+  };
+  return (
+    e.code === "23505" ||
+    e.code === "ER_DUP_ENTRY" ||
+    e.errno === 1062 ||
+    e.cause?.code === "23505" ||
+    e.cause?.code === "ER_DUP_ENTRY" ||
+    e.cause?.errno === 1062
+  );
 }

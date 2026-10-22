@@ -112,7 +112,7 @@ export async function saveAiCredential(input: {
   const now = new Date();
 
   if (input.token === undefined) {
-    const updated = await db
+    await db
       .update(schema.aiCredentials)
       .set({
         provider: input.provider,
@@ -120,8 +120,12 @@ export async function saveAiCredential(input: {
         model: input.model,
         updatedAt: now,
       })
+      .where(scoped(schema.aiCredentials.organizationId, input.organizationId));
+    const updated = await db
+      .select()
+      .from(schema.aiCredentials)
       .where(scoped(schema.aiCredentials.organizationId, input.organizationId))
-      .returning();
+      .limit(1);
     const row = updated[0];
     if (!row) throw new AiCredentialError("sin_token");
     return toPublic(row);
@@ -141,18 +145,21 @@ export async function saveAiCredential(input: {
     statusChangedAt: now,
     updatedAt: now,
   };
-  const rows = await db
+  await db
     .insert(schema.aiCredentials)
     .values({
       id: newId("aiCredentials"),
       organizationId: input.organizationId,
       ...valores,
     })
-    .onConflictDoUpdate({
-      target: [schema.aiCredentials.organizationId],
+    .onDuplicateKeyUpdate({
       set: valores,
-    })
-    .returning();
+    });
+  const rows = await db
+    .select()
+    .from(schema.aiCredentials)
+    .where(scoped(schema.aiCredentials.organizationId, input.organizationId))
+    .limit(1);
   const row = rows[0];
   if (!row) throw new Error("no se pudo leer la credencial recién guardada");
   return toPublic(row);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Inbox, Megaphone, Search, Sparkles, UserRound, X } from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
@@ -118,7 +119,7 @@ export function ConversationList({
   const searched = conversations.filter(
     (c) =>
       matchesQuery(query, {
-        text: [c.contact.name],
+        text: [c.contact.name, formatContactNumber(c.contact.clientNumber) ?? ""],
         phone: c.contact.phone,
       }) && (stage === "all" || c.stageName === stage)
   );
@@ -312,7 +313,7 @@ export function ConversationList({
                   >
                     <span className="relative shrink-0">
                       <ContactAvatar name={c.contact.name} seed={c.contact.id} size="lg" />
-                      {c.windowOpen && (
+                      {c.windowPolicyApplies && c.windowOpen && (
                         <span className="absolute bottom-0 right-0 h-[11px] w-[11px] rounded-full border-[2.5px] border-background bg-success" />
                       )}
                     </span>
@@ -326,7 +327,9 @@ export function ConversationList({
                               unread ? "font-[680]" : "font-semibold"
                             )}
                           >
-                            {c.contact.name}
+                            {c.contact.clientNumber !== null
+                              ? `${c.contact.countryFlag ? `${c.contact.countryFlag} ` : ""}${formatContactNumber(c.contact.clientNumber)}`
+                              : c.contact.name}
                           </span>
                         </span>
                         <span
@@ -345,7 +348,9 @@ export function ConversationList({
                             unread ? "font-medium text-text-2" : "text-text-3"
                           )}
                         >
-                          {previewText(c.preview)}
+                          {c.contact.clientNumber !== null
+                            ? `${c.contact.name} · ${previewText(c.preview)}`
+                            : previewText(c.preview)}
                         </span>
                         {unread && (
                           <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[10.5px] font-semibold text-brand-fg">

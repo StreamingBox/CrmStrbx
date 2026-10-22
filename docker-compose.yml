@@ -1,5 +1,5 @@
 # ============================================================
-# Vocero CRM — Ruta B: app + Postgres + Caddy (HTTPS automático)
+# Strbx CRM — Ruta B: app + MariaDB externa + Caddy (HTTPS automático)
 # Uso:        pnpm init-env --domain tu.dominio  →  pnpm doctor  →  docker compose up -d
 #             (sin Node: cp .env.example .env y rellenar a mano)
 # Actualizar: git pull  →  docker compose up -d
@@ -14,21 +14,10 @@
 #   docker compose up -d --build   construida desde el código (la publicada
 #                                  es linux/amd64: en un VPS ARM, construye)
 #
-# Lo que construyes queda en tu máquina con este mismo nombre de imagen. En un
-# fork con cambios propios usa siempre --build (o cambia `image:` por un
-# nombre tuyo): sin él, Compose puede correr la imagen oficial en vez de tus
-# cambios. Otra versión publicada: VOCERO_CRM_VERSION=X.Y.Z en tu .env.
+# La imagen local del CRM siempre se construye desde este repositorio.
 #
-# 2.0 — El agente (Nea) es un servicio al lado del CRM, sobre la MISMA base
-# en su esquema `nea`. El CRM le despacha cada ráfaga y Nea contesta por
-# /api/bot/*. Mientras se publica la imagen de Nea 2.0.0 va detrás del
-# perfil `nea`:
-#
-#   docker compose --profile nea up -d
-#
-# con BOT_API_KEY y BRAIN_DISPATCH_URL=http://nea:8000/vocero/dispatch en el
-# .env. Nea no lleva llave de IA: piensa por el CRM con la de Ajustes → IA
-# (036). Guía: docs/migrar-a-2.0.md.
+# En producción, todos los datos relacionales del CRM se guardan en MariaDB
+# usando DATABASE_URL. Este Compose no inicia una base local.
 #
 # 037 — Adjuntos en un bucket S3-compatible (opcional; por defecto, el volumen
 # de abajo). Con MEDIA_STORE=bucket y las MEDIA_BUCKET_* en el .env, el perfil
@@ -41,17 +30,20 @@
 # ============================================================
 services:
   app:
-    image: ghcr.io/kevinrivm/vocero-crm:${VOCERO_CRM_VERSION:-1.6.0}
+    image: strbx-crm:local
     build: .
     restart: unless-stopped
     environment:
       APP_BASE_URL: ${APP_BASE_URL}
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/vocero
+      DATABASE_URL: ${DATABASE_URL:?Configura DATABASE_URL de MariaDB en .env}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN}
       META_APP_SECRET: ${META_APP_SECRET:-}
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-v25.0}
+      WHATSAPP_TRANSPORT: ${WHATSAPP_TRANSPORT:-web}
+      WHATSAPP_WEB_DATA_PATH: ${WHATSAPP_WEB_DATA_PATH:-/data/whatsapp-web}
+      PUPPETEER_EXECUTABLE_PATH: ${PUPPETEER_EXECUTABLE_PATH:-/usr/bin/chromium-browser}
       OPENROUTER_API_TOKEN: ${OPENROUTER_API_TOKEN:-}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
@@ -78,48 +70,7 @@ services:
       # Adjuntos, logo e icono (la imagen ya trae MEDIA_DIR=/data/media): sin
       # este volumen se pierden al recrear el contenedor.
       - vocero_app_data:/data
-    depends_on:
-      postgres:
-        condition: service_healthy
     # el HEALTHCHECK vive en el Dockerfile (/api/health)
-
-  # 035 — El agente. Misma base que el CRM, en su esquema `nea`: el par no
-  # pide una segunda base. La llave del despacho es BOT_API_KEY, la misma
-  # con la que Nea le contesta al CRM. Sin dominio público: el CRM le habla
-  # por la red interna.
-  nea:
-    image: ghcr.io/kevinrivm/nea-agent:${NEA_VERSION:-2.0.0}
-    profiles: ["nea"]
-    restart: unless-stopped
-    environment:
-      CRM_BASE_URL: http://app:3000
-      CRM_BOT_API_KEY: ${BOT_API_KEY:-}
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/vocero
-      DATABASE_SCHEMA: nea
-      # 036 — Sin LLM_API_KEY: Nea piensa por el CRM (/api/bot/llm) con la
-      # llave de Ajustes → IA y el modelo que elegiste ahí. Este es solo el
-      # de respaldo, si el CRM todavía no tiene modelo.
-      LLM_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
-      # Mientras pruebas: tu número. Vacía = Nea le contesta a todos.
-      ALLOWED_WA_IDS: ${ALLOWED_WA_IDS:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: vocero
-    volumes:
-      - vocero_pg:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d vocero"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
 
   # 037 — El bucket propio, en este mismo servidor y sin puertos públicos: el
   # CRM le habla por la red interna. Sus llaves de administrador son las
@@ -178,7 +129,6 @@ services:
       retries: 5
 
 volumes:
-  vocero_pg:
   vocero_app_data:
   vocero_minio:
   vocero_caddy_data:

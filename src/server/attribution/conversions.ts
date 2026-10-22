@@ -50,23 +50,22 @@ export async function emitConversion(
     const db = getDb();
 
     // Dedup atómico: si ya existe ese evento para esta conversación, no-op.
-    const inserted = await db
+    const eventId = newId("conversionEvent");
+    await db
       .insert(schema.conversionEvent)
+      .ignore()
       .values({
-        id: newId("conversionEvent"),
+        id: eventId,
         organizationId,
         conversationId,
         eventName,
-      })
-      .onConflictDoNothing({
-        target: [
-          schema.conversionEvent.organizationId,
-          schema.conversionEvent.conversationId,
-          schema.conversionEvent.eventName,
-        ],
-      })
-      .returning();
+      });
 
+    const inserted = await db
+      .select()
+      .from(schema.conversionEvent)
+      .where(eq(schema.conversionEvent.id, eventId))
+      .limit(1);
     const event = inserted[0];
     if (!event) return "dedup";
 

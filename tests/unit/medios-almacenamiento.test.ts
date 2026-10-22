@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BASE = {
   APP_BASE_URL: "http://localhost:3000",
-  DATABASE_URL: "postgresql://t:t@localhost:5432/t",
+  DATABASE_URL: "mysql://t:t@localhost:3306/t",
   BETTER_AUTH_SECRET: "secret-de-test-suficiente",
   ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
   META_WEBHOOK_VERIFY_TOKEN: "verify-test",

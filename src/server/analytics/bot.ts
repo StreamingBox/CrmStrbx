@@ -65,7 +65,7 @@ export async function botBlock(
  * como `"id"`, y dentro de `from "message" m` eso es `m.id` — la subconsulta se
  * compararía consigo misma y la primera respuesta saldría siempre vacía.
  */
-const conversacionId = sql.raw(`"conversation"."id"`);
+const conversacionId = sql.raw("`conversation`.`id`");
 
 /** Las conversaciones reales que empezaron en el rango. */
 function cohorte(organizationId: string, start: Date, end: Date) {
@@ -84,13 +84,13 @@ function cohorte(organizationId: string, start: Date, end: Date) {
  * cerebro externo por `/api/bot/messages` escriben igual.
  */
 async function conteosDeLaCohorte(organizationId: string, start: Date, end: Date) {
-  const entrante = sql`exists (select 1 from "message" mi where mi."conversation_id" = ${conversacionId} and mi."direction" = 'in')`;
-  const delAgente = sql`exists (select 1 from "message" mo where mo."conversation_id" = ${conversacionId} and mo."direction" = 'out' and mo."origin" = 'ai')`;
+  const entrante = sql`exists (select 1 from message mi where mi.conversation_id = ${conversacionId} and mi.direction = 'in')`;
+  const delAgente = sql`exists (select 1 from message mo where mo.conversation_id = ${conversacionId} and mo.direction = 'out' and mo.origin = 'ai')`;
   const rows = await getDb()
     .select({
-      total: sql<number>`count(*)::int`,
-      conEntrante: sql<number>`count(*) filter (where ${entrante})::int`,
-      contestoElAgente: sql<number>`count(*) filter (where ${entrante} and ${delAgente})::int`,
+      total: sql<number>`count(*)`,
+      conEntrante: sql<number>`count(case when ${entrante} then 1 end)`,
+      contestoElAgente: sql<number>`count(case when ${entrante} and ${delAgente} then 1 end)`,
     })
     .from(schema.conversation)
     .where(cohorte(organizationId, start, end));
@@ -112,17 +112,15 @@ async function medianaPrimeraRespuesta(
   start: Date,
   end: Date
 ): Promise<{ median: number | null; sample: number }> {
-  const primerEntrante = sql`(select min(m1."created_at") from "message" m1
-    where m1."conversation_id" = ${conversacionId} and m1."direction" = 'in')`;
+  const primerEntrante = sql`(select min(m1.created_at) from message m1
+    where m1.conversation_id = ${conversacionId} and m1.direction = 'in')`;
   const rows = await getDb()
     .select({
-      segundos: sql<number | null>`extract(epoch from (
-        (select min(m2."created_at") from "message" m2
-          where m2."conversation_id" = ${conversacionId}
-            and m2."direction" = 'out' and m2."origin" = 'ai'
-            and m2."created_at" > ${primerEntrante})
-        - ${primerEntrante}
-      ))`,
+      segundos: sql<number | null>`timestampdiff(second, ${primerEntrante},
+        (select min(m2.created_at) from message m2
+          where m2.conversation_id = ${conversacionId}
+            and m2.direction = 'out' and m2.origin = 'ai'
+            and m2.created_at > ${primerEntrante}))`,
     })
     .from(schema.conversation)
     .where(cohorte(organizationId, start, end));
@@ -143,7 +141,7 @@ async function escalamientos(
   const rows = await getDb()
     .select({
       reason: schema.conversation.handoffReason,
-      n: sql<number>`count(*)::int`,
+      n: sql<number>`count(*)`,
     })
     .from(schema.conversation)
     .where(
@@ -177,7 +175,7 @@ async function sesionesDelPeriodo(
   end: Date
 ): Promise<SessionsDto> {
   const rows = await getDb()
-    .select({ status: schema.booking.status, n: sql<number>`count(*)::int` })
+    .select({ status: schema.booking.status, n: sql<number>`count(*)` })
     .from(schema.booking)
     .where(
       scoped(
@@ -216,12 +214,12 @@ async function sesionesDelPeriodo(
  */
 async function coberturaDeFicha(organizationId: string, start: Date, end: Date) {
   const db = getDb();
-  const conFicha = sql`${schema.contact.ficha} is not null and ${schema.contact.ficha}::text <> '{}'`;
+  const conFicha = sql`${schema.contact.ficha} is not null and json_length(${schema.contact.ficha}) > 0`;
   const [cohorteContactos, alguna] = await Promise.all([
     db
       .select({
-        total: sql<number>`count(*)::int`,
-        conFicha: sql<number>`count(*) filter (where ${conFicha})::int`,
+        total: sql<number>`count(*)`,
+        conFicha: sql<number>`count(case when ${conFicha} then 1 end)`,
       })
       .from(schema.contact)
       .where(
@@ -234,7 +232,7 @@ async function coberturaDeFicha(organizationId: string, start: Date, end: Date) 
         )
       ),
     db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ n: sql<number>`count(*)` })
       .from(schema.contact)
       .where(
         scoped(

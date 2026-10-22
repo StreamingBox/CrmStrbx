@@ -93,7 +93,7 @@ describe("guardarraíles del reporte", () => {
   it("el dedup es el UNIQUE de la base, no un chequeo previo", () => {
     // A Meta no se le puede des-enviar una compra: dos movimientos simultáneos
     // del mismo lead tienen que chocar en la base, no en un `if`.
-    expect(source).toContain("onConflictDoNothing");
+    expect(source).toContain(".ignore()");
   });
 
   it("la emisión cuelga de la puerta única de etapas", () => {

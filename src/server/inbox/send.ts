@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { graphRequest, MetaApiError, normalizeRecipient } from "@/lib/meta/client";
@@ -48,6 +48,15 @@ import {
 import { isChannelEnabled } from "@/server/channels/enabled";
 import { serializeMessage } from "@/server/inbox/ingest";
 import {
+  singleReadyWhatsappWebAccount,
+  sendWhatsappWebLocation,
+  sendWhatsappWebMedia,
+  sendWhatsappWebContact,
+  sendWhatsappWebText,
+} from "@/server/whatsapp-web/client";
+import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
+import { usesWhatsappWeb } from "@/server/whatsapp/transport";
+import {
   saveMediaFile,
   uploadGraphMedia,
   validateOutgoing,
@@ -66,6 +75,7 @@ export class SendError extends Error {
     | "text_too_long"
     | "meta_error"
     | "meta_unavailable"
+    | "whatsapp_web_error"
     | "upload_failed";
   /** 008: presente cuando el fallo ocurrió TRAS persistir el mensaje (failed). */
   messageId?: string;
@@ -87,6 +97,8 @@ type SendTarget = {
   destinatario: Destinatario;
   /** El identificador a secas, para lo que no arma un payload de Graph. */
   recipient: string;
+  /** Número QR que recibió el hilo; solo existe para WhatsApp Web. */
+  whatsappWebAccountId?: string;
   /** 014: presente solo en conversaciones de Instagram. */
   instagram?: InstagramCredentials;
   /** 017: presente solo en conversaciones de Messenger. */
@@ -295,6 +307,7 @@ async function prepareSend(
   // ventana en absoluto.
   const caps = capabilitiesFor(row.conversation.channel);
   if (
+    !usesWhatsappWeb() &&
     caps.windowMs !== null &&
     caps.outsideWindow === "template" &&
     !isWindowOpen(row.conversation.lastInboundAt)
@@ -303,6 +316,57 @@ async function prepareSend(
       "window_closed",
       windowClosedMessage(row.conversation.channel)
     );
+  }
+
+  if (usesWhatsappWeb()) {
+    const webRecipient = row.contact.phone ?? row.contact.waIdentity;
+    const recipient = normalizeRecipient(webRecipient);
+    if (!recipient) {
+      throw new SendError(
+        "meta_error",
+        "El contacto no tiene un número de WhatsApp utilizable"
+      );
+    }
+    let whatsappWebAccountId: string | null = row.conversation.whatsappWebAccountId;
+    if (whatsappWebAccountId) {
+      const [account] = await db
+        .select({ id: schema.whatsappWebAccount.id })
+        .from(schema.whatsappWebAccount)
+        .where(and(
+          eq(schema.whatsappWebAccount.id, whatsappWebAccountId),
+          eq(schema.whatsappWebAccount.organizationId, organizationId)
+        ))
+        .limit(1);
+      if (!account) {
+        throw new SendError("not_connected", "La línea WhatsApp de esta conversación ya no está disponible");
+      }
+    } else {
+      // Los chats iniciados desde Contactos heredan la única sesión lista. Si
+      // hay varias, no se elige una al azar: primero debe ligarse el hilo.
+      whatsappWebAccountId = singleReadyWhatsappWebAccount(organizationId);
+      if (!whatsappWebAccountId) {
+        throw new SendError(
+          "not_connected",
+          "Esta conversación no tiene una línea asignada. Ábrela desde un mensaje entrante o deja una sola sesión WhatsApp Web activa para asignarla automáticamente."
+        );
+      }
+      await db
+        .update(schema.conversation)
+        .set({ whatsappWebAccountId, updatedAt: new Date() })
+        .where(and(
+          eq(schema.conversation.id, conversationId),
+          eq(schema.conversation.organizationId, organizationId),
+          sql`${schema.conversation.whatsappWebAccountId} is null`
+        ));
+      row.conversation.whatsappWebAccountId = whatsappWebAccountId;
+    }
+    return {
+      conversation: row.conversation,
+      credentials: null,
+      destinatario: { to: recipient },
+      recipient,
+      whatsappWebAccountId,
+    };
   }
 
   const credentials = await getCredentialsByOrg(organizationId);
@@ -364,10 +428,11 @@ async function persistOutbound(input: {
   media?: typeof schema.mediaAsset.$inferSelect | null;
 }): Promise<string> {
   const db = getDb();
-  const inserted = await db
+  const messageId = newId("message");
+  await db
     .insert(schema.message)
     .values({
-      id: newId("message"),
+      id: messageId,
       organizationId: input.organizationId,
       conversationId: input.conversationId,
       waMessageId: input.waMessageId,
@@ -379,8 +444,12 @@ async function persistOutbound(input: {
       aiGenerated: input.aiGenerated ?? false,
       origin: input.origin,
       mediaAssetId: input.mediaAssetId ?? null,
-    })
-    .returning();
+    });
+  const inserted = await db
+    .select()
+    .from(schema.message)
+    .where(eq(schema.message.id, messageId))
+    .limit(1);
   const message = inserted[0]!;
 
   await db
@@ -430,18 +499,28 @@ export async function sendText(input: {
     throw new SendError("text_too_long", textLimitMessage(canal));
   }
 
-  const waMessageId = target.instagram
-    ? await callInstagramSend(target, text)
-    : target.messenger
-      ? await callMessengerSend(target, text)
-      : target.tiktok
-        ? await callTiktokSend(target, text)
-        : await callGraphSend(credentials!, {
-          messaging_product: "whatsapp",
-          ...target.destinatario,
-          type: "text",
-          text: { body: text },
-        });
+  let waMessageId: string;
+  try {
+    waMessageId = target.instagram
+      ? await callInstagramSend(target, text)
+      : target.messenger
+        ? await callMessengerSend(target, text)
+        : target.tiktok
+          ? await callTiktokSend(target, text)
+          : usesWhatsappWeb()
+            ? await sendWhatsappWebText(target.whatsappWebAccountId!, target.recipient, text)
+            : await callGraphSend(credentials!, {
+              messaging_product: "whatsapp",
+              ...target.destinatario,
+              type: "text",
+              text: { body: text },
+            });
+  } catch (error) {
+    if (usesWhatsappWeb() && error instanceof Error) {
+      throw new SendError("whatsapp_web_error", error.message);
+    }
+    throw error;
+  }
 
   const messageId = await persistOutbound({
     organizationId: input.organizationId,
@@ -452,9 +531,11 @@ export async function sendText(input: {
     // Un canal sin acuses de entrega confirma al aceptar; uno con acuses
     // avanza despues por webhook. Sin esta distincion el mensaje se queda
     // con el reloj puesto para siempre.
-    status: capabilitiesFor(target.conversation.channel).deliveryReceipts
-      ? "pending"
-      : "sent",
+    status: usesWhatsappWeb()
+      ? "sent"
+      : capabilitiesFor(target.conversation.channel).deliveryReceipts
+        ? "pending"
+        : "sent",
     aiGenerated: input.aiGenerated,
     origin: input.aiGenerated ? "ai" : "operator",
   });
@@ -495,7 +576,7 @@ export async function sendMediaMessage(input: {
     input.file.data,
     input.file.mimeType
   );
-  const assetRows = await db
+  await db
     .insert(schema.mediaAsset)
     .values({
       id: assetId,
@@ -507,28 +588,44 @@ export async function sendMediaMessage(input: {
       caption: input.caption ?? null,
       storagePath,
       fetchStatus: "available",
-    })
-    .returning();
+    });
+  const assetRows = await db
+    .select()
+    .from(schema.mediaAsset)
+    .where(eq(schema.mediaAsset.id, assetId))
+    .limit(1);
   const asset = assetRows[0]!;
 
   try {
-    const waMediaId = await uploadGraphMedia(credentials!, input.file);
-    await db
-      .update(schema.mediaAsset)
-      .set({ waMediaId, updatedAt: new Date() })
-      .where(eq(schema.mediaAsset.id, assetId));
+    let waMessageId: string;
+    if (usesWhatsappWeb()) {
+      waMessageId = await sendWhatsappWebMedia({
+        accountId: target.whatsappWebAccountId!,
+        recipient: target.recipient,
+        data: input.file.data,
+        mimeType: input.file.mimeType,
+        fileName: input.file.fileName,
+        caption: input.caption,
+      });
+    } else {
+      const waMediaId = await uploadGraphMedia(credentials!, input.file);
+      await db
+        .update(schema.mediaAsset)
+        .set({ waMediaId, updatedAt: new Date() })
+        .where(eq(schema.mediaAsset.id, assetId));
 
-    const mediaPayload: Record<string, unknown> = { id: waMediaId };
-    if (input.caption && kind !== "audio") mediaPayload.caption = input.caption;
-    if (kind === "document" && input.file.fileName) {
-      mediaPayload.filename = input.file.fileName;
+      const mediaPayload: Record<string, unknown> = { id: waMediaId };
+      if (input.caption && kind !== "audio") mediaPayload.caption = input.caption;
+      if (kind === "document" && input.file.fileName) {
+        mediaPayload.filename = input.file.fileName;
+      }
+      waMessageId = await callGraphSend(credentials!, {
+        messaging_product: "whatsapp",
+        ...target.destinatario,
+        type: kind,
+        [kind]: mediaPayload,
+      });
     }
-    const waMessageId = await callGraphSend(credentials!, {
-      messaging_product: "whatsapp",
-      ...target.destinatario,
-      type: kind,
-      [kind]: mediaPayload,
-    });
 
     const messageId = await persistOutbound({
       organizationId: input.organizationId,
@@ -536,7 +633,7 @@ export async function sendMediaMessage(input: {
       waMessageId,
       type: kind,
       text: null,
-      status: "pending",
+      status: usesWhatsappWeb() ? "sent" : "pending",
       origin: "operator",
       mediaAssetId: assetId,
       media: asset,
@@ -546,6 +643,8 @@ export async function sendMediaMessage(input: {
     let sendErr: SendError;
     if (err instanceof SendError) {
       sendErr = err;
+    } else if (usesWhatsappWeb() && err instanceof Error) {
+      sendErr = new SendError("whatsapp_web_error", err.message);
     } else if (err instanceof MetaApiError && err.isAuthError) {
       // Mismo criterio que el texto: SOLO 401/código 190 (fix 2026-08-04).
       await markReconnectRequired(input.organizationId);
@@ -601,11 +700,34 @@ export async function sendStructured(
   );
   // Ubicaciones y contactos son mensajes de WhatsApp: en los demás canales no
   // hay credenciales de WhatsApp que usar y Graph los rechazaría.
-  if (!target.credentials) {
+  if (!target.credentials && !usesWhatsappWeb()) {
     throw new SendError(
       "meta_error",
       "Este canal no admite ubicaciones ni contactos; manda el texto"
     );
+  }
+
+  if (input.kind === "contacts" && usesWhatsappWeb() && input.contacts.length > 1) {
+    throw new SendError(
+      "meta_error",
+      "En WhatsApp Web comparte una tarjeta de contacto por envío"
+    );
+  }
+
+  let savedContacts: ContactInput[] | null = null;
+  if (input.kind === "contacts") {
+    try {
+      savedContacts = await Promise.all(
+        input.contacts.map((contact) =>
+          saveWhatsappContactCard(input.organizationId, contact)
+        )
+      );
+    } catch (error) {
+      throw new SendError(
+        "meta_error",
+        error instanceof Error ? error.message : "No se pudo guardar el contacto"
+      );
+    }
   }
 
   const payload =
@@ -613,29 +735,63 @@ export async function sendStructured(
       ? { type: "location", location: input.location }
       : {
           type: "contacts",
-          contacts: input.contacts.map((c) => ({
+          contacts: savedContacts!.map((c) => ({
             name: { formatted_name: c.name, first_name: c.name },
             phones: [{ phone: c.phone, type: "CELL" }],
           })),
         };
 
-  const waMessageId = await callGraphSend(target.credentials, {
-    messaging_product: "whatsapp",
-    ...target.destinatario,
-    ...payload,
-  });
+  let waMessageId: string;
+  if (usesWhatsappWeb()) {
+    if (input.kind === "contacts") {
+      const contact = savedContacts![0]!;
+      try {
+        waMessageId = await sendWhatsappWebContact({
+          accountId: target.whatsappWebAccountId!,
+          recipient: target.recipient,
+          name: contact.name,
+          phone: contact.phone,
+        });
+      } catch (error) {
+        throw new SendError(
+          "whatsapp_web_error",
+          `El contacto quedó guardado en el CRM, pero no se pudo compartir: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    } else {
+      waMessageId = await sendWhatsappWebLocation({
+        accountId: target.whatsappWebAccountId!,
+        recipient: target.recipient,
+        latitude: input.location.latitude,
+        longitude: input.location.longitude,
+        name: input.location.name,
+        address: input.location.address,
+      });
+    }
+  } else {
+    waMessageId = await callGraphSend(target.credentials!, {
+      messaging_product: "whatsapp",
+      ...target.destinatario,
+      ...payload,
+    });
+  }
 
   const db = getDb();
-  const assetRows = await db
+  const assetId = newId("mediaAsset");
+  await db
     .insert(schema.mediaAsset)
     .values({
-      id: newId("mediaAsset"),
+      id: assetId,
       organizationId: input.organizationId,
       kind: input.kind,
-      payload: input.kind === "location" ? input.location : input.contacts,
+      payload: input.kind === "location" ? input.location : savedContacts,
       fetchStatus: "available",
-    })
-    .returning();
+    });
+  const assetRows = await db
+    .select()
+    .from(schema.mediaAsset)
+    .where(eq(schema.mediaAsset.id, assetId))
+    .limit(1);
   const asset = assetRows[0]!;
 
   const messageId = await persistOutbound({
@@ -644,7 +800,7 @@ export async function sendStructured(
     waMessageId,
     type: input.kind,
     text: null,
-    status: "pending",
+    status: usesWhatsappWeb() ? "sent" : "pending",
     origin: "operator",
     mediaAssetId: asset.id,
     media: asset,

@@ -191,8 +191,9 @@ export async function eliminarConversacion(
     if (candidatos.length > 0) {
       // Solo los adjuntos que ya nadie usa: la imagen de un anuncio puede
       // estar en otra conversación.
-      const borrados = await tx
-        .delete(schema.mediaAsset)
+      const borrables = await tx
+        .select({ id: schema.mediaAsset.id })
+        .from(schema.mediaAsset)
         .where(
           and(
             eq(schema.mediaAsset.organizationId, organizationId),
@@ -210,9 +211,11 @@ export async function eliminarConversacion(
                 .where(eq(schema.adAttribution.imageAssetId, schema.mediaAsset.id))
             )
           )
-        )
-        .returning({ id: schema.mediaAsset.id });
-      archivos.push(...borrados.map((a) => a.id));
+        );
+      await tx
+        .delete(schema.mediaAsset)
+        .where(inArray(schema.mediaAsset.id, borrables.map((asset) => asset.id)));
+      archivos.push(...borrables.map((asset) => asset.id));
     }
 
     return {

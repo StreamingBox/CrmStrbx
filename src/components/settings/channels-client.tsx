@@ -32,7 +32,7 @@ type Health = { level: Level; message: string };
 type Row = {
   channel: Channel;
   connected: boolean;
-  source: "meta" | "zernio" | null;
+  source: "meta" | "web" | "zernio" | null;
   account: string | null;
   status: "connected" | "reconnect_required" | null;
   lastInboundAt: string | null;
@@ -202,7 +202,13 @@ export function ChannelsClient() {
                     {r.channel !== "whatsapp" && (
                       <span className="text-text-2">
                         {" "}
-                        · {r.source === "zernio" ? "por Zernio" : "app propia de Meta"}
+                        · {
+                          r.source === "zernio"
+                            ? "por Zernio"
+                            : r.source === "web"
+                              ? "por WhatsApp Web"
+                              : "app propia de Meta"
+                        }
                       </span>
                     )}
                   </dd>
@@ -250,7 +256,7 @@ export function ChannelsClient() {
             <CardTitle>Webhook de Zernio</CardTitle>
             <CardDescription>
               Es el aviso con el que Zernio le entrega cada mensaje a esta
-              instancia. Vocero lo da de alta al conectar un canal, con el evento{" "}
+              instancia. Strbx CRM lo da de alta al conectar un canal, con el evento{" "}
               <code>message.received</code> y limitado a tus cuentas conectadas.
               Si se desactivó o quedó sin una cuenta, aquí se repara.
             </CardDescription>
@@ -290,7 +296,7 @@ export function ChannelsClient() {
                   <p className="text-xs text-text-2">
                     En Zernio → Webhooks, da de alta esta URL con el evento{" "}
                     <code>message.received</code> y limítalo a tus cuentas. El
-                    secreto de firma lo lee Vocero de Zernio: no hay que
+                    secreto de firma lo lee Strbx CRM de Zernio: no hay que
                     copiarlo aquí.
                   </p>
                   <div className="flex gap-2">

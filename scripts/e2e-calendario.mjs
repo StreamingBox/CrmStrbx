@@ -21,7 +21,7 @@
  * Requiere: app viva con WA_MOCK_ENABLED=true, BD migrada y Playwright.
  */
 import { chromium } from "playwright";
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const AGENDA = /^(on|1|true|si|sí|yes)$/i.test((process.env.AGENDA ?? "").trim());
@@ -230,11 +230,16 @@ async function main() {
   // `scheduled_at` es `timestamp` SIN zona y guarda UTC: va como texto ISO; un
   // Date lo mandaría como timestamptz y la sesión lo pasaría a la hora local.
   if (process.env.DATABASE_URL && citas[0]) {
-    sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
-    const [{ organization_id: org }] = await sql`select organization_id from booking where id = ${citas[0].id}`;
+    sql = await mysql.createConnection(process.env.DATABASE_URL);
+    const [orgRows] = await sql.execute("select organization_id from booking where id = ?", [citas[0].id]);
+    const org = orgRows[0]?.organization_id;
     testBookingId = `bk_e2e215${CORRIDA}`;
-    await sql`insert into booking (id, organization_id, kind, status, source, contact_id, scheduled_at, duration_minutes, connector, is_test, notes)
-      values (${testBookingId}, ${org}, 'session', 'agendada', 'ai', ${conv.contact.id}, ${citas[0].startUtc}::timestamp, 30, 'enlace-fijo', true, 'Prueba del Laboratorio')`;
+    const scheduledAt = citas[0].startUtc.slice(0, 19).replace("T", " ");
+    await sql.execute(
+      `insert into booking (id, organization_id, kind, status, source, contact_id, scheduled_at, duration_minutes, connector, is_test, notes)
+       values (?, ?, 'session', 'agendada', 'ai', ?, ?, 30, 'enlace-fijo', true, 'Prueba del Laboratorio')`,
+      [testBookingId, org, conv.contact.id, scheduledAt]
+    );
   }
 
   console.log("\n== 215: la API por rango ==");
@@ -502,7 +507,7 @@ try {
 } finally {
   // Deja la agenda como estaba: lo creado se cancela y la cita de prueba se va.
   await Promise.all(created.map((id) => api(`/api/bookings/${id}`, { method: "PATCH", body: { action: "cancel" } })));
-  if (sql && testBookingId) await sql`delete from booking where id = ${testBookingId}`;
+  if (sql && testBookingId) await sql.execute("delete from booking where id = ?", [testBookingId]);
   await sql?.end();
   await browser.close();
 }

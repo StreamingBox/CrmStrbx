@@ -241,6 +241,17 @@ async function asignarImagen(
 ): Promise<number> {
   const db = getDb();
   const filas = await db
+    .select({ id: schema.adAttribution.id })
+    .from(schema.adAttribution)
+    .where(
+      scoped(
+        schema.adAttribution.organizationId,
+        organizationId,
+        eq(schema.adAttribution.sourceId, sourceId),
+        isNull(schema.adAttribution.imageAssetId)
+      )
+    );
+  await db
     .update(schema.adAttribution)
     .set({ imageAssetId: assetId })
     .where(
@@ -250,8 +261,7 @@ async function asignarImagen(
         eq(schema.adAttribution.sourceId, sourceId),
         isNull(schema.adAttribution.imageAssetId)
       )
-    )
-    .returning({ id: schema.adAttribution.id });
+    );
   return filas.length;
 }
 

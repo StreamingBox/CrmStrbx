@@ -83,8 +83,7 @@ export async function saveCapiSettings(input: {
       qualifiedStageId: input.qualifiedStageId,
       status: "connected",
     })
-    .onConflictDoUpdate({
-      target: [schema.capiSettings.organizationId],
+    .onDuplicateKeyUpdate({
       set: {
         datasetId: input.datasetId,
         tokenCipher: enc.cipher,

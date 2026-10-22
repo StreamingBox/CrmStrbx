@@ -64,8 +64,7 @@ export async function saveZoomCredentials(input: {
       organizationId: input.organizationId,
       ...values,
     })
-    .onConflictDoUpdate({
-      target: [schema.zoomCredentials.organizationId],
+    .onDuplicateKeyUpdate({
       set: { ...values, updatedAt: new Date() },
     });
   // El token cacheado se emitió con las credenciales viejas.

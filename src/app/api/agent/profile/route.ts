@@ -74,15 +74,19 @@ export const PUT = withAuth(async (session, req: Request) => {
 
   const db = getDb();
   const { tools, ...resto } = body.data;
-  const updated = await db
+  await db
     .update(schema.agentProfile)
     .set({
       ...resto,
       ...(tools ? { tools: herramientasEfectivas(tools) } : {}),
       updatedAt: new Date(),
     })
+    .where(scoped(schema.agentProfile.organizationId, session.organizationId));
+  const updated = await db
+    .select({ id: schema.agentProfile.id })
+    .from(schema.agentProfile)
     .where(scoped(schema.agentProfile.organizationId, session.organizationId))
-    .returning();
+    .limit(1);
   if (!updated[0]) return apiError(404, "not_found", "Perfil no encontrado");
   return Response.json({ ok: true });
 });

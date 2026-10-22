@@ -24,6 +24,7 @@ import type {
   FichaValue,
   StageDto,
 } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
 import { ContactAvatar } from "@/components/avatar";
@@ -210,8 +211,13 @@ export function ContactPanel({
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold tracking-tight">
-                {conversation.contact.name}
+                {conversation.contact.clientNumber !== null
+                  ? `${conversation.contact.countryFlag ? `${conversation.contact.countryFlag} ` : ""}${formatContactNumber(conversation.contact.clientNumber)}`
+                  : conversation.contact.name}
               </p>
+              {conversation.contact.clientNumber !== null && (
+                <p className="truncate text-xs text-text-2">{conversation.contact.name}</p>
+              )}
               <p className="text-xs text-text-3">
                 {formatPhone(conversation.contact.phone)}
               </p>

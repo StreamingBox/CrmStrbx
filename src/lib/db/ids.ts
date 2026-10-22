@@ -35,6 +35,8 @@ const prefixes = {
   dispatch: "dsp",
   // 026 — el aviso de que una conversación se eliminó
   olvido: "olv",
+  // Sesiones persistentes de WhatsApp Web
+  whatsappWebAccount: "waweb",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

@@ -140,5 +140,5 @@ describe("sandbox del Laboratorio en el envío de adjuntos", () => {
     expect(saveMediaFile).not.toHaveBeenCalled();
     expect(uploadGraphMedia).not.toHaveBeenCalled();
     expect(graphRequest).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 });

@@ -1,4 +1,4 @@
-# Vocero CRM
+# Strbx CRM
 
 [![CI](https://github.com/kevinrivm/vocero-crm/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinrivm/vocero-crm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -314,11 +314,18 @@ variante que construye desde el repositorio.
 ### Ruta B — docker compose
 
 ```bash
-git clone https://github.com/kevinrivm/vocero-crm.git vocero && cd vocero
-pnpm install && pnpm init-env --domain crm.tudominio.com   # crea .env con los secretos ya generados
-pnpm doctor                                                 # revisa el .env antes de arrancar
-docker compose up -d
+git clone https://github.com/StreamingBox/CrmStrbx.git strbx-crm && cd strbx-crm
+pnpm install && pnpm init-env --domain crm.tudominio.com
+# configura DATABASE_URL con la MariaDB de tu proveedor y revisa:
+pnpm doctor
+docker compose -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml up -d --build app
 ```
+
+En producción el CRM utiliza exclusivamente la MariaDB externa configurada en
+`DATABASE_URL` (por ejemplo, la base de Hostinger); no levanta PostgreSQL en la
+VPS. Antes de desplegar, habilita en el panel del proveedor el acceso remoto
+desde la IP de la VPS. El contenedor aplica las migraciones MariaDB al arrancar.
+No pegues credenciales reales en Git ni en comandos que queden en el historial.
 
 `pnpm init-env` crea el `.env` a partir de `.env.example` con todos los
 secretos generados (nunca pisa uno existente); sin `--domain` deja
@@ -329,19 +336,8 @@ variables con el mismo esquema que el arranque, prueba la base de datos, el
 directorio de adjuntos y, si ya hay un número conectado, el token de WhatsApp:
 cada ✗ sale con el comando que la arregla, y nunca imprime un secreto.
 
-`docker-compose.yml` declara las dos cosas: la imagen publicada (`image`) y el
-código (`build: .`). Sin `pull_policy`, la
-[especificación de Compose](https://docs.docker.com/reference/compose-file/build/#using-build-and-image)
-dice qué pasa: intenta primero descargar la imagen y solo la construye desde el
-código si no la encuentra ni en el registro ni en tu máquina. Así que:
-
-- `docker compose up -d` corre la imagen publicada de la versión que fija el
-  compose. Para otra versión publicada, `VOCERO_CRM_VERSION=X.Y.Z` en tu
-  `.env`.
-- `docker compose up -d --build` la construye desde tu copia del código. Es lo
-  que necesitas en un VPS ARM y en un fork con cambios propios; en el fork,
-  úsalo siempre: lo que construyes queda con el mismo nombre de imagen, y sin
-  `--build` Compose puede correr la oficial en vez de tus cambios.
+El Compose construye la imagen desde este repositorio; `--build` asegura que la
+VPS ejecute los cambios que están en Git y no una imagen externa.
 
 Caddy emite el certificado HTTPS solo. Verifica con
 `https://crm.tudominio.com/api/health` → `{"ok":true,"version":"1.6.0",…}`.

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const BASE = {
   APP_BASE_URL: "http://localhost:3000",
-  DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+  DATABASE_URL: "mysql://u:p@localhost:3306/db",
   BETTER_AUTH_SECRET: "x".repeat(32),
   ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
   META_WEBHOOK_VERIFY_TOKEN: "token-de-prueba",

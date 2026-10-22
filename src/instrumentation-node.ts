@@ -44,18 +44,21 @@ export async function checkMediaDir(): Promise<void> {
 export async function cleanupOrphanRuns(): Promise<void> {
   try {
     const db = getDb();
-    const updated = await db
+    const running = await db
+      .select({ id: schema.agentTestRun.id })
+      .from(schema.agentTestRun)
+      .where(eq(schema.agentTestRun.status, "running"));
+    await db
       .update(schema.agentTestRun)
       .set({
         status: "failed",
         error: "Interrumpida por un reinicio del servidor",
         finishedAt: new Date(),
       })
-      .where(eq(schema.agentTestRun.status, "running"))
-      .returning({ id: schema.agentTestRun.id });
-    if (updated.length > 0) {
+      .where(eq(schema.agentTestRun.status, "running"));
+    if (running.length > 0) {
       console.log(
-        `[boot] ${updated.length} corrida(s) del Laboratorio huérfana(s) marcada(s) como fallida(s)`
+        `[boot] ${running.length} corrida(s) del Laboratorio huérfana(s) marcada(s) como fallida(s)`
       );
     }
   } catch (err) {

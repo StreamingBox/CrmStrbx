@@ -25,7 +25,7 @@
  * BRAIN_DISPATCH_URL=http://127.0.0.1:3261/vocero/dispatch y la BD migrada.
  * Corre con AGENDA apagada o encendida: lo lee del mismo entorno que la app.
  */
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 import { apagarAgente, encenderAgente, levantarCerebroFalso } from "./lib/cerebro-falso.mjs";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
@@ -84,7 +84,7 @@ async function hasta(cond, ms = 30000, paso = 400) {
   }
 }
 
-const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+const sql = await mysql.createConnection(process.env.DATABASE_URL);
 
 const tel = (n) => `52157${RUN}${String(n).padStart(2, "0")}`;
 const nombre = (n) => `Resultados ${RUN} ${n}`;
@@ -353,21 +353,25 @@ async function main() {
   // Lo que el webhook no puede fabricar: fechas en el pasado.
   const ct = (n) => conv[n]?.contact.id;
   // 8 · en silencio: el cliente no escribe desde hace ocho días.
-  await sql`update conversation set last_inbound_at = now() at time zone 'utc' - interval '8 days'
-            where contact_id = ${ct(8)} and is_test = false`;
+  await sql.execute(
+    "update conversation set last_inbound_at = UTC_TIMESTAMP() - INTERVAL 8 DAY where contact_id = ? and is_test = false",
+    [ct(8)]
+  );
   // 5 · ventana por cerrarse: escribió hace 21 h y nadie le contestó después.
-  await sql`update conversation set last_inbound_at = now() at time zone 'utc' - interval '21 hours',
-            last_message_at = now() at time zone 'utc' - interval '21 hours'
-            where contact_id = ${ct(5)} and is_test = false`;
+  await sql.execute(
+    "update conversation set last_inbound_at = UTC_TIMESTAMP() - INTERVAL 21 HOUR, last_message_at = UTC_TIMESTAMP() - INTERVAL 21 HOUR where contact_id = ? and is_test = false",
+    [ct(5)]
+  );
   // 10 · entró en el periodo ANTERIOR.
-  await sql`update lead set created_at = created_at - interval '32 days' where contact_id = ${ct(10)}`;
-  await sql`update lead_stage_event set occurred_at = occurred_at - interval '32 days' where contact_id = ${ct(10)}`;
-  await sql`update conversation set created_at = created_at - interval '32 days' where contact_id = ${ct(10)} and is_test = false`;
-  await sql`update contact set created_at = created_at - interval '32 days' where id = ${ct(10)}`;
+  await sql.execute("update lead set created_at = DATE_SUB(created_at, INTERVAL 32 DAY) where contact_id = ?", [ct(10)]);
+  await sql.execute("update lead_stage_event set occurred_at = DATE_SUB(occurred_at, INTERVAL 32 DAY) where contact_id = ?", [ct(10)]);
+  await sql.execute("update conversation set created_at = DATE_SUB(created_at, INTERVAL 32 DAY) where contact_id = ? and is_test = false", [ct(10)]);
+  await sql.execute("update contact set created_at = DATE_SUB(created_at, INTERVAL 32 DAY) where id = ?", [ct(10)]);
 
   // Con agenda: una cita de cada desenlace + una de prueba que no cuenta.
   if (AGENDA) {
-    const org = (await sql`select organization_id from contact where id = ${ct(1)}`)[0]?.organization_id;
+    const [orgRows] = await sql.execute("select organization_id from contact where id = ?", [ct(1)]);
+    const org = orgRows[0]?.organization_id;
     const citas = [
       ["realizada", 1, false],
       ["no_show", 2, false],
@@ -379,11 +383,13 @@ async function main() {
     // citas activas en el mismo instante, y otra corrida pudo usar esa hora.
     const minutos = Number(RUN) % 50;
     for (const [status, horas, isTest] of citas) {
-      await sql`insert into booking (id, organization_id, kind, status, source, contact_id, scheduled_at, duration_minutes, is_test)
-        values (${`bk_res_${RUN}_${horas}`}, ${org}, 'session', ${status}, 'manual', ${ct(1)},
-                date_trunc('hour', now() at time zone 'utc')
-                  - make_interval(hours => ${horas}::int, mins => ${minutos}::int),
-                30, ${isTest})`;
+      const scheduledAt = new Date(Date.now() - horas * 60 * 60_000 - minutos * 60_000)
+        .toISOString().slice(0, 19).replace("T", " ");
+      await sql.execute(
+        `insert into booking (id, organization_id, kind, status, source, contact_id, scheduled_at, duration_minutes, is_test)
+         values (?, ?, 'session', ?, 'manual', ?, ?, 30, ?)`,
+        [`bk_res_${RUN}_${horas}`, org, status, ct(1), scheduledAt, isTest]
+      );
     }
   }
 
@@ -524,19 +530,27 @@ async function main() {
     return r && r.status !== "running";
   }, 240000, 2000);
   ok("la corrida terminó", termino);
-  const labContacto = (await sql`
+  const [contactRows] = await sql.query(`
     select c.id, c.organization_id from contact c
     where exists (select 1 from conversation v where v.contact_id = c.id and v.is_test = true)
       and not exists (select 1 from conversation v where v.contact_id = c.id and v.is_test = false)
       and not exists (select 1 from lead l where l.contact_id = c.id)
-    limit 1`)[0];
-  const etapa = (await sql`select id from pipeline_stage where organization_id = ${labContacto?.organization_id ?? ""} and kind = 'open' order by position limit 1`)[0];
+    limit 1`);
+  const labContacto = contactRows[0];
+  const [stageRows] = await sql.execute(
+    "select id from pipeline_stage where organization_id = ? and kind = 'open' order by position limit 1",
+    [labContacto?.organization_id ?? ""]
+  );
+  const etapa = stageRows[0];
   if (labContacto && etapa) {
-    await sql`insert into lead (id, organization_id, contact_id, stage_id) values (${`ld_lab_${RUN}`}, ${labContacto.organization_id}, ${labContacto.id}, ${etapa.id})`;
+    await sql.execute(
+      "insert into lead (id, organization_id, contact_id, stage_id) values (?, ?, ?, ?)",
+      [`ld_lab_${RUN}`, labContacto.organization_id, labContacto.id, etapa.id]
+    );
   }
   ok("hay un contacto del Laboratorio para la prueba", !!labContacto);
   const conLab = await foto(q);
-  if (labContacto) await sql`delete from lead where id = ${`ld_lab_${RUN}`}`;
+  if (labContacto) await sql.execute("delete from lead where id = ?", [`ld_lab_${RUN}`]);
   const igual = (f) => JSON.stringify(f(conLab)) === JSON.stringify(f(despues));
   ok("ventas: ni el lead del Laboratorio ni su corrida mueven un número",
     igual((f) => [f.sales.kpis.newLeads, f.sales.kpis.won, f.sales.pipeline, f.sales.funnel.map((s) => s.reached)]),

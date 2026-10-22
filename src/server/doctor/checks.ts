@@ -1,7 +1,7 @@
 import path from "node:path";
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 import type { ZodIssue } from "zod";
-import { getDb, PG_CONNECTION_OPTIONS, schema } from "@/lib/db";
+import { getDb, mysqlConnectionOptions, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { envSchema, safeParseEnv, type Env } from "@/lib/env";
 import { leerConfigDespacho } from "@/server/brains/config";
@@ -17,8 +17,7 @@ import {
 /**
  * `pnpm doctor` — las comprobaciones, una por línea, con el arreglo exacto de
  * cada ✗. Nada aquí imprime: devuelve resultados y el CLI (scripts/doctor.ts)
- * los formatea. Lo que toca red o disco recibe su sonda por parámetro para
- * poder probarse sin Postgres ni Meta.
+ * los formatea. Lo que toca red o disco recibe su sonda por parámetro.
  *
  * Regla de la casa (constitución I): jamás un secreto en la salida. De las
  * variables secretas solo se dice que están definidas y cuánto miden; de la
@@ -62,7 +61,7 @@ const FIX: Record<string, string> = {
   APP_BASE_URL:
     "en .env: APP_BASE_URL=https://crm.tudominio.com (con docker compose en esta máquina: https://localhost)",
   DATABASE_URL:
-    "en .env: DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@postgres:5432/vocero (docker compose) o ...@localhost:5432/vocero (docker-compose.dev.yml)",
+    "en .env: DATABASE_URL=mysql://usuario:contraseña@host:3306/base (usa el host, usuario, base y contraseña de tu proveedor MariaDB)",
   DOMAIN:
     "en .env: DOMAIN=crm.tudominio.com (o localhost para probar aquí); solo lo usa docker compose para el HTTPS de Caddy",
 };
@@ -70,13 +69,12 @@ const FIX: Record<string, string> = {
 export function fixFor(key: string): string {
   if (key in GENERATED_SECRETS) {
     const { openssl } = GENERATED_SECRETS[key as keyof typeof GENERATED_SECRETS];
-    const extra = key === "POSTGRES_PASSWORD" ? " (la misma dentro de DATABASE_URL)" : "";
-    return `genera uno nuevo con: ${openssl}  y pégalo en .env${extra}; sin .env todavía, pnpm init-env los genera todos`;
+    return `genera uno nuevo con: ${openssl} y pégalo en .env; sin .env todavía, pnpm init-env los genera todos`;
   }
   return FIX[key] ?? "revisa la guía de esa variable en .env.example";
 }
 
-/** `postgresql://usuario:***@host:puerto/base` — todo menos la contraseña. */
+/** `mysql://usuario:***@host:puerto/base` — todo menos la contraseña. */
 export function redactDatabaseUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -178,7 +176,7 @@ export function evaluateEnv(source: Record<string, string | undefined>): EnvEval
 }
 
 /** Variables que no lee la app pero sí docker-compose.yml (Ruta B). */
-export const COMPOSE_ONLY_KEYS = ["DOMAIN", "POSTGRES_PASSWORD"] as const;
+export const COMPOSE_ONLY_KEYS = ["DOMAIN"] as const;
 
 export function evaluateComposeEnv(source: Record<string, string | undefined>): CheckResult[] {
   const results: CheckResult[] = [];
@@ -198,26 +196,6 @@ export function evaluateComposeEnv(source: Record<string, string | undefined>): 
     }
   }
 
-  // docker compose arma la DATABASE_URL de la app con POSTGRES_PASSWORD; la
-  // de .env solo la leen pnpm dev y este doctor. Si no coinciden, lo que se
-  // prueba aquí no es lo que correrá en el contenedor.
-  const password = source.POSTGRES_PASSWORD;
-  const url = source.DATABASE_URL;
-  if (password && url && !hasPlaceholder(password) && !hasPlaceholder(url)) {
-    try {
-      const u = new URL(url);
-      if (u.hostname === "postgres" && decodeURIComponent(u.password) !== password) {
-        results.push({
-          status: "warn",
-          label: "POSTGRES_PASSWORD",
-          detail: "no es la contraseña que lleva DATABASE_URL",
-          fix: "deja la misma en las dos: docker compose usa POSTGRES_PASSWORD para la base y para la app; DATABASE_URL de .env solo la leen pnpm dev y pnpm doctor",
-        });
-      }
-    } catch {
-      // la URL inválida ya salió como ✗ en evaluateEnv
-    }
-  }
   return results;
 }
 
@@ -227,11 +205,11 @@ export type DbProbe = (url: string) => Promise<void>;
 
 /** Un `select 1` con las mismas opciones de conexión que la app. */
 export const probeDatabase: DbProbe = async (url) => {
-  const sql = postgres(url, { max: 1, connect_timeout: 5, ...PG_CONNECTION_OPTIONS });
+  const sql = mysql.createPool({ ...mysqlConnectionOptions(url, 1), connectTimeout: 5_000 });
   try {
-    await sql`select 1`;
+    await sql.query("select 1");
   } finally {
-    await sql.end({ timeout: 1 }).catch(() => {});
+    await sql.end().catch(() => {});
   }
 };
 
@@ -262,12 +240,12 @@ export function describeDbError(err: unknown, url: string): CheckResult {
   const where = redactDatabaseUrl(url);
   const label = "DATABASE_URL";
 
-  if ((code === "ENOTFOUND" || code === "EAI_AGAIN") && hostname === "postgres") {
+  if ((code === "ENOTFOUND" || code === "EAI_AGAIN") && hostname === "mariadb") {
     return {
       status: "skip",
       label,
-      detail: `el host "postgres" solo existe dentro de la red de docker compose: desde aquí no se puede probar (${where})`,
-      fix: "arranca con docker compose up -d y comprueba docker compose ps y docker compose logs app: la app valida la conexión al arrancar y /api/health responde ok cuando la base contesta",
+      detail: `el host "mariadb" solo existe dentro de la red de docker compose: desde aquí no se puede probar (${where})`,
+      fix: "arranca con docker compose up -d y comprueba docker compose ps; la app valida la conexión al arrancar y /api/health responde ok cuando la base contesta",
     };
   }
   switch (code) {
@@ -276,7 +254,7 @@ export function describeDbError(err: unknown, url: string): CheckResult {
         status: "fail",
         label,
         detail: `nada escucha en ${where}`,
-        fix: "arranca Postgres: docker compose -f docker-compose.dev.yml up -d (desarrollo local) o docker compose up -d postgres (Ruta B), o corrige host y puerto en DATABASE_URL",
+        fix: "arranca MariaDB con docker compose -f docker-compose.dev.yml up -d o corrige host y puerto en DATABASE_URL",
       };
     case "ENOTFOUND":
     case "EAI_AGAIN":
@@ -284,36 +262,40 @@ export function describeDbError(err: unknown, url: string): CheckResult {
         status: "fail",
         label,
         detail: `el host no resuelve (${where})`,
-        fix: "corrige el host de DATABASE_URL: localhost con docker-compose.dev.yml, postgres dentro de docker compose",
+        fix: "corrige el host de DATABASE_URL: localhost desde el host o mariadb dentro de docker compose",
       };
     case "CONNECT_TIMEOUT":
       return {
         status: "fail",
         label,
         detail: `no respondió en 5 s (${where})`,
-        fix: "revisa que Postgres esté arriba y que el puerto sea alcanzable desde esta máquina",
+        fix: "revisa que MariaDB esté arriba y que el puerto sea alcanzable desde esta máquina",
       };
     case "28P01":
     case "28000":
+    case "ER_ACCESS_DENIED_ERROR":
+    case "1045":
       return {
         status: "fail",
         label,
         detail: `usuario o contraseña rechazados (${where})`,
-        fix: "la contraseña de DATABASE_URL debe ser la de Postgres (en docker compose, POSTGRES_PASSWORD); si cambiaste la contraseña después del primer arranque, Postgres conserva la vieja en su volumen",
+        fix: "revisa el usuario, contraseña y permisos de acceso remoto de MariaDB con tu proveedor",
       };
     case "3D000":
+    case "ER_BAD_DB_ERROR":
+    case "1049":
       return {
         status: "fail",
         label,
         detail: `la base de datos no existe (${where})`,
-        fix: "créala (CREATE DATABASE vocero) o deja que docker compose la cree con POSTGRES_DB=vocero",
+        fix: "crea la base con tu proveedor MariaDB y verifica que DATABASE_URL use exactamente ese nombre",
       };
     default:
       return {
         status: "fail",
         label,
         detail: `${message} (${where})`,
-        fix: "revisa DATABASE_URL en .env y que Postgres esté arriba",
+        fix: "revisa DATABASE_URL en .env, el host, el puerto y el estado de MariaDB",
       };
   }
 }
@@ -416,7 +398,7 @@ export async function checkWhatsApp(deps: WhatsAppDeps = {}): Promise<CheckResul
     stored = await load();
   } catch (err) {
     const code = String((err as { code?: unknown } | null)?.code ?? "");
-    if (code === "42P01") {
+    if (code === "42P01" || code === "ER_NO_SUCH_TABLE" || code === "1146") {
       return [
         {
           status: "skip",

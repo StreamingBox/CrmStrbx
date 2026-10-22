@@ -104,7 +104,7 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
       return { ok: false as const, reason: "loss_reason_required" as const };
     }
 
-    const updated = await tx
+    await tx
       .update(schema.lead)
       .set({
         ...(input.extra ?? {}),
@@ -118,9 +118,19 @@ export async function moveLeadToStage(input: MoveInput): Promise<MoveResult> {
           input.organizationId,
           eq(schema.lead.id, input.leadId)
         )
-      )
-      .returning();
+      );
 
+    const updated = await tx
+      .select()
+      .from(schema.lead)
+      .where(
+        scoped(
+          schema.lead.organizationId,
+          input.organizationId,
+          eq(schema.lead.id, input.leadId)
+        )
+      )
+      .limit(1);
     const leadRow = updated[0];
     if (!leadRow) return { ok: false as const, reason: "lead_not_found" as const };
 

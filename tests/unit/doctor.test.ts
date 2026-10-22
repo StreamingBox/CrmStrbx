@@ -6,9 +6,9 @@ import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Todo lo que toca la base recibe su sonda por parámetro; aquí no hay
-// Postgres ni drizzle. Se mockea la capa de BD para que el módulo cargue sin
+// MariaDB ni drizzle. Se mockea la capa de BD para que el módulo cargue sin
 // ella (como en credentials.test.ts) y la prueba siga siendo unitaria.
-vi.mock("@/lib/db", () => ({ getDb: vi.fn(), schema: {}, PG_CONNECTION_OPTIONS: {} }));
+vi.mock("@/lib/db", () => ({ getDb: vi.fn(), schema: {}, mysqlConnectionOptions: vi.fn() }));
 vi.mock("@/lib/db/tenant", () => ({ scoped: vi.fn() }));
 
 import {
@@ -37,7 +37,7 @@ const EJEMPLO = readFileSync(path.join(RAIZ, ".env.example"), "utf8");
 
 const VALIDO = {
   APP_BASE_URL: "https://localhost",
-  DATABASE_URL: "postgresql://postgres:pw-secreta-xyz@postgres:5432/vocero",
+  DATABASE_URL: "mysql://crm:pw-secreta-xyz@db.example:3306/vocero",
   BETTER_AUTH_SECRET: "secreto-de-sesiones-" + "s".repeat(24),
   ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   META_WEBHOOK_VERIFY_TOKEN: "token-verificacion-" + "t".repeat(45),
@@ -67,9 +67,10 @@ describe("evaluateEnv", () => {
     expect(env?.APP_BASE_URL).toBe("https://localhost");
   });
 
-  it("lo que deja pnpm init-env pasa entero", () => {
+  it("init-env deja los secretos válidos y marca la conexión DB pendiente", () => {
     const { results, env } = evaluateEnv(parseEnv(renderInitEnv(EJEMPLO).content));
-    expect(results.every((r) => r.status === "ok")).toBe(true);
+    expect(results.filter((r) => r.label !== "DATABASE_URL").every((r) => r.status === "ok")).toBe(true);
+    expect(porLabel(results, "DATABASE_URL")?.status).toBe("fail");
     expect(env).not.toBeNull();
   });
 
@@ -87,7 +88,6 @@ describe("evaluateEnv", () => {
     expect(porLabel(results, "APP_BASE_URL")?.fix).toContain("https://");
     // Las de compose las lista evaluateComposeEnv: aquí no se duplican.
     expect(porLabel(results, "DOMAIN")).toBeUndefined();
-    expect(porLabel(results, "POSTGRES_PASSWORD")).toBeUndefined();
   });
 
   it("una variable que falta y una ENCRYPTION_KEY mal generada: mensaje en español y el arreglo", () => {
@@ -125,7 +125,7 @@ describe("evaluateEnv", () => {
     expect(texto).not.toContain(VALIDO.BETTER_AUTH_SECRET);
     expect(texto).not.toContain(VALIDO.ENCRYPTION_KEY);
     expect(texto).not.toContain(VALIDO.META_WEBHOOK_VERIFY_TOKEN);
-    expect(texto).toContain("postgresql://postgres:***@postgres:5432/vocero");
+    expect(texto).toContain("mysql://crm:***@db.example:3306/vocero");
     expect(texto).toContain("definida (44 caracteres)");
 
     const roto = salida(
@@ -135,28 +135,13 @@ describe("evaluateEnv", () => {
   });
 });
 
-describe("evaluateComposeEnv (DOMAIN y POSTGRES_PASSWORD)", () => {
+describe("evaluateComposeEnv (DOMAIN)", () => {
   it("placeholder: ✗ con su arreglo; ausente: solo informativo", () => {
     const conPlaceholder = evaluateComposeEnv(parseEnv(EJEMPLO));
     expect(porLabel(conPlaceholder, "DOMAIN")?.status).toBe("fail");
-    expect(porLabel(conPlaceholder, "POSTGRES_PASSWORD")?.status).toBe("fail");
-    expect(porLabel(conPlaceholder, "POSTGRES_PASSWORD")?.fix).toContain("openssl rand -hex 24");
 
     const ausentes = evaluateComposeEnv(VALIDO);
-    expect(ausentes.map((r) => r.status)).toEqual(["skip", "skip"]);
-  });
-
-  it("avisa cuando POSTGRES_PASSWORD no es la contraseña de DATABASE_URL (host postgres)", () => {
-    const results = evaluateComposeEnv({ ...VALIDO, DOMAIN: "localhost", POSTGRES_PASSWORD: "otra" });
-    const aviso = results.find((r) => r.status === "warn");
-    expect(aviso?.label).toBe("POSTGRES_PASSWORD");
-    expect(aviso?.fix).toContain("docker compose");
-    expect(salida(results)).not.toContain("pw-secreta-xyz");
-  });
-
-  it("no avisa cuando coinciden", () => {
-    const results = evaluateComposeEnv({ ...VALIDO, DOMAIN: "localhost", POSTGRES_PASSWORD: "pw-secreta-xyz" });
-    expect(results.every((r) => r.status === "ok")).toBe(true);
+    expect(ausentes.map((r) => r.status)).toEqual(["skip"]);
   });
 });
 
@@ -166,11 +151,11 @@ describe("checkDatabase", () => {
   it("select 1 responde: ✓ con la URL sin contraseña", async () => {
     const r = await checkDatabase(url, async () => {});
     expect(r.status).toBe("ok");
-    expect(r.detail).toContain("postgres:***@");
+    expect(r.detail).toContain("db.example:3306");
     expect(formatResult(r)).not.toContain("pw-secreta-xyz");
   });
 
-  it("ECONNREFUSED: nada escucha, y cómo arrancar Postgres", async () => {
+  it("ECONNREFUSED: nada escucha y cómo verificar MariaDB", async () => {
     const r = await checkDatabase(url, async () => {
       throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
     });
@@ -179,8 +164,9 @@ describe("checkDatabase", () => {
     expect(r.fix).toContain("docker compose");
   });
 
-  it("el host «postgres» sin resolver no es un fallo: es la red interna de compose", () => {
-    const r = describeDbError(Object.assign(new Error("getaddrinfo ENOTFOUND postgres"), { code: "ENOTFOUND" }), url);
+  it("el host «mariadb» sin resolver no es un fallo: es la red interna de compose", () => {
+    const localUrl = "mysql://crm:x@mariadb:3306/vocero";
+    const r = describeDbError(Object.assign(new Error("getaddrinfo ENOTFOUND mariadb"), { code: "ENOTFOUND" }), localUrl);
     expect(r.status).toBe("skip");
     expect(r.fix).toContain("docker compose up -d");
   });
@@ -188,16 +174,16 @@ describe("checkDatabase", () => {
   it("otro host sin resolver sí es ✗", () => {
     const r = describeDbError(
       Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" }),
-      "postgresql://postgres:x@bd.interna:5432/vocero"
+      "mysql://crm:x@bd.interna:3306/vocero"
     );
     expect(r.status).toBe("fail");
   });
 
-  it("28P01: contraseña rechazada, y dónde se corrige", () => {
-    const r = describeDbError(Object.assign(new Error("password authentication failed"), { code: "28P01" }), url);
+  it("MariaDB rechaza credenciales y explica dónde corregirlas", () => {
+    const r = describeDbError(Object.assign(new Error("Access denied"), { code: "ER_ACCESS_DENIED_ERROR" }), url);
     expect(r.status).toBe("fail");
     expect(r.detail).toContain("contraseña");
-    expect(r.fix).toContain("POSTGRES_PASSWORD");
+    expect(r.fix).toContain("permisos de acceso remoto de MariaDB");
     expect(formatResult(r)).not.toContain("pw-secreta-xyz");
   });
 });
@@ -286,10 +272,10 @@ describe("checkWhatsApp", () => {
     expect(r?.detail).toContain("ENCRYPTION_KEY");
   });
 
-  it("tablas sin migrar (42P01): informativo, con el paso que las crea", async () => {
+  it("tablas sin migrar (ER_NO_SUCH_TABLE): informativo, con el paso que las crea", async () => {
     const [r] = await checkWhatsApp({
       load: async () => {
-        throw Object.assign(new Error('relation "organization" does not exist'), { code: "42P01" });
+        throw Object.assign(new Error("Table 'organization' doesn't exist"), { code: "ER_NO_SUCH_TABLE" });
       },
     });
     expect(r?.status).toBe("skip");

@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendWhatsappWebMedia, sendWhatsappWebText } from "@/server/whatsapp-web/client";
+
+vi.mock("@/server/inbox/ingest", () => ({
+  ingestInboundMessage: vi.fn(),
+  ingestManualOutboundMessage: vi.fn(),
+}));
+
+const sendMessage = vi.fn();
+const evaluate = vi.fn();
+const getChats = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  evaluate.mockResolvedValue(undefined);
+  getChats.mockResolvedValue([{ id: { _serialized: "27947973005491@lid" } }]);
+  vi.stubGlobal("__strbxWhatsappWeb", new Map([["strbx-crm", {
+    accountId: "strbx-crm",
+    organizationId: "org_test",
+    state: "ready",
+    client: { sendMessage, getChats, pupPage: { evaluate } },
+    crmOutboundIds: new Set(),
+    pendingSends: new Set(),
+    webChatIdsByPhone: new Map([["573152485340", "27947973005491@lid"]]),
+  }]]));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("envío QR sin duplicados ni falsos errores", () => {
+  it("devuelve una llave completa y compartida con el echo", async () => {
+    sendMessage.mockResolvedValue({
+      id: { fromMe: true, remote: "27947973005491@lid", id: "OUT1" },
+    });
+    expect(await sendWhatsappWebText("strbx-crm", "573152485340", "Hola"))
+      .toBe("web:strbx-crm:true_27947973005491@lid_OUT1");
+    expect(evaluate).toHaveBeenCalledOnce();
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it("un resultado vacío no dispara un segundo envío", async () => {
+    sendMessage.mockResolvedValue(undefined);
+    await expect(sendWhatsappWebText("strbx-crm", "573152485340", "Hola"))
+      .rejects.toThrow("no confirmó el envío");
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it("aplica la misma compatibilidad y confirmación al adjunto", async () => {
+    sendMessage.mockResolvedValue({
+      id: { fromMe: true, remote: "27947973005491@lid", id: "IMAGE1" },
+    });
+    expect(await sendWhatsappWebMedia({
+      accountId: "strbx-crm",
+      recipient: "573152485340", data: Buffer.from("imagen"),
+      mimeType: "image/png", caption: "Hola",
+    })).toBe("web:strbx-crm:true_27947973005491@lid_IMAGE1");
+    expect(sendMessage).toHaveBeenCalledOnce();
+    expect(evaluate).toHaveBeenCalledOnce();
+  });
+});

@@ -77,13 +77,12 @@ export async function cifrarSecretosEnClaro(): Promise<number> {
       .where(isNotNull(tabla.webhookSecret));
     for (const fila of filas) {
       if (fila.secreto === null) continue;
-      const hechas = await db
+      const [hechas] = await db
         .update(tabla)
         .set(columnasDelSecreto(fila.secreto))
-        .where(and(eq(tabla.id, fila.id), eq(tabla.webhookSecret, fila.secreto)))
-        .returning({ id: tabla.id });
+        .where(and(eq(tabla.id, fila.id), eq(tabla.webhookSecret, fila.secreto)));
       // Un "" se limpia igual, pero no era un secreto.
-      if (fila.secreto) cifrados += hechas.length;
+      if (fila.secreto) cifrados += hechas.affectedRows;
     }
   }
   return cifrados;

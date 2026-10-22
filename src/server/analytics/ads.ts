@@ -83,7 +83,7 @@ async function conversacionesPorFuente(
         schema.conversation.contactId,
         schema.contact.source
       ),
-      n: sql<number>`count(*)::int`,
+      n: sql<number>`count(*)`,
     })
     .from(schema.conversation)
     .innerJoin(schema.contact, eq(schema.contact.id, schema.conversation.contactId))
@@ -105,7 +105,7 @@ async function contarConversaciones(
   end: Date
 ): Promise<number> {
   const rows = await getDb()
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(*)` })
     .from(schema.conversation)
     .where(
       scoped(
@@ -132,8 +132,8 @@ async function prospectosPorFuente(
         schema.lead.contactId,
         schema.contact.source
       ),
-      leads: sql<number>`count(*)::int`,
-      won: sql<number>`count(*) filter (where ${schema.pipelineStage.kind} = 'won')::int`,
+      leads: sql<number>`count(*)`,
+      won: sql<number>`count(case when ${schema.pipelineStage.kind} = 'won' then 1 end)`,
     })
     .from(schema.lead)
     .innerJoin(schema.contact, eq(schema.contact.id, schema.lead.contactId))
@@ -157,7 +157,7 @@ const metadatos = {
   sourceType: sql<string | null>`max(${schema.adAttribution.sourceType})`,
   headline: sql<string | null>`max(${schema.adAttribution.headline})`,
   imageAssetId: sql<string | null>`max(${schema.adAttribution.imageAssetId})`,
-  lastAt: sql<number>`extract(epoch from max(${schema.adAttribution.createdAt}))::float`,
+  lastAt: sql<number>`unix_timestamp(max(${schema.adAttribution.createdAt}))`,
 };
 
 type Metadatos = {
@@ -183,7 +183,7 @@ async function conversacionesPorAnuncio(
     .select({
       key: llave,
       ...metadatos,
-      conversations: sql<number>`count(*)::int`,
+      conversations: sql<number>`count(*)`,
     })
     .from(schema.adAttribution)
     .innerJoin(
@@ -221,8 +221,8 @@ async function prospectosPorAnuncio(
     .select({
       key: llave,
       ...metadatos,
-      leads: sql<number>`count(*)::int`,
-      won: sql<number>`count(*) filter (where ${schema.pipelineStage.kind} = 'won')::int`,
+      leads: sql<number>`count(*)`,
+      won: sql<number>`count(case when ${schema.pipelineStage.kind} = 'won' then 1 end)`,
     })
     .from(schema.lead)
     .innerJoin(schema.pipelineStage, eq(schema.pipelineStage.id, schema.lead.stageId))

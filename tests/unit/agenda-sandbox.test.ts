@@ -70,7 +70,7 @@ vi.mock("@/server/events/bus", () => ({ publish: () => {} }));
 
 const selectRows: unknown[][] = [];
 let lastInsert: Record<string, unknown> | null = null;
-/** La fila que devuelve un `update(...).returning()`. */
+/** La fila que devuelve la lectura posterior al UPDATE. */
 let updatedRow: Record<string, unknown> = {};
 
 function chain(rows: unknown[]) {
@@ -84,20 +84,18 @@ vi.mock("@/lib/db", () => ({
   getDb: () => ({
     select: () => chain(selectRows.shift() ?? []),
     insert: () => ({
-      values: (v: Record<string, unknown>) => ({
-        returning: () => {
-          lastInsert = v;
-          return Promise.resolve([
-            { ...v, scheduledAt: new Date(SLOT), externalRef: null, linkPending: false },
-          ]);
-        },
-      }),
+      values: async (v: Record<string, unknown>) => {
+        lastInsert = v;
+        selectRows.push([
+          { ...v, scheduledAt: new Date(SLOT), externalRef: null, linkPending: false },
+        ]);
+      },
     }),
     update: () => ({
       set: (v: Record<string, unknown>) => ({
-        where: () => ({
-          returning: () => Promise.resolve([{ ...updatedRow, ...v }]),
-        }),
+        where: async () => {
+          selectRows.push([{ ...updatedRow, ...v }]);
+        },
       }),
     }),
   }),

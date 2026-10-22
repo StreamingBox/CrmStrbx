@@ -6,6 +6,10 @@ import { enabledChannels } from "@/server/channels/enabled";
 import { getInstagramCredentialsByOrg } from "@/server/instagram/credentials";
 import { getMessengerCredentialsByOrg } from "@/server/messenger/credentials";
 import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
+import {
+  whatsappWebEnabled,
+  whatsappWebSnapshots,
+} from "@/server/whatsapp-web/client";
 import { webhookVerifyToken } from "@/server/whatsapp/webhook-url";
 import {
   zernioConnectionsOfOrg,
@@ -38,7 +42,7 @@ import {
 export type ChannelStatus = {
   channel: Channel;
   connected: boolean;
-  source: "meta" | "zernio" | null;
+  source: "meta" | "web" | "zernio" | null;
   /** La cuenta, el número o la página, como lo reconoce una persona. */
   account: string | null;
   status: "connected" | "reconnect_required" | null;
@@ -129,12 +133,22 @@ export async function channelsStatus(organizationId: string): Promise<ChannelSta
     const base = { channel, lastInboundAt: ultimos[channel] ?? null };
 
     if (channel === "whatsapp") {
+      const webAccounts = whatsappWebEnabled() ? whatsappWebSnapshots() : [];
+      const readyWebAccounts = webAccounts.filter((account) => account.state === "ready");
+      const webAuthFailure = webAccounts.some((account) => account.state === "auth_failure");
       filas.push({
         ...base,
-        connected: Boolean(wa),
-        source: wa ? "meta" : null,
-        account: wa?.displayPhoneNumber ?? null,
-        status: wa?.status ?? null,
+        connected: readyWebAccounts.length > 0 || Boolean(wa),
+        source: readyWebAccounts.length > 0 ? "web" : wa ? "meta" : null,
+        account: readyWebAccounts.length > 0
+          ? readyWebAccounts.map((account) => account.phone ? `+${account.phone}` : account.name ?? "WhatsApp Web").join(", ")
+          : wa?.displayPhoneNumber ?? null,
+        status:
+          webAuthFailure && readyWebAccounts.length === 0
+            ? "reconnect_required"
+            : readyWebAccounts.length > 0 || wa?.status === "connected"
+              ? "connected"
+              : wa?.status ?? null,
         health: null,
       });
       continue;

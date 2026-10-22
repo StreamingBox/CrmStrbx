@@ -34,15 +34,13 @@ describe("generateSecrets", () => {
       "BETTER_AUTH_SECRET",
       "ENCRYPTION_KEY",
       "META_WEBHOOK_VERIFY_TOKEN",
-      "POSTGRES_PASSWORD",
     ]);
     // AES-256-GCM: exactamente 32 bytes (44 caracteres en base64).
     expect(Buffer.from(s.ENCRYPTION_KEY, "base64")).toHaveLength(32);
     expect(s.ENCRYPTION_KEY).toHaveLength(44);
     expect(s.BETTER_AUTH_SECRET.length).toBeGreaterThanOrEqual(16);
-    // hex: va dentro de una URL (DATABASE_URL) y del path del webhook sin escapar.
+    // hex: va en el path del webhook sin escapar.
     expect(s.META_WEBHOOK_VERIFY_TOKEN).toMatch(/^[0-9a-f]{64}$/);
-    expect(s.POSTGRES_PASSWORD).toMatch(/^[0-9a-f]{48}$/);
   });
 
   it("cada llamada produce valores distintos", () => {
@@ -56,30 +54,27 @@ describe("generateSecrets", () => {
   it("cada secreto conserva el comando openssl equivalente (lo sugiere pnpm doctor)", () => {
     expect(GENERATED_SECRETS.ENCRYPTION_KEY.openssl).toBe("openssl rand -base64 32");
     expect(GENERATED_SECRETS.META_WEBHOOK_VERIFY_TOKEN.openssl).toBe("openssl rand -hex 32");
-    expect(GENERATED_SECRETS.POSTGRES_PASSWORD.openssl).toBe("openssl rand -hex 24");
   });
 });
 
 describe("renderInitEnv sobre el .env.example real", () => {
-  it("deja un .env que pasa el esquema de arranque, sin REEMPLAZA_ activos y con DOMAIN=localhost", () => {
+  it("genera los secretos y deja pendiente la conexión MariaDB del proveedor", () => {
     const r = renderInitEnv(EJEMPLO);
     const vars = parseEnv(r.content);
 
-    expect(r.pending).toEqual([]);
-    expect(activas(r.content).some((l) => l.includes("REEMPLAZA_"))).toBe(false);
+    expect(r.pending).toEqual(["DATABASE_URL"]);
+    expect(activas(r.content).filter((l) => l.includes("REEMPLAZA_")).map((l) => l.split("=")[0])).toEqual(["DATABASE_URL"]);
     expect(vars.DOMAIN).toBe("localhost");
     expect(vars.APP_BASE_URL).toBe("https://localhost");
 
     // Lo que importa de verdad: el mismo esquema que valida el arranque lo acepta.
-    const parsed = safeParseEnv(vars);
-    expect(parsed.success).toBe(true);
+    expect(safeParseEnv(vars).success).toBe(true);
   });
 
-  it("la contraseña de Postgres es la misma en POSTGRES_PASSWORD y dentro de DATABASE_URL", () => {
-    const secrets = { ...generateSecrets(), POSTGRES_PASSWORD: "abc123def456" };
+  it("no inventa la conexión ni la contraseña de la base del cliente", () => {
+    const secrets = generateSecrets();
     const vars = parseEnv(renderInitEnv(EJEMPLO, { secrets }).content);
-    expect(vars.POSTGRES_PASSWORD).toBe("abc123def456");
-    expect(vars.DATABASE_URL).toBe("postgresql://postgres:abc123def456@postgres:5432/vocero");
+    expect(vars.DATABASE_URL).toContain("REEMPLAZA_");
   });
 
   it("--domain fija DOMAIN y APP_BASE_URL con https", () => {
@@ -104,8 +99,6 @@ describe("renderInitEnv sobre el .env.example real", () => {
     const secrets = generateSecrets();
     const r = renderInitEnv(EJEMPLO, { secrets });
     expect(r.generated).toEqual([
-      "POSTGRES_PASSWORD",
-      "DATABASE_URL",
       "BETTER_AUTH_SECRET",
       "ENCRYPTION_KEY",
       "META_WEBHOOK_VERIFY_TOKEN",

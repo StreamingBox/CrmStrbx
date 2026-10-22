@@ -178,8 +178,7 @@ export async function upsertSettings(
       organizationId,
       ...values,
     })
-    .onConflictDoUpdate({
-      target: schema.calendarSettings.organizationId,
+    .onDuplicateKeyUpdate({
       set: { ...values, updatedAt: new Date() },
     });
 

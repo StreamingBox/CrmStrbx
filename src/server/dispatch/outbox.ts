@@ -15,7 +15,8 @@ import { publish } from "@/server/events/bus";
  * El agrupado de ráfagas NO se implementa con temporizadores: lo hace el
  * índice único parcial `dispatch_conversation_vivo_uq`, que permite como
  * máximo UN despacho vivo por conversación. Encolar cinco mensajes seguidos
- * hace un INSERT y cuatro UPDATE de la ventana. La garantía la da Postgres,
+ * hace un INSERT y cuatro UPDATE de la ventana. La garantía la da el índice
+ * único generado de MariaDB,
  * así que sobrevive a que alguien reescriba el worker.
  *
  * Puerto de `src/server/dispatch/outbox.ts` de Vocero Cloud.
@@ -81,7 +82,7 @@ export async function encolarDespacho(params: {
   // la vez no pueden pisarse la lista el uno al otro.
   const anotados: { messageIds?: SQL } = messageIds.length
     ? {
-        messageIds: sql`coalesce(${schema.dispatch.messageIds}, '[]'::jsonb) || ${JSON.stringify(messageIds)}::jsonb`,
+        messageIds: sql`json_merge_preserve(coalesce(${schema.dispatch.messageIds}, json_array()), cast(${JSON.stringify(messageIds)} as json))`,
       }
     : {};
 
@@ -115,7 +116,7 @@ export async function encolarDespacho(params: {
        * anotado en una fila ya entregada no lo vuelve a leer nadie: ese
        * mensaje se quedaría sin despacho. Si ya no está vivo, abre su fila.
        */
-      const [tocado] = await db
+      const [writeResult] = await db
         .update(schema.dispatch)
         .set(
           enVuelo
@@ -127,9 +128,15 @@ export async function encolarDespacho(params: {
             eq(schema.dispatch.id, vivo.id),
             eq(schema.dispatch.status, vivo.status)
           )
-        )
-        .returning({ notBefore: schema.dispatch.notBefore });
-      if (tocado) return { id: vivo.id, notBefore: tocado.notBefore };
+        );
+      if (writeResult.affectedRows === 1) {
+        const [tocado] = await db
+          .select({ notBefore: schema.dispatch.notBefore })
+          .from(schema.dispatch)
+          .where(eq(schema.dispatch.id, vivo.id))
+          .limit(1);
+        if (tocado) return { id: vivo.id, notBefore: tocado.notBefore };
+      }
     }
 
     const id = newId("dispatch");
@@ -179,7 +186,7 @@ function esViolacionDeUnicidad(err: unknown): boolean {
   const code =
     (err as { code?: string })?.code ??
     (err as { cause?: { code?: string } })?.cause?.code;
-  return code === "23505";
+      return code === "ER_DUP_ENTRY" || code === "23505" || (err as { errno?: number })?.errno === 1062;
 }
 
 /**
@@ -220,12 +227,12 @@ export async function tomarPendientes(
      * al estado y al contador de intentos.
      *
      * Comparar el timestamp parecía un candado más fino, pero es frágil de una
-     * forma silenciosa: Postgres guarda microsegundos y el `Date` de JS solo
+     * forma silenciosa: la base puede guardar microsegundos y el `Date` de JS solo
      * milisegundos, así que el valor releído puede no ser idéntico al
      * almacenado y el UPDATE no casa nunca. El contador entero distingue a dos
      * dueños aunque ambos vean la fila en vuelo.
      */
-    const res = await db
+    const [res] = await db
       .update(schema.dispatch)
       .set({
         status: "en_vuelo",
@@ -242,9 +249,21 @@ export async function tomarPendientes(
             ? lte(schema.dispatch.leasedUntil, ahora)
             : lte(schema.dispatch.notBefore, ahora)
         )
-      )
-      .returning();
-    if (res[0]) tomados.push(res[0]);
+      );
+    if (res.affectedRows === 1) {
+      const [tomado] = await db
+        .select()
+        .from(schema.dispatch)
+        .where(
+          and(
+            eq(schema.dispatch.id, fila.id),
+            eq(schema.dispatch.status, "en_vuelo"),
+            eq(schema.dispatch.attempts, fila.attempts + 1)
+          )
+        )
+        .limit(1);
+      if (tomado) tomados.push(tomado);
+    }
   }
   return tomados;
 }
@@ -259,16 +278,15 @@ function propietario(fila: FilaDespacho) {
 }
 
 export async function renovarLease(fila: FilaDespacho): Promise<boolean> {
-  const rows = await getDb()
+  const [result] = await getDb()
     .update(schema.dispatch)
     .set({ leasedUntil: new Date(Date.now() + LEASE_MS) })
-    .where(propietario(fila))
-    .returning({ id: schema.dispatch.id });
-  return rows.length === 1;
+    .where(propietario(fila));
+  return result.affectedRows === 1;
 }
 
 export async function marcarEntregado(fila: FilaDespacho): Promise<boolean> {
-  const rows = await getDb()
+  const [result] = await getDb()
     .update(schema.dispatch)
     .set({
       status: "entregado",
@@ -276,9 +294,8 @@ export async function marcarEntregado(fila: FilaDespacho): Promise<boolean> {
       lastError: null,
       updatedAt: new Date(),
     })
-    .where(propietario(fila))
-    .returning({ id: schema.dispatch.id });
-  return rows.length === 1;
+    .where(propietario(fila));
+  return result.affectedRows === 1;
 }
 
 /**
@@ -314,7 +331,7 @@ export async function caducarAHumano(
   fila: FilaDespacho,
   detalle: string
 ): Promise<boolean> {
-  const rows = await getDb()
+  const [result] = await getDb()
     .update(schema.dispatch)
     .set({
       status: "caducado_a_humano",
@@ -322,9 +339,8 @@ export async function caducarAHumano(
       lastError: detalle.slice(0, 300),
       updatedAt: new Date(),
     })
-    .where(propietario(fila))
-    .returning({ id: schema.dispatch.id });
-  return rows.length === 1;
+    .where(propietario(fila));
+  return result.affectedRows === 1;
 }
 
 /**
@@ -362,7 +378,7 @@ export async function pasarAHumano(
   conversationId: string
 ): Promise<void> {
   const ahora = new Date();
-  const rows = await getDb()
+  const [result] = await getDb()
     .update(schema.conversation)
     .set({
       aiEnabled: false,
@@ -376,9 +392,8 @@ export async function pasarAHumano(
         eq(schema.conversation.organizationId, organizationId),
         isNull(schema.conversation.handoffAt)
       )
-    )
-    .returning({ id: schema.conversation.id });
-  if (!rows[0]) return;
+    );
+  if (result.affectedRows !== 1) return;
   publish(organizationId, {
     type: "conversation.updated",
     data: { conversation: { id: conversationId, handoffReason: "error" } },

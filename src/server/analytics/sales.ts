@@ -97,7 +97,7 @@ async function contarNuevos(
   end: Date
 ): Promise<number> {
   const rows = await getDb()
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(*)` })
     .from(schema.lead)
     .where(
       scoped(
@@ -143,8 +143,8 @@ async function desenlacesDelPeriodo(
   start: Date,
   end: Date
 ): Promise<Desenlace[]> {
-  return getDb()
-    .selectDistinctOn([schema.leadStageEvent.leadId], {
+  const events = await getDb()
+    .select({
       leadId: schema.leadStageEvent.leadId,
       kind: schema.leadStageEvent.toStageKind,
       lossReason: schema.leadStageEvent.lossReason,
@@ -167,6 +167,13 @@ async function desenlacesDelPeriodo(
       desc(schema.leadStageEvent.occurredAt),
       desc(schema.leadStageEvent.createdAt)
     );
+  // MySQL no tiene DISTINCT ON; el orden coloca primero el último evento de
+  // cada lead y el mapa conserva solo ese desenlace.
+  const latest = new Map<string, Desenlace>();
+  for (const event of events) {
+    if (!latest.has(event.leadId)) latest.set(event.leadId, event);
+  }
+  return [...latest.values()];
 }
 
 /**
@@ -212,7 +219,7 @@ async function diasHastaGanar(
   if (leadIds.length === 0) return null;
   const rows = await getDb()
     .select({
-      dias: sql<number | null>`avg(extract(epoch from (${schema.leadStageEvent.occurredAt} - ${schema.lead.createdAt})) / 86400)::float`,
+      dias: sql<number | null>`avg(timestampdiff(second, ${schema.lead.createdAt}, ${schema.leadStageEvent.occurredAt}) / 86400)`,
     })
     .from(schema.leadStageEvent)
     .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
@@ -250,7 +257,7 @@ async function serieTemporal(
     db
       .select({
         bucket: localDateExpr(schema.lead.createdAt, timezone, porMes),
-        n: sql<number>`count(*)::int`,
+        n: sql<number>`count(*)`,
       })
       .from(schema.lead)
       .where(
@@ -263,7 +270,7 @@ async function serieTemporal(
         )
       )
       // GROUP BY 1 (posición), no la expresión repetida: `localDateExpr` lleva
-      // parámetros y Postgres vería dos expresiones distintas.
+      // parámetros y el dialecto SQL podría ver dos expresiones distintas.
       .groupBy(sql`1`),
     // Se agrupa por (día, lead) y NO por día a secas: el dinero es del LEAD, y
     // sumarlo por evento haría que un trato ganado dos veces valiera el doble.
@@ -275,8 +282,8 @@ async function serieTemporal(
           .select({
             bucket: localDateExpr(schema.leadStageEvent.occurredAt, timezone, porMes),
             leadId: schema.leadStageEvent.leadId,
-            lastAt: sql<number>`extract(epoch from max(${schema.leadStageEvent.occurredAt}))::float`,
-            cents: sql<number>`coalesce(max(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} else 0 end), 0)::int`,
+            lastAt: sql<number>`unix_timestamp(max(${schema.leadStageEvent.occurredAt}))`,
+            cents: sql<number>`coalesce(max(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} else 0 end), 0)`,
           })
           .from(schema.leadStageEvent)
           .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
@@ -349,7 +356,7 @@ async function embudoCohorte(
         maxOpenPos: sql<
           number | null
         >`max(case when ${schema.pipelineStage.kind} = 'open' then ${schema.pipelineStage.position} end)`,
-        won: sql<number>`max(case when ${schema.leadStageEvent.toStageKind} = 'won' then 1 else 0 end)::int`,
+        won: sql<number>`max(case when ${schema.leadStageEvent.toStageKind} = 'won' then 1 else 0 end)`,
       })
       .from(schema.leadStageEvent)
       .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
@@ -427,7 +434,7 @@ async function tiemposPorEtapa(
       name: schema.leadStageEvent.toStageName,
       dias: sql<
         number | null
-      >`extract(epoch from (lead(${schema.leadStageEvent.occurredAt}) over (partition by ${schema.leadStageEvent.leadId} order by ${schema.leadStageEvent.occurredAt}) - ${schema.leadStageEvent.occurredAt})) / 86400`,
+      >`timestampdiff(second, ${schema.leadStageEvent.occurredAt}, lead(${schema.leadStageEvent.occurredAt}) over (partition by ${schema.leadStageEvent.leadId} order by ${schema.leadStageEvent.occurredAt})) / 86400`,
     })
     .from(schema.leadStageEvent)
     .where(
@@ -469,10 +476,10 @@ async function tiemposPorEtapa(
 async function primerEventoReal(organizationId: string): Promise<string | null> {
   const rows = await getDb()
     .select({
-      at: sql<Date | null>`min(${schema.leadStageEvent.occurredAt}) filter (where ${schema.leadStageEvent.approximate} = false)`.mapWith(
+      at: sql<Date | null>`min(case when ${schema.leadStageEvent.approximate} = false then ${schema.leadStageEvent.occurredAt} end)`.mapWith(
         schema.leadStageEvent.occurredAt
       ),
-      sembrados: sql<number>`count(*) filter (where ${schema.leadStageEvent.approximate} = true)::int`,
+      sembrados: sql<number>`count(case when ${schema.leadStageEvent.approximate} = true then 1 end)`,
     })
     .from(schema.leadStageEvent)
     .where(scoped(schema.leadStageEvent.organizationId, organizationId));
@@ -515,9 +522,9 @@ async function pipelineVivo(
   const mismaMoneda = sql`coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency}`;
   const rows = await getDb()
     .select({
-      openCents: sql<string>`coalesce(sum(${schema.lead.amountCents}) filter (where ${schema.lead.amountCents} is not null and ${mismaMoneda}), 0)::bigint`,
-      withoutAmount: sql<number>`count(*) filter (where ${schema.lead.amountCents} is null)::int`,
-      otherCurrency: sql<number>`count(*) filter (where ${schema.lead.amountCents} is not null and not (${mismaMoneda}))::int`,
+      openCents: sql<string>`coalesce(sum(case when ${schema.lead.amountCents} is not null and ${mismaMoneda} then ${schema.lead.amountCents} else 0 end), 0)`,
+      withoutAmount: sql<number>`count(case when ${schema.lead.amountCents} is null then 1 end)`,
+      otherCurrency: sql<number>`count(case when ${schema.lead.amountCents} is not null and not (${mismaMoneda}) then 1 end)`,
     })
     .from(schema.lead)
     .innerJoin(schema.pipelineStage, eq(schema.pipelineStage.id, schema.lead.stageId))

@@ -24,7 +24,8 @@ export const POST = withAuth(async (session, req: Request) => {
   if (!body.ok) return body.response;
   const rol = ROLES[body.data.role];
 
-  const updated = await getDb()
+  const db = getDb();
+  await db
     .update(schema.agentProfile)
     .set({
       role: rol.clave,
@@ -33,8 +34,12 @@ export const POST = withAuth(async (session, req: Request) => {
       tools: [...rol.herramientas],
       updatedAt: new Date(),
     })
+    .where(scoped(schema.agentProfile.organizationId, session.organizationId));
+  const updated = await db
+    .select({ id: schema.agentProfile.id })
+    .from(schema.agentProfile)
     .where(scoped(schema.agentProfile.organizationId, session.organizationId))
-    .returning();
+    .limit(1);
   if (!updated[0]) return apiError(404, "not_found", "Perfil no encontrado");
   return Response.json({ ok: true, role: rol.clave });
 });

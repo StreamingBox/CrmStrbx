@@ -93,7 +93,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   if (body.data.aiPaused !== undefined) set.aiPaused = body.data.aiPaused;
 
   const db = getDb();
-  const updated = await db
+  await db
     .update(schema.contact)
     .set(set)
     .where(
@@ -102,8 +102,18 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
         session.organizationId,
         eq(schema.contact.id, id)
       )
+    );
+  const updated = await db
+    .select()
+    .from(schema.contact)
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        session.organizationId,
+        eq(schema.contact.id, id)
+      )
     )
-    .returning();
+    .limit(1);
   if (!updated[0]) return apiError(404, "not_found", "Contacto no encontrado");
   // 027: la pausa se lleva a la conversación que ya exista; sin esto no
   // tendría efecto hasta que naciera otra.

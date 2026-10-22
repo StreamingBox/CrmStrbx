@@ -94,8 +94,11 @@ export function Composer({
   async function apiSend(path: string, init: RequestInit): Promise<string | null> {
     const res = await fetch(path, init);
     if (res.ok) return null;
-    const data = (await res.json().catch(() => null)) as { message?: string } | null;
-    return data?.message ?? `Error ${res.status}`;
+    const data = (await res.json().catch(() => null)) as {
+      error?: { message?: string };
+      message?: string;
+    } | null;
+    return data?.error?.message ?? data?.message ?? `Error ${res.status}`;
   }
 
   async function submit() {
@@ -200,7 +203,7 @@ export function Composer({
 
   // 022 — TikTok no tiene plantillas ni otra forma de reabrir: con la ventana
   // cerrada no hay nada que ofrecer, solo decir qué pasa y qué lo arregla.
-  if (!conversation.windowOpen && conversation.channel === "tiktok") {
+  if (conversation.windowPolicyApplies && !conversation.windowOpen && conversation.channel === "tiktok") {
     return (
       <div className="border-t bg-background px-[18px] py-3.5">
         <div className="flex items-start gap-2 rounded-md border border-warning-soft bg-warning-tint p-3 text-sm text-warning-text">
@@ -223,7 +226,7 @@ export function Composer({
   // pasado ese plazo no hay nada que ofrecer salvo esperar al cliente.
   const human = conversation.humanWindow;
   const canal = CHANNEL_LABEL[conversation.channel];
-  if (!conversation.windowOpen && human && !human.open) {
+  if (conversation.windowPolicyApplies && !conversation.windowOpen && human && !human.open) {
     return (
       <div className="border-t bg-background px-[18px] py-3.5">
         <div
@@ -244,7 +247,7 @@ export function Composer({
     );
   }
 
-  if (!conversation.windowOpen && !human) {
+  if (conversation.windowPolicyApplies && !conversation.windowOpen && !human) {
     return (
       <div className="border-t bg-background px-[18px] py-3.5">
         <div className="mb-3 flex items-start gap-2 rounded-md border border-warning-soft bg-warning-tint p-3 text-sm text-warning-text">
@@ -265,7 +268,7 @@ export function Composer({
 
   const canSubmit = file !== null || text.trim().length > 0;
 
-  const soloPersona = !conversation.windowOpen && Boolean(human?.open);
+  const soloPersona = conversation.windowPolicyApplies && !conversation.windowOpen && Boolean(human?.open);
 
   return (
     <div className="border-t bg-background px-[18px] pb-3.5 pt-3">
@@ -484,11 +487,13 @@ export function Composer({
       </div>
       <div className="mt-1.5 flex items-center justify-between">
         {error ? <p className="text-xs text-destructive">{error}</p> : <span />}
-        <p className="font-mono text-[10.5px] tracking-[0.04em] text-text-3">
-          {soloPersona
-            ? `Ventana humana · quedan ${formatRemainingLong(human!.remainingMs)}`
-            : `Ventana abierta · quedan ${formatRemaining(conversation.windowRemainingMs)}`}
-        </p>
+        {conversation.windowPolicyApplies && (
+          <p className="font-mono text-[10.5px] tracking-[0.04em] text-text-3">
+            {soloPersona
+              ? `Ventana humana · quedan ${formatRemainingLong(human!.remainingMs)}`
+              : `Ventana abierta · quedan ${formatRemaining(conversation.windowRemainingMs)}`}
+          </p>
+        )}
       </div>
     </div>
   );

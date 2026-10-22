@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import { getDb } from "@/lib/db";
+import { and, count, eq, gt, max, ne } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
 import type { Channel } from "@/lib/channels";
 import { capabilitiesFor } from "@/server/channels/capabilities";
 
@@ -25,26 +25,34 @@ export function cabeOtroMensaje(channel: Channel, enviados: number): boolean {
  * Cuántos mensajes salieron en la conversación desde el último entrante.
  *
  * Cuenta lo que salió de verdad —de una persona o del agente—; un envío
- * fallido no gastó nada en la plataforma. La comparación de horas se hace en
- * Postgres, que guarda microsegundos.
+ * fallido no gastó nada en la plataforma.
  */
 export async function salientesDesdeElUltimoEntrante(
   organizationId: string,
   conversationId: string
 ): Promise<number> {
-  const rows = await getDb().execute<{ n: number }>(sql`
-    select count(*)::int as n
-    from message m
-    where m.organization_id = ${organizationId}
-      and m.conversation_id = ${conversationId}
-      and m.direction = 'out'
-      and m.status <> 'failed'
-      and m.created_at > coalesce((
-        select max(e.created_at) from message e
-        where e.organization_id = ${organizationId}
-          and e.conversation_id = ${conversationId}
-          and e.direction = 'in'
-      ), '-infinity'::timestamp)
-  `);
+  const db = getDb();
+  const inbound = await db
+    .select({ lastAt: max(schema.message.createdAt) })
+    .from(schema.message)
+    .where(
+      and(
+        eq(schema.message.organizationId, organizationId),
+        eq(schema.message.conversationId, conversationId),
+        eq(schema.message.direction, "in")
+      )
+    );
+  const lastInbound = inbound[0]?.lastAt;
+  const filters = [
+    eq(schema.message.organizationId, organizationId),
+    eq(schema.message.conversationId, conversationId),
+    eq(schema.message.direction, "out"),
+    ne(schema.message.status, "failed"),
+    ...(lastInbound ? [gt(schema.message.createdAt, lastInbound)] : []),
+  ];
+  const rows = await db
+    .select({ n: count() })
+    .from(schema.message)
+    .where(and(...filters));
   return Number(rows[0]?.n ?? 0);
 }

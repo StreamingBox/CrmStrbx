@@ -6,7 +6,15 @@ export type ConversationDto = {
   id: string;
   /** 014: canal de la conversacion, para el distintivo de la bandeja. */
   channel: Channel;
-  contact: { id: string; name: string; phone: string | null };
+  contact: {
+    id: string;
+    name: string;
+    phone: string | null;
+    clientNumber: number | null;
+    countryFlag: string | null;
+  };
+  /** Línea del negocio asociada al hilo cuando usa WhatsApp Web. */
+  whatsappAccount: { id: string; label: string; phone: string | null } | null;
   stageName: string | null;
   aiEnabled: boolean;
   handoffAt: string | null;
@@ -16,6 +24,8 @@ export type ConversationDto = {
   unreadCount: number;
   windowOpen: boolean;
   windowRemainingMs: number;
+  /** Falso únicamente para WhatsApp Web, que no usa la ventana de Cloud API. */
+  windowPolicyApplies: boolean;
   /**
    * 024 — La ventana humana del canal (Instagram y Messenger:
    * hasta 7 días con la etiqueta de agente humano). `null` en un canal que no
@@ -120,6 +130,8 @@ export type FichaDto = Record<string, FichaValue>;
 export type ContactDto = {
   id: string;
   name: string;
+  clientNumber: number | null;
+  countryFlag: string | null;
   /** null en contactos que llegaron solo con BSUID (003). */
   phone: string | null;
   notes: string | null;

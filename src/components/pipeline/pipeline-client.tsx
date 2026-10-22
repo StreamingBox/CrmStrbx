@@ -15,6 +15,7 @@ import {
 } from "@dnd-kit/core";
 import { MessageSquareText, Settings2, Trophy, XCircle } from "lucide-react";
 import type { LossReason, PriorityValue, StageDto } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { formatMoneyCents, sumable } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
@@ -31,7 +32,13 @@ export type BoardLead = {
   stageId: string;
   position: number;
   lastActivityAt: string | null;
-  contact: { id: string; name: string; phone: string | null };
+  contact: {
+    id: string;
+    name: string;
+    phone: string | null;
+    clientNumber: number | null;
+    countryFlag: string | null;
+  };
   conversationId: string | null;
   amountCents: number | null;
   currency: string | null;
@@ -433,10 +440,15 @@ function LeadCard({
         <ContactAvatar name={lead.contact.name} seed={lead.contact.id} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <p className="truncate text-sm font-semibold">{lead.contact.name}</p>
+            <p className="truncate text-sm font-semibold">
+              {lead.contact.clientNumber !== null
+                ? `${lead.contact.countryFlag ? `${lead.contact.countryFlag} ` : ""}${formatContactNumber(lead.contact.clientNumber)}`
+                : lead.contact.name}
+            </p>
             {lead.priority && <PriorityBadge value={lead.priority} />}
           </div>
           <p className="text-[11px] text-muted-foreground">
+            {lead.contact.clientNumber !== null ? `${lead.contact.name} · ` : ""}
             {lead.lastActivityAt
               ? `Actividad: ${formatTime(lead.lastActivityAt)}`
               : "Sin actividad"}

@@ -1,0 +1,795 @@
+import path from "node:path";
+import QRCode from "qrcode";
+import {
+  Client,
+  LocalAuth,
+  MessageMedia,
+  type Message,
+} from "whatsapp-web.js";
+import { getEnv } from "@/lib/env";
+import {
+  listWhatsappWebAccounts,
+  saveWhatsappWebAccountIdentity,
+} from "./accounts";
+import { normalizeMx } from "@/lib/meta/client";
+import {
+  installWhatsappWebCompatibility,
+  whatsappWebMessageId,
+} from "./compatibility";
+import { downloadWebFileWithRetries, incomingWebFile, webMediaKind as mediaKind } from "./media";
+import {
+  ingestInboundMessage,
+  ingestManualOutboundMessage,
+  type MediaInput,
+} from "@/server/inbox/ingest";
+
+export type WhatsappWebState =
+  | "disabled"
+  | "disconnected"
+  | "starting"
+  | "qr"
+  | "ready"
+  | "auth_failure";
+
+export type WhatsappWebSnapshot = {
+  id: string;
+  enabled: boolean;
+  state: WhatsappWebState;
+  qrDataUrl: string | null;
+  phone: string | null;
+  name: string | null;
+  error: string | null;
+};
+
+type Runtime = {
+  accountId: string;
+  client: Client | null;
+  organizationId: string | null;
+  autoStart: boolean;
+  state: WhatsappWebState;
+  qrDataUrl: string | null;
+  phone: string | null;
+  name: string | null;
+  error: string | null;
+  crmOutboundIds: Set<string>;
+  pendingSends: Set<Promise<string>>;
+  /** WhatsApp Web puede mostrar el mismo contacto como teléfono o como LID. */
+  webChatIdsByPhone: Map<string, string>;
+};
+
+const globalForWhatsappWeb = globalThis as unknown as {
+  __strbxWhatsappWeb?: Map<string, Runtime>;
+};
+
+const LEGACY_ACCOUNT_ID = "strbx-crm";
+
+function runtimes(): Map<string, Runtime> {
+  const existing = globalForWhatsappWeb.__strbxWhatsappWeb as unknown;
+  if (existing instanceof Map) return existing;
+
+  const sessions = new Map<string, Runtime>();
+  // Durante un hot reload se conserva la sesión única del CRM anterior y se
+  // incorpora como la cuenta principal, sin perder su Client en memoria.
+  if (existing && typeof existing === "object" && "client" in existing) {
+    const legacy = existing as Runtime;
+    legacy.accountId = LEGACY_ACCOUNT_ID;
+    sessions.set(LEGACY_ACCOUNT_ID, legacy);
+  }
+  globalForWhatsappWeb.__strbxWhatsappWeb = sessions;
+  return sessions;
+}
+
+function runtime(accountId: string): Runtime {
+  const sessions = runtimes();
+  let current = sessions.get(accountId);
+  if (!current) {
+    current = {
+      accountId,
+      client: null,
+      organizationId: null,
+      autoStart: true,
+      state: "disconnected",
+      qrDataUrl: null,
+      phone: null,
+      name: null,
+      error: null,
+      crmOutboundIds: new Set(),
+      pendingSends: new Set(),
+      webChatIdsByPhone: new Map(),
+    };
+    sessions.set(accountId, current);
+  }
+  return current;
+}
+
+export function whatsappWebEnabled(): boolean {
+  return process.env.WHATSAPP_TRANSPORT === "web";
+}
+
+export function whatsappWebSnapshot(accountId: string): WhatsappWebSnapshot {
+  const enabled = whatsappWebEnabled();
+  const current = runtime(accountId);
+  return {
+    id: accountId,
+    enabled,
+    state: enabled ? current.state : "disabled",
+    qrDataUrl: enabled ? current.qrDataUrl : null,
+    phone: enabled ? current.phone : null,
+    name: enabled ? current.name : null,
+    error: enabled ? current.error : null,
+  };
+}
+
+export function whatsappWebSnapshots(): WhatsappWebSnapshot[] {
+  return [...runtimes().keys()].map((accountId) => whatsappWebSnapshot(accountId));
+}
+
+/** Recupera todas las sesiones habilitadas al abrir una sección autenticada. */
+export async function resumeConfiguredWhatsappWebAccounts(organizationId: string) {
+  if (!whatsappWebEnabled()) return;
+  const accounts = await listWhatsappWebAccounts(organizationId);
+  await Promise.all(accounts.filter((account) => account.autoConnect).map(async (account) => {
+    const state = whatsappWebSnapshot(account.id);
+    if (state.state !== "disconnected" || state.error) return;
+    try {
+      await startWhatsappWeb(organizationId, account.id);
+    } catch (error) {
+      console.error(
+        `[whatsapp-web] no se pudo reanudar ${account.label}:`,
+        error instanceof Error ? error.message : error
+      );
+    }
+  }));
+}
+
+/** Inicia una sesión LocalAuth independiente y conserva sus datos en disco. */
+export async function startWhatsappWeb(
+  organizationId: string,
+  accountId: string
+) {
+  if (!whatsappWebEnabled()) {
+    throw new Error("El transporte WhatsApp Web está desactivado");
+  }
+
+  if (!/^[-_a-z0-9]+$/i.test(accountId)) {
+    throw new Error("El identificador de la cuenta WhatsApp no es válido");
+  }
+  const current = runtime(accountId);
+  if (current.organizationId && current.organizationId !== organizationId) {
+    throw new Error("Esta cuenta WhatsApp pertenece a otra organización");
+  }
+  if (current.client && ["starting", "qr", "ready"].includes(current.state)) {
+    return whatsappWebSnapshot(accountId);
+  }
+
+  // Tras un auth_failure puede quedar un navegador viejo en memoria. Ciérralo
+  // antes de crear la siguiente sesión para que el operador pueda regenerar
+  // el QR sin conflictos de LocalAuth ni procesos Chromium huérfanos.
+  if (current.client) {
+    const previousClient = current.client;
+    current.client = null;
+    await previousClient.destroy().catch(() => {});
+  }
+
+  const env = getEnv();
+  const whatsappDataPath = path.resolve(env.WHATSAPP_WEB_DATA_PATH);
+  current.organizationId = organizationId;
+  current.autoStart = true;
+  current.state = "starting";
+  current.qrDataUrl = null;
+  current.error = null;
+
+  const executablePath = env.PUPPETEER_EXECUTABLE_PATH;
+  const client = new Client({
+    authStrategy: new LocalAuth({
+      clientId: accountId,
+      dataPath: whatsappDataPath,
+    }),
+    // El contenedor ejecuta Next como usuario no root. El caché por defecto
+    // de whatsapp-web.js apunta a ./\.wwebjs_cache dentro de /app, que no es
+    // escribible; guardarlo junto a LocalAuth además lo conserva entre deploys.
+    webVersionCache: {
+      type: "local",
+      // La cuenta principal conserva el caché anterior; los nuevos números
+      // tienen un directorio propio para no escribirlo simultáneamente.
+      path: accountId === LEGACY_ACCOUNT_ID
+        ? path.join(whatsappDataPath, "web-cache")
+        : path.join(whatsappDataPath, "web-cache", accountId),
+    },
+    puppeteer: {
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+      ],
+    },
+    takeoverOnConflict: true,
+    deviceName: "Strbx CRM",
+    browserName: "Chrome",
+    qrMaxRetries: 0,
+  });
+  current.client = client;
+
+  client.on("qr", (qr) => {
+    if (current.client !== client) return;
+    console.info("[whatsapp-web] QR recibido");
+    void QRCode.toDataURL(qr, { margin: 2, width: 320 })
+      .then((dataUrl) => {
+        if (current.client !== client) return;
+        current.qrDataUrl = dataUrl;
+        current.state = "qr";
+      })
+      .catch((error: unknown) => {
+        if (current.client !== client) return;
+        current.error = errorMessage(error);
+        current.state = "disconnected";
+      });
+  });
+  client.on("authenticated", () => {
+    if (current.client !== client) return;
+    console.info("[whatsapp-web] sesión autenticada");
+    current.qrDataUrl = null;
+    current.error = null;
+  });
+  client.on("change_state", (state) => {
+    if (current.client !== client) return;
+    console.info(`[whatsapp-web] estado de WhatsApp: ${String(state)}`);
+  });
+  client.on("ready", () => {
+    if (current.client !== client) return;
+    void installWebCompatibility(client).then(() => {
+      if (current.client !== client) return;
+      console.info("[whatsapp-web] sesión lista, compatibilidad de IDs instalada");
+      current.qrDataUrl = null;
+      current.error = null;
+      current.phone = client.info?.wid?.user ?? null;
+      current.name = client.info?.pushname ?? null;
+      return saveWhatsappWebAccountIdentity(accountId, current.phone).catch((error: unknown) => {
+        console.warn("[whatsapp-web] no se guardó el número de la sesión:", error);
+      }).then(() => {
+        if (current.client !== client) return;
+        current.state = "ready";
+      });
+    }).catch((error: unknown) => {
+      if (current.client !== client) return;
+      current.state = "auth_failure";
+      current.error = "No se pudo preparar la compatibilidad de WhatsApp Web";
+      console.error("[whatsapp-web] fallo preparando IDs de mensajes:", error);
+    });
+  });
+  client.on("auth_failure", (message) => {
+    if (current.client !== client) return;
+    console.error(`[whatsapp-web] fallo de autenticación: ${message || "sin detalle"}`);
+    current.state = "auth_failure";
+    current.error = message || "WhatsApp rechazó la sesión vinculada";
+    current.qrDataUrl = null;
+  });
+  client.on("disconnected", (reason) => {
+    if (current.client !== client) return;
+    console.warn(`[whatsapp-web] sesión desconectada: ${reason || "sin detalle"}`);
+    current.state = "disconnected";
+    current.error = reason || "WhatsApp Web desconectó la sesión";
+    current.qrDataUrl = null;
+    current.client = null;
+    void client.destroy().catch(() => {});
+  });
+  client.on("message", (message) => {
+    if (current.client !== client) return;
+    void ingestWebMessage(current, message).catch((error: unknown) => {
+      console.error("[whatsapp-web] no se pudo ingresar el mensaje:", error);
+    });
+  });
+  client.on("message_create", (message) => {
+    if (current.client !== client) return;
+    if (!message.fromMe || message.isStatus) return;
+    const waMessageId = serializedWebMessageId(message);
+    // El evento se emite antes de que termine sendMessage, especialmente con
+    // adjuntos. Espera esa operación para no etiquetar un envío del CRM como
+    // respuesta del celular ni duplicarlo en la base.
+    const pendingSends = [...current.pendingSends];
+    const timer = setTimeout(() => {
+      void Promise.allSettled(pendingSends).then(async () => {
+        if (current.client !== client) return;
+        if (current.crmOutboundIds.has(waMessageId)) return;
+        await ingestWebManualMessage(current, message);
+      }).catch((error: unknown) => {
+        console.error(
+          "[whatsapp-web] no se pudo ingresar el mensaje manual:",
+          error
+        );
+      });
+    }, 2500);
+    timer.unref?.();
+  });
+
+  void client
+    .initialize()
+    .then(() => recoverReadyState(client, current))
+    .catch((error: unknown) => {
+      if (current.client !== client) return;
+      current.state = "disconnected";
+      current.error = errorMessage(error);
+      current.qrDataUrl = null;
+      current.client = null;
+      console.error("[whatsapp-web] no se pudo iniciar Chromium:", error);
+    });
+
+  return whatsappWebSnapshot(accountId);
+}
+
+/**
+ * whatsapp-web.js puede perder el evento `change:hasSynced` si una sesión
+ * LocalAuth se restaura muy rápido. En ese caso WhatsApp Web queda conectado,
+ * pero la librería nunca emite `ready` ni instala sus listeners. Reintentamos
+ * su callback interno solo cuando el socket ya está CONNECTED.
+ */
+async function recoverReadyState(client: Client, current: Runtime): Promise<void> {
+  if (current.client !== client || (current.state as WhatsappWebState) === "ready") return;
+
+  const state = await client.getState().catch(() => null);
+  if (state !== "CONNECTED") return;
+
+  const page = (client as Client & {
+    pupPage?: { evaluate<T>(expression: string): Promise<T> };
+  }).pupPage;
+  if (!page) return;
+
+  await page.evaluate(`(async () => {
+    if (typeof window.WWebJS === "undefined" && typeof window.onAppStateHasSyncedEvent === "function") {
+      await window.onAppStateHasSyncedEvent();
+      return "recovered";
+    }
+    return "already-ready";
+  })()`);
+
+  if (current.client !== client) return;
+  if ((current.state as WhatsappWebState) === "ready") return;
+  current.error = "WhatsApp Web está conectado, pero no terminó de inicializarse. Recarga para reintentar.";
+  console.warn("[whatsapp-web] socket CONNECTED pero no se recibió el evento ready");
+}
+
+export async function stopWhatsappWeb(
+  accountId: string,
+  removeSession = true
+): Promise<void> {
+  const current = runtime(accountId);
+  const client = current.client;
+  current.client = null;
+  current.qrDataUrl = null;
+  current.state = "disconnected";
+  current.phone = null;
+  current.name = null;
+  current.error = null;
+  current.organizationId = null;
+  current.autoStart = false;
+  current.crmOutboundIds.clear();
+  current.pendingSends.clear();
+  current.webChatIdsByPhone.clear();
+  if (!client) return;
+
+  try {
+    if (removeSession) await client.logout();
+  } catch (error) {
+    console.warn("[whatsapp-web] no se pudo cerrar la sesión:", error);
+  } finally {
+    await client.destroy().catch(() => {});
+  }
+}
+
+export async function sendWhatsappWebText(
+  accountId: string,
+  recipient: string,
+  text: string
+): Promise<string> {
+  const current = runtime(accountId);
+  const client = readyClient(accountId);
+  const chatId = await resolveWebChatId(current, client, recipient);
+  return sendWebMessage(current, client, chatId, text, {
+    waitUntilMsgSent: true,
+  });
+}
+
+export async function sendWhatsappWebMedia(input: {
+  accountId: string;
+  recipient: string;
+  data: Buffer | Uint8Array;
+  mimeType: string;
+  fileName?: string;
+  caption?: string;
+}): Promise<string> {
+  const current = runtime(input.accountId);
+  const client = readyClient(input.accountId);
+  const media = new MessageMedia(
+    input.mimeType,
+    Buffer.from(input.data).toString("base64"),
+    input.fileName ?? undefined,
+    input.data.byteLength
+  );
+  const chatId = await resolveWebChatId(current, client, input.recipient);
+  return sendWebMessage(current, client, chatId, media, {
+    caption: input.caption,
+    waitUntilMsgSent: true,
+  });
+}
+
+export async function sendWhatsappWebLocation(input: {
+  accountId: string;
+  recipient: string;
+  latitude: number;
+  longitude: number;
+  name?: string;
+  address?: string;
+}): Promise<string> {
+  const { Location } = await import("whatsapp-web.js");
+  const current = runtime(input.accountId);
+  const client = readyClient(input.accountId);
+  const chatId = await resolveWebChatId(current, client, input.recipient);
+  return sendWebMessage(
+    current,
+    client,
+    chatId,
+    new Location(input.latitude, input.longitude, {
+      name: input.name,
+      address: input.address,
+    }),
+    { waitUntilMsgSent: true }
+  );
+}
+
+export async function sendWhatsappWebContact(input: {
+  accountId: string;
+  recipient: string;
+  name: string;
+  phone: string;
+}): Promise<string> {
+  const current = runtime(input.accountId);
+  const client = readyClient(input.accountId);
+  const digits = input.phone.replace(/\D/g, "");
+  const safeName = input.name
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/([;,])/g, "\\$1");
+  const vCard = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    `FN:${safeName}`,
+    `TEL;type=CELL;type=VOICE;waid=${digits}:${input.phone}`,
+    "END:VCARD",
+  ].join("\n");
+  const chatId = await resolveWebChatId(current, client, input.recipient);
+  return sendWebMessage(current, client, chatId, vCard, {
+    parseVCards: true,
+    waitUntilMsgSent: true,
+  });
+}
+
+type WebSendContent = Parameters<Client["sendMessage"]>[1];
+type WebSendOptions = Parameters<Client["sendMessage"]>[2];
+
+/**
+ * Una llamada de envío por acción. Un retorno vacío puede aparecer DESPUÉS
+ * de enviar: nunca se reenvía a ciegas, porque duplicaría el mensaje real.
+ */
+async function sendWebMessage(
+  current: Runtime,
+  client: Client,
+  chatId: string,
+  content: WebSendContent,
+  options: WebSendOptions
+): Promise<string> {
+  const operation = (async () => {
+    await installWebCompatibility(client);
+    const sent = await client.sendMessage(chatId, content, options);
+    const messageId = sentWebMessageId(sent);
+    rememberCrmOutboundId(current, messageId);
+    // Ingesta y envío comparten exactamente la misma llave de idempotencia.
+    return `web:${current.accountId}:${messageId}`;
+  })();
+  current.pendingSends.add(operation);
+  try {
+    return await operation;
+  } finally {
+    current.pendingSends.delete(operation);
+  }
+}
+
+async function installWebCompatibility(client: Client): Promise<void> {
+  if (!client.pupPage) throw new Error("El navegador de WhatsApp no está disponible");
+  await client.pupPage.evaluate(installWhatsappWebCompatibility);
+}
+
+/** Descarga diferida y on-demand, limitada a la organización de esta sesión. */
+export async function downloadWhatsappWebFile(
+  organizationId: string,
+  accountId: string,
+  messageId: string
+) {
+  const current = runtime(accountId);
+  if (current.organizationId !== organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const client = readyClient(accountId);
+  await installWebCompatibility(client);
+  return downloadWebFileWithRetries(() => client.getMessageById(messageId));
+}
+
+function sentWebMessageId(sent: Message | undefined): string {
+  if (!sent) {
+    throw new Error(
+      "WhatsApp no confirmó el envío. Revisa el chat antes de volver a enviarlo."
+    );
+  }
+  return whatsappWebMessageId(sent.id);
+}
+
+function rememberCrmOutboundId(current: Runtime, id: string): void {
+  current.crmOutboundIds.add(id);
+  const timer = setTimeout(() => current.crmOutboundIds.delete(id), 60_000);
+  timer.unref?.();
+}
+
+function readyClient(accountId: string): Client {
+  const current = runtime(accountId);
+  if (!current.client || current.state !== "ready") {
+    throw new Error("WhatsApp Web todavía no está conectado");
+  }
+  return current.client;
+}
+
+async function resolveWebChatId(
+  current: Runtime,
+  client: Client,
+  recipient: string
+): Promise<string> {
+  const raw = recipient.trim();
+  if (raw.endsWith("@lid")) return raw;
+  const phone = normalizeMx(raw.replace(/\D/g, ""));
+  if (!phone) throw new Error("El contacto no tiene un número de WhatsApp válido");
+
+  const knownChatId = current.webChatIdsByPhone.get(phone);
+  const candidates = knownChatId ? [knownChatId] : [];
+
+  // En cuentas nuevas WhatsApp Web puede guardar el chat con un LID aunque
+  // el CRM conserve el teléfono. whatsapp-web.js expone la conversión en
+  // ambos sentidos; usarla evita intentar enviar a un @c.us que no existe.
+  const resolver = (
+    client as Client & {
+      getContactLidAndPhone?: (
+        userIds: string[]
+      ) => Promise<Array<{ lid?: string; pn?: string }>>;
+    }
+  ).getContactLidAndPhone;
+  if (resolver) {
+    try {
+      const [resolved] = await resolver.call(client, [`${phone}@c.us`]);
+      if (resolved?.lid) {
+        candidates.push(resolved.lid);
+        console.info(`[whatsapp-web] teléfono ${phone} resuelto a ${resolved.lid}`);
+      }
+    } catch {
+      // Si WhatsApp aún no revela el LID, se intenta con el JID telefónico.
+    }
+  }
+
+  const phoneChatId = `${phone}@c.us`;
+  candidates.push(phoneChatId);
+
+  // No basta con conocer el LID: en algunas sesiones WhatsApp lo devuelve
+  // como identidad de contacto, pero el chat sincronizado sigue disponible
+  // con el JID telefónico. Preferimos una dirección que exista realmente en
+  // la colección de chats para no dejar el mensaje en estado de error.
+  const chats = await client.getChats().catch(() => []);
+  const availableIds = new Set(
+    chats.map((chat) => chat.id._serialized).filter(Boolean)
+  );
+  const available = candidates.find((candidate) => availableIds.has(candidate));
+  const selected = available ?? candidates[0] ?? phoneChatId;
+  current.webChatIdsByPhone.set(phone, selected);
+  return selected;
+}
+
+async function ingestWebMessage(current: Runtime, message: Message): Promise<void> {
+  if (!current.organizationId || message.fromMe || message.isStatus) return;
+  // Esta primera versión conserva conversaciones 1:1. Los grupos requieren
+  // una identidad y una pantalla de conversación distintas a las de un lead.
+  if (message.from.endsWith("@g.us")) return;
+
+  const contact = await message.getContact().catch(() => null);
+  const identity = await webIdentityFromMessage(
+    current.client,
+    message.from,
+    contact
+  );
+  if (!identity) return;
+  rememberWebChatId(current, identity.phone, identity.identity, identity.chatId);
+  const profileName = contact?.pushname || contact?.name || contact?.shortName || null;
+  const media = await mediaFromWebMessage(current, message);
+  const type = mediaKind(message.type) ?? (media?.kind ?? "text");
+  await ingestInboundMessage({
+    organizationId: current.organizationId,
+    whatsappWebAccountId: current.accountId,
+    identity: { identity: identity.identity, phone: identity.phone, waUserId: null, profileName },
+    waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
+    type,
+    text: message.body || null,
+    timestamp: String(message.timestamp),
+    media,
+  });
+}
+
+async function ingestWebManualMessage(
+  current: Runtime,
+  message: Message
+): Promise<void> {
+  if (!current.organizationId || !message.fromMe || message.isStatus) return;
+  // Esta primera versión conserva conversaciones 1:1; los grupos no tienen
+  // una identidad de lead equivalente en la bandeja.
+  if (!message.to || message.to.endsWith("@g.us")) return;
+
+  const contact = current.client
+    ? await current.client.getContactById(message.to).catch(() => null)
+    : null;
+  const identity = await webIdentityFromMessage(current.client, message.to, contact);
+  if (!identity) return;
+  rememberWebChatId(current, identity.phone, identity.identity, identity.chatId);
+  const profileName = contact?.pushname || contact?.name || contact?.shortName || null;
+  const media = await mediaFromWebMessage(current, message);
+
+  await ingestManualOutboundMessage({
+    organizationId: current.organizationId,
+    whatsappWebAccountId: current.accountId,
+    identity: { identity: identity.identity, phone: identity.phone, waUserId: null, profileName },
+    waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
+    type: mediaKind(message.type) ?? (media?.kind ?? "text"),
+    text: message.body || null,
+    timestamp: String(message.timestamp),
+    media,
+  });
+}
+
+/**
+ * WhatsApp Web puede identificar a una conversación individual como `@lid`
+ * (Linked ID) en lugar de `@c.us`. El contacto expone el número telefónico
+ * real cuando existe; solo usamos los dígitos del ID como fallback si este es
+ * un ID telefónico clásico.
+ */
+function phoneFromWebContact(
+  contact: { number?: string; id?: { server?: string; user?: string } } | null,
+  fallbackId: string
+): string | null {
+  const candidates = [
+    contact?.id?.server === "c.us" ? contact.number : null,
+    contact?.id?.server === "c.us" ? contact.id.user : null,
+    fallbackId.endsWith("@c.us") ? fallbackId.replace(/\D/g, "") : null,
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const phone = normalizeMx(candidate.replace(/\D/g, ""));
+    if (phone.length >= 7) return phone;
+  }
+  return null;
+}
+
+async function webIdentityFromMessage(
+  client: Client | null,
+  messageId: string,
+  contact: { number?: string; id?: { server?: string; user?: string } } | null
+): Promise<{ identity: string; phone: string | null; chatId: string } | null> {
+  const directPhone = phoneFromWebContact(null, messageId);
+  if (directPhone) {
+    return { identity: directPhone, phone: directPhone, chatId: messageId };
+  }
+
+  if (client) {
+    const resolver = (
+      client as Client & {
+        getContactLidAndPhone?: (
+          userIds: string[]
+        ) => Promise<Array<{ lid?: string; pn?: string }>>;
+      }
+    ).getContactLidAndPhone;
+    if (resolver) {
+      try {
+        const [resolved] = await resolver.call(client, [messageId]);
+        const phone = resolved?.pn
+          ? phoneFromWebContact(null, resolved.pn)
+          : null;
+        if (phone) {
+          return {
+            // Conservamos el LID como identidad primaria. Si ya existe un
+            // contacto con ese LID, la ingesta lo encontrará antes de mirar
+            // el teléfono y no abrirá una conversación duplicada.
+            identity: messageId.endsWith("@lid") ? messageId : phone,
+            phone,
+            chatId: resolved?.lid ?? messageId,
+          };
+        }
+      } catch {
+        // El contacto puede desaparecer mientras WhatsApp sincroniza; usamos
+        // el ID del chat como fallback. Los LID son direcciones válidas para
+        // enviar; no deben convertirse en teléfonos inventados.
+      }
+    }
+  }
+  const phone = phoneFromWebContact(contact, messageId);
+  if (phone) return { identity: phone, phone, chatId: messageId };
+
+  // Las conversaciones nuevas pueden llegar como `123...@lid`. Ese ID es
+  // una dirección de chat válida aunque WhatsApp todavía no haya revelado el
+  // teléfono. Conservándolo podemos responder desde el CRM sin fabricar un
+  // número `@c.us` que WhatsApp rechaza con "No LID for user".
+  if (messageId.endsWith("@lid") || messageId.endsWith("@c.us")) {
+    return { identity: messageId, phone: null, chatId: messageId };
+  }
+  return null;
+}
+
+function rememberWebChatId(
+  current: Runtime,
+  phone: string | null,
+  identity: string,
+  chatId: string
+): void {
+  const normalizedPhone = phone ?? (
+    identity.endsWith("@c.us") ? normalizeMx(identity.replace(/\D/g, "")) : null
+  );
+  if (normalizedPhone && (chatId.endsWith("@lid") || chatId.endsWith("@c.us"))) {
+    current.webChatIdsByPhone.set(normalizedPhone, chatId);
+  }
+}
+
+function serializedWebMessageId(message: Message): string {
+  return whatsappWebMessageId(message.id);
+}
+
+/** Convierte el contenido nativo de WhatsApp Web al formato común del CRM. */
+async function mediaFromWebMessage(
+  current: Runtime,
+  message: Message
+): Promise<MediaInput | null> {
+  const kind = mediaKind(message.type);
+  if (kind) return incomingWebFile(message, current.accountId);
+  if (message.type === "location" && message.location) {
+    return {
+      kind: "location",
+      waMediaId: null,
+      mimeType: null,
+      fileName: null,
+      caption: null,
+      payload: {
+        latitude: Number(message.location.latitude),
+        longitude: Number(message.location.longitude),
+        name: message.location.name,
+        address: message.location.address,
+      },
+      fetchStatus: "available",
+    };
+  }
+  if (message.type === "vcard" || message.type === "multi_vcard") {
+    return {
+      kind: "contacts",
+      waMediaId: null,
+      mimeType: null,
+      fileName: null,
+      caption: null,
+      payload: message.vCards,
+      fetchStatus: "available",
+    };
+  }
+  return null;
+}
+
+/** Una conversación nueva sin línea solo puede heredar una sesión no ambigua. */
+export function singleReadyWhatsappWebAccount(organizationId: string): string | null {
+  const ready = [...runtimes().values()].filter(
+    (session) => session.organizationId === organizationId && session.state === "ready"
+  );
+  return ready.length === 1 ? ready[0]!.accountId : null;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

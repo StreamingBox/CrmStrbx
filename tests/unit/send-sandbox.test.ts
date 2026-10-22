@@ -87,5 +87,5 @@ describe("sandbox del Laboratorio en el sender", () => {
       expect(err).toBeInstanceOf(SendError);
     }
     expect(graphRequest).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 });

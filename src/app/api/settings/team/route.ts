@@ -71,13 +71,13 @@ export const POST = withAuth(async (session, req: Request) => {
   const db = getDb();
   await db
     .insert(schema.member)
+    .ignore()
     .values({
       id: newId("member"),
       organizationId: session.organizationId,
       userId: newUserId,
       role: "member",
-    })
-    .onConflictDoNothing();
+    });
 
   return Response.json({ ok: true }, { status: 201 });
 });

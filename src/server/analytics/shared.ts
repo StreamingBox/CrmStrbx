@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
+import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 
 /**
  * 019 — Piezas de SQL que comparten los cuatro bloques de Resultados.
@@ -23,31 +23,30 @@ import type { PgColumn } from "drizzle-orm/pg-core";
  * que además tenga una conversación de laboratorio sigue contando: lo real pesa
  * más que lo simulado.
  */
-export function notLabContact(contactIdColumn: PgColumn): SQL {
+export function notLabContact(contactIdColumn: AnyMySqlColumn): SQL {
   return sql`(
     not exists (
-      select 1 from "conversation" lab
-      where lab."contact_id" = ${contactIdColumn} and lab."is_test" = true
+      select 1 from conversation lab
+      where lab.contact_id = ${contactIdColumn} and lab.is_test = true
     )
     or exists (
-      select 1 from "conversation" real_conv
-      where real_conv."contact_id" = ${contactIdColumn} and real_conv."is_test" = false
+      select 1 from conversation real_conv
+      where real_conv.contact_id = ${contactIdColumn} and real_conv.is_test = false
     )
   )`;
 }
 
 /**
- * Fecha local del negocio para agrupar series. Las columnas son `timestamp`
- * sin zona y guardan UTC: el primer `AT TIME ZONE` las interpreta como UTC y
- * el segundo las lleva a la hora del negocio.
+ * Fecha local del negocio para agrupar series. DATETIME guarda UTC y
+ * CONVERT_TZ la convierte a la zona configurada por la empresa.
  */
 export function localDateExpr(
-  column: PgColumn,
+  column: AnyMySqlColumn,
   timezone: string,
   byMonth: boolean
 ): SQL<string> {
-  const format = byMonth ? "YYYY-MM" : "YYYY-MM-DD";
-  return sql<string>`to_char((${column} at time zone 'UTC' at time zone ${timezone}), ${format})`;
+  const format = byMonth ? "%Y-%m" : "%Y-%m-%d";
+  return sql<string>`date_format(convert_tz(${column}, '+00:00', ${timezone}), ${format})`;
 }
 
 /**
@@ -61,16 +60,16 @@ export function localDateExpr(
  * ficha.
  */
 export function effectiveSourceExpr(
-  organizationIdColumn: PgColumn,
-  contactIdColumn: PgColumn,
-  sourceColumn: PgColumn
+  organizationIdColumn: AnyMySqlColumn,
+  contactIdColumn: AnyMySqlColumn,
+  sourceColumn: AnyMySqlColumn
 ): SQL<string | null> {
   return sql<string | null>`coalesce(${sourceColumn}, (
-    select case when coalesce(primero."source_type", 'ad') = 'post' then null else 'anuncio' end
-    from "ad_attribution" primero
-    where primero."organization_id" = ${organizationIdColumn}
-      and primero."contact_id" = ${contactIdColumn}
-    order by primero."created_at" asc, primero."id" asc
+    select case when coalesce(primero.source_type, 'ad') = 'post' then null else 'anuncio' end
+    from ad_attribution primero
+    where primero.organization_id = ${organizationIdColumn}
+      and primero.contact_id = ${contactIdColumn}
+    order by primero.created_at asc, primero.id asc
     limit 1
   ))`;
 }
@@ -80,14 +79,14 @@ export function effectiveSourceExpr(
  * ficha: un contacto cuenta UNA vez, con el anuncio que lo trajo primero.
  */
 export function firstAttributionIdExpr(
-  organizationIdColumn: PgColumn,
-  contactIdColumn: PgColumn
+  organizationIdColumn: AnyMySqlColumn,
+  contactIdColumn: AnyMySqlColumn
 ): SQL<string | null> {
   return sql<string | null>`(
-    select primero."id" from "ad_attribution" primero
-    where primero."organization_id" = ${organizationIdColumn}
-      and primero."contact_id" = ${contactIdColumn}
-    order by primero."created_at" asc, primero."id" asc
+    select primero.id from ad_attribution primero
+    where primero.organization_id = ${organizationIdColumn}
+      and primero.contact_id = ${contactIdColumn}
+    order by primero.created_at asc, primero.id asc
     limit 1
   )`;
 }

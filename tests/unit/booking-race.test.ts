@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Dos confirmaciones simultáneas del mismo instante pasan las dos la
  * re-validación —entre leer y escribir cabe la otra— y es la BASE quien las
  * separa, con el índice único parcial. Lo que se fija aquí es la traducción de
- * ese choque: `23505` ⇒ `slot_taken` CON alternativas frescas, y jamás una
+ * ese choque: `ER_DUP_ENTRY` ⇒ `slot_taken` CON alternativas frescas, y jamás una
  * cita creada.
  *
  * La carrera de verdad, con dos peticiones concurrentes contra la app viva, la
@@ -92,41 +92,40 @@ vi.mock("@/lib/db", () => ({
   getDb: () => ({
     select: () => chain(selectRows.shift() ?? []),
     insert: () => ({
-      values: (v: unknown) => ({
-        returning: () => {
-          if (insertThrows) return Promise.reject(insertThrows);
-          inserted.push(v);
-          return Promise.resolve([
-            {
-              ...(v as object),
-              scheduledAt: new Date(SLOT),
-              meetingLink: null,
-              linkPending: false,
-              isTest: false,
-              externalRef: null,
-            },
-          ]);
-        },
-      }),
+      values: (v: unknown) => {
+        if (insertThrows) return Promise.reject(insertThrows);
+        inserted.push(v);
+        selectRows.push([
+          {
+            ...(v as object),
+            scheduledAt: new Date(SLOT),
+            meetingLink: null,
+            linkPending: false,
+            isTest: false,
+            externalRef: null,
+          },
+        ]);
+        return Promise.resolve();
+      },
     }),
     update: () => ({
       set: (v: unknown) => ({
-        where: () => ({
-          returning: () =>
-            Promise.resolve([
-              {
-                id: "bk_1",
-                organizationId: "org_1",
-                scheduledAt: new Date(SLOT),
-                durationMinutes: 30,
-                isTest: false,
-                connector: "enlace-fijo",
-                notes: null,
-                contactId: "ct_1",
-                ...(v as object),
-              },
-            ]),
-        }),
+        where: () => {
+          selectRows.push([
+            {
+              id: "bk_1",
+              organizationId: "org_1",
+              scheduledAt: new Date(SLOT),
+              durationMinutes: 30,
+              isTest: false,
+              connector: "enlace-fijo",
+              notes: null,
+              contactId: "ct_1",
+              ...(v as object),
+            },
+          ]);
+          return Promise.resolve([{ affectedRows: 1 }, []]);
+        },
       }),
     }),
   }),
@@ -156,12 +155,12 @@ describe("la carrera del hueco", () => {
     clearOffers.mockClear();
   });
 
-  it("un 23505 se traduce a slot_taken con alternativas frescas, sin crear la cita", async () => {
+  it("ER_DUP_ENTRY se traduce a slot_taken con alternativas frescas, sin crear la cita", async () => {
     const { createSessionBooking, BookingError } = await import(
       "@/server/agenda/service"
     );
     primeLookups();
-    insertThrows = { code: "23505" };
+    insertThrows = { code: "ER_DUP_ENTRY", errno: 1062 };
 
     const promise = createSessionBooking({
       organizationId: "org_1",
@@ -186,11 +185,11 @@ describe("la carrera del hueco", () => {
     expect(inserted).toHaveLength(0);
   });
 
-  it("el 23505 también se reconoce cuando el driver lo envuelve en `cause`", async () => {
+  it("ER_DUP_ENTRY también se reconoce cuando el driver lo envuelve en `cause`", async () => {
     const { createSessionBooking } = await import("@/server/agenda/service");
     primeLookups();
     insertThrows = Object.assign(new Error("insert falló"), {
-      cause: { code: "23505" },
+      cause: { code: "ER_DUP_ENTRY" },
     });
 
     await expect(

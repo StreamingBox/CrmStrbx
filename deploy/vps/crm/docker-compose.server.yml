@@ -1,0 +1,20 @@
+name: strbx-crm
+
+services:
+  app:
+    volumes:
+      - /srv/strbx/data/crm/app:/data
+    networks:
+      default: {}
+      proxy:
+        aliases:
+          - crm
+
+  caddy:
+    profiles:
+      - standalone
+
+networks:
+  proxy:
+    external: true
+    name: strbx_proxy

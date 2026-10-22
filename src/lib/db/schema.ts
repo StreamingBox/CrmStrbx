@@ -1,45 +1,107 @@
 import {
   boolean,
   check,
+  datetime as timestamp,
   index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
+  int as integer,
+  json as jsonb,
+  mediumtext,
+  mysqlTable,
+  type MySqlVarCharBuilderInitial,
   uniqueIndex,
-} from "drizzle-orm/pg-core";
+  varchar,
+} from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
 
+const largeTextColumns = new Set([
+  "access_token",
+  "answer",
+  "body",
+  "content",
+  "error",
+  "escalation_rules",
+  "fetch_error",
+  "greeting",
+  "id_token",
+  "instructions",
+  "last_error",
+  "logo",
+  "loss_note",
+  "meeting_link",
+  "metadata",
+  "notes",
+  "refresh_token",
+  "source_url",
+  "status_reason",
+  "text",
+  "user_agent",
+  "webhook_secret",
+  "webhook_secret_cipher",
+  "webhook_secret_iv",
+  "webhook_secret_tag",
+  "client_secret_cipher",
+  "client_secret_iv",
+  "client_secret_tag",
+  "refresh_token_cipher",
+  "refresh_token_iv",
+  "refresh_token_tag",
+  "secret_cipher",
+  "secret_iv",
+  "secret_tag",
+  "token_cipher",
+  "token_iv",
+  "token_tag",
+]);
+
+type EnumTuple = readonly [string, ...string[]];
+
+type StringColumn<TName extends string, TEnum extends EnumTuple | undefined> =
+  TEnum extends EnumTuple
+    ? MySqlVarCharBuilderInitial<TName, [TEnum[number], ...TEnum[number][]], number>
+    : MySqlVarCharBuilderInitial<TName, [string, ...string[]], number>;
+
+function text<const TName extends string, const TEnum extends EnumTuple | undefined = undefined>(
+  name: TName,
+  options?: { enum?: TEnum }
+): StringColumn<TName, TEnum> {
+  if (largeTextColumns.has(name)) {
+    return mediumtext(name) as unknown as StringColumn<TName, TEnum>;
+  }
+  const enumValues = options?.enum
+    ? [...options.enum] as [string, ...string[]]
+    : undefined;
+  return varchar(name, {
+    length: name === "email" ? 320 : 191,
+    ...(enumValues ? { enum: enumValues } : {}),
+  }) as StringColumn<TName, TEnum>;
+}
+
 /**
- * Tiempo: todas las columnas son `timestamp without time zone` y el marco es
- * UTC. Drizzle lo respeta en ambas direcciones; `now()` de los `defaultNow()`
- * solo lo respeta porque la conexión fija `TimeZone: "UTC"`
- * (ver src/lib/db/index.ts). No cambies una columna a `timestamptz` de forma
- * aislada: al leerla Drizzle seguiría añadiéndole "+0000" salvo que también
- * lleve `{ withTimezone: true }`.
+ * Tiempo: las fechas se guardan como DATETIME en UTC. El pool fija la zona UTC
+ * (ver src/lib/db/index.ts) para que lecturas y escrituras mantengan un único
+ * marco temporal, sin conversiones dependientes de la zona del servidor.
  */
 
 /* ============================================================
  * Auth (Better Auth + plugin organization)
  * ============================================================ */
 
-export const user = pgTable("user", {
+export const user = mysqlTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const session = pgTable("session", {
+export const session = mysqlTable("session", {
   id: text("id").primaryKey(),
   expiresAt: timestamp("expires_at").notNull(),
   token: text("token").notNull().unique(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
   userId: text("user_id")
@@ -48,7 +110,7 @@ export const session = pgTable("session", {
   activeOrganizationId: text("active_organization_id"),
 });
 
-export const account = pgTable("account", {
+export const account = mysqlTable("account", {
   id: text("id").primaryKey(),
   accountId: text("account_id").notNull(),
   providerId: text("provider_id").notNull(),
@@ -62,29 +124,48 @@ export const account = pgTable("account", {
   refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
   scope: text("scope"),
   password: text("password"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const verification = pgTable("verification", {
+export const verification = mysqlTable("verification", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const organization = pgTable("organization", {
+export const organization = mysqlTable("organization", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").unique(),
   logo: text("logo"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Último consecutivo de cliente reservado; es monotónico por negocio. */
+  lastContactNumber: integer("last_contact_number").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   metadata: text("metadata"),
 });
 
-export const member = pgTable("member", {
+/** Una sesión QR independiente por número vinculado a WhatsApp Web. */
+export const whatsappWebAccount = mysqlTable(
+  "whatsapp_web_account",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    phone: text("phone"),
+    autoConnect: boolean("auto_connect").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("whatsapp_web_account_org_idx").on(t.organizationId)]
+);
+
+export const member = mysqlTable("member", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")
     .notNull()
@@ -93,10 +174,10 @@ export const member = pgTable("member", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   role: text("role").notNull().default("member"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const invitation = pgTable("invitation", {
+export const invitation = mysqlTable("invitation", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")
     .notNull()
@@ -114,7 +195,7 @@ export const invitation = pgTable("invitation", {
  * Dominio (toda tabla lleva organization_id NOT NULL + índice org-first)
  * ============================================================ */
 
-export const contact = pgTable(
+export const contact = mysqlTable(
   "contact",
   {
     id: text("id").primaryKey(),
@@ -145,6 +226,8 @@ export const contact = pgTable(
     /** Business-Scoped User ID si se conoce (003). */
     waUserId: text("wa_user_id"),
     name: text("name").notNull(),
+    /** Consecutivo visible de la ficha; null solo para identidades de prueba. */
+    clientNumber: integer("client_number"),
     /**
      * Quién puso este nombre.
      *
@@ -189,8 +272,8 @@ export const contact = pgTable(
      */
     aiPaused: boolean("ai_paused").notNull().default(false),
     archivedAt: timestamp("archived_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     // 014: el canal entra en la llave. Sin el, un IGSID que coincidiera con
@@ -202,10 +285,14 @@ export const contact = pgTable(
     ),
     index("contact_org_wa_user_id_idx").on(t.organizationId, t.waUserId),
     index("contact_org_name_idx").on(t.organizationId, t.name),
+    uniqueIndex("contact_org_client_number_uq").on(
+      t.organizationId,
+      t.clientNumber
+    ),
   ]
 );
 
-export const pipelineStage = pgTable(
+export const pipelineStage = mysqlTable(
   "pipeline_stage",
   {
     id: text("id").primaryKey(),
@@ -218,12 +305,12 @@ export const pipelineStage = pgTable(
     kind: text("kind", { enum: ["open", "won", "lost"] })
       .notNull()
       .default("open"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("stage_org_pos_idx").on(t.organizationId, t.position)]
 );
 
-export const lead = pgTable(
+export const lead = mysqlTable(
   "lead",
   {
     id: text("id").primaryKey(),
@@ -253,8 +340,8 @@ export const lead = pgTable(
     priority: text("priority", { enum: ["alta", "media", "baja"] }),
     priorityUpdatedAt: timestamp("priority_updated_at"),
     lastActivityAt: timestamp("last_activity_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("lead_contact_uq").on(t.contactId),
@@ -274,7 +361,7 @@ export const lead = pgTable(
  * aparece otra escritura, porque un camino que mueva el lead sin registrar el
  * evento no truena: solo hace que las gráficas mientan meses después.
  */
-export const leadStageEvent = pgTable(
+export const leadStageEvent = mysqlTable(
   "lead_stage_event",
   {
     id: text("id").primaryKey(),
@@ -304,7 +391,7 @@ export const leadStageEvent = pgTable(
       .notNull()
       .default("open"),
     /** Cuándo PASÓ (no cuándo se registró). */
-    occurredAt: timestamp("occurred_at").notNull().defaultNow(),
+    occurredAt: timestamp("occurred_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     /** NULL = no lo movió una persona (bot, sistema, migración). */
     actorUserId: text("actor_user_id").references(() => user.id, {
       onDelete: "set null",
@@ -328,7 +415,7 @@ export const leadStageEvent = pgTable(
       ],
     }),
     lossNote: text("loss_note"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("lse_org_occurred_idx").on(t.organizationId, t.occurredAt),
@@ -348,7 +435,7 @@ export const leadStageEvent = pgTable(
   ]
 );
 
-export const conversation = pgTable(
+export const conversation = mysqlTable(
   "conversation",
   {
     id: text("id").primaryKey(),
@@ -358,6 +445,9 @@ export const conversation = pgTable(
     contactId: text("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
+    /** Línea QR por la que entró el hilo; se valida en la app. MariaDB no
+     * permite ON DELETE SET NULL en una FK usada por la clave generada única. */
+    whatsappWebAccountId: text("whatsapp_web_account_id"),
     /** Conversación del Laboratorio: jamás toca la API de WhatsApp. */
     isTest: boolean("is_test").notNull().default(false),
     /**
@@ -389,20 +479,24 @@ export const conversation = pgTable(
     }),
     lastInboundAt: timestamp("last_inbound_at"),
     lastMessageAt: timestamp("last_message_at"),
+    realConversationKey: varchar("real_conversation_key", { length: 191 })
+      .generatedAlwaysAs(
+        sql`CASE WHEN is_test = 0 THEN CONCAT(organization_id, ':', contact_id, ':', COALESCE(whatsapp_web_account_id, '')) ELSE NULL END`,
+        { mode: "stored" }
+      ),
     unreadCount: integer("unread_count").notNull().default(0),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    // Una conversación real por contacto; las de prueba no compiten.
-    uniqueIndex("conversation_org_contact_real_uq")
-      .on(t.organizationId, t.contactId)
-      .where(sql`${t.isTest} = false`),
+    // La columna generada es NULL en pruebas, que permite hilos ilimitados
+    // mientras mantiene la unicidad de conversaciones reales en MariaDB.
+    uniqueIndex("conversation_org_contact_real_uq").on(t.realConversationKey),
     index("conversation_org_last_idx").on(t.organizationId, t.lastMessageAt),
   ]
 );
 
-export const message = pgTable(
+export const message = mysqlTable(
   "message",
   {
     id: text("id").primaryKey(),
@@ -439,7 +533,7 @@ export const message = pgTable(
       onDelete: "set null",
     }),
     waTimestamp: timestamp("wa_timestamp"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("message_org_conv_idx").on(
@@ -456,7 +550,7 @@ export const message = pgTable(
  * `payload`. Meta expira sus archivos (~30 días): el disco propio es la
  * fuente durable (constitución II: sin S3/R2).
  */
-export const mediaAsset = pgTable(
+export const mediaAsset = mysqlTable(
   "media_asset",
   {
     id: text("id").primaryKey(),
@@ -490,8 +584,8 @@ export const mediaAsset = pgTable(
       .notNull()
       .default("pending"),
     fetchError: text("fetch_error"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("media_asset_org_idx").on(t.organizationId, t.createdAt),
@@ -499,7 +593,7 @@ export const mediaAsset = pgTable(
   ]
 );
 
-export const metaCredentials = pgTable(
+export const metaCredentials = mysqlTable(
   "meta_credentials",
   {
     id: text("id").primaryKey(),
@@ -516,8 +610,8 @@ export const metaCredentials = pgTable(
     status: text("status", { enum: ["connected", "reconnect_required"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("meta_credentials_org_uq").on(t.organizationId),
@@ -533,7 +627,7 @@ export const metaCredentials = pgTable(
  * de WhatsApp; un segundo mecanismo de cifrado seria un segundo mecanismo que
  * auditar.
  */
-export const instagramCredentials = pgTable(
+export const instagramCredentials = mysqlTable(
   "instagram_credentials",
   {
     id: text("id").primaryKey(),
@@ -563,8 +657,8 @@ export const instagramCredentials = pgTable(
     status: text("status", { enum: ["connected", "reconnect_required"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("instagram_credentials_org_uq").on(t.organizationId),
@@ -579,7 +673,7 @@ export const instagramCredentials = pgTable(
  * explícita, como la de Instagram: unas credenciales tienen forma fija y
  * conocida, y esconderlas en un jsonb perdería el tipado y los índices.
  */
-export const messengerCredentials = pgTable(
+export const messengerCredentials = mysqlTable(
   "messenger_credentials",
   {
     id: text("id").primaryKey(),
@@ -615,8 +709,8 @@ export const messengerCredentials = pgTable(
     status: text("status", { enum: ["connected", "reconnect_required"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("messenger_credentials_org_uq").on(t.organizationId),
@@ -633,7 +727,7 @@ export const messengerCredentials = pgTable(
  * fuente futura no pida otra migración (mismo patrón que
  * `messenger_credentials`).
  */
-export const tiktokCredentials = pgTable(
+export const tiktokCredentials = mysqlTable(
   "tiktok_credentials",
   {
     id: text("id").primaryKey(),
@@ -661,8 +755,8 @@ export const tiktokCredentials = pgTable(
     status: text("status", { enum: ["connected", "reconnect_required"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("tiktok_credentials_org_uq").on(t.organizationId),
@@ -670,7 +764,7 @@ export const tiktokCredentials = pgTable(
   ]
 );
 
-export const agentProfile = pgTable(
+export const agentProfile = mysqlTable(
   "agent_profile",
   {
     id: text("id").primaryKey(),
@@ -690,13 +784,13 @@ export const agentProfile = pgTable(
      * todas: lo que tiene una instalación que actualiza.
      */
     tools: jsonb("tools").$type<string[]>(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("agent_profile_org_uq").on(t.organizationId)]
 );
 
-export const kbEntry = pgTable(
+export const kbEntry = mysqlTable(
   "kb_entry",
   {
     id: text("id").primaryKey(),
@@ -707,13 +801,13 @@ export const kbEntry = pgTable(
     question: text("question"),
     answer: text("answer"),
     content: text("content"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("kb_org_idx").on(t.organizationId)]
 );
 
-export const template = pgTable(
+export const template = mysqlTable(
   "template",
   {
     id: text("id").primaryKey(),
@@ -731,8 +825,8 @@ export const template = pgTable(
       .default("draft"),
     rejectionReason: text("rejection_reason"),
     waTemplateId: text("wa_template_id"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("template_org_name_lang_uq").on(
@@ -743,7 +837,7 @@ export const template = pgTable(
   ]
 );
 
-export const agentTestRun = pgTable(
+export const agentTestRun = mysqlTable(
   "agent_test_run",
   {
     id: text("id").primaryKey(),
@@ -755,14 +849,17 @@ export const agentTestRun = pgTable(
       .default("running"),
     score: integer("score"),
     error: text("error"),
-    startedAt: timestamp("started_at").notNull().defaultNow(),
+    startedAt: timestamp("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     finishedAt: timestamp("finished_at"),
+    activeOrganizationId: varchar("active_organization_id", { length: 191 })
+      .generatedAlwaysAs(
+        sql`CASE WHEN status = 'running' THEN organization_id ELSE NULL END`,
+        { mode: "stored" }
+      ),
   },
   (t) => [
-    // Lock de concurrencia en BD: máximo 1 corrida activa por organización.
-    uniqueIndex("test_run_org_running_uq")
-      .on(t.organizationId)
-      .where(sql`${t.status} = 'running'`),
+    // La columna generada es NULL en corridas terminadas; una sola activa por org.
+    uniqueIndex("test_run_org_running_uq").on(t.activeOrganizationId),
     index("test_run_org_idx").on(t.organizationId, t.startedAt),
   ]
 );
@@ -776,7 +873,7 @@ export const agentTestRun = pgTable(
  * ============================================================ */
 
 /** Configuración de la agenda del negocio: una fila por organización. */
-export const calendarSettings = pgTable(
+export const calendarSettings = mysqlTable(
   "calendar_settings",
   {
     id: text("id").primaryKey(),
@@ -798,8 +895,8 @@ export const calendarSettings = pgTable(
     connector: text("connector").notNull().default("enlace-fijo"),
     /** Sala fija del conector `enlace-fijo`; null ⇒ citas sin link. */
     meetingLink: text("meeting_link"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("calendar_settings_org_uq").on(t.organizationId)]
 );
@@ -808,7 +905,7 @@ export const calendarSettings = pgTable(
  * La cita. Una sola tabla para sesiones y bloqueos manuales: un bloqueo es
  * una cita sin contacto que ocupa agenda igual.
  */
-export const booking = pgTable(
+export const booking = mysqlTable(
   "booking",
   {
     id: text("id").primaryKey(),
@@ -857,9 +954,13 @@ export const booking = pgTable(
     linkPending: boolean("link_pending").notNull().default(false),
     /** Conversación del Laboratorio: jamás llama a un conector real. */
     isTest: boolean("is_test").notNull().default(false),
+    activeSlotAt: timestamp("active_slot_at").generatedAlwaysAs(
+      sql`CASE WHEN status IN ('agendada','realizada') AND is_test = 0 THEN scheduled_at ELSE NULL END`,
+      { mode: "stored" }
+    ),
     notes: text("notes"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("booking_org_when_idx").on(t.organizationId, t.scheduledAt),
@@ -872,11 +973,7 @@ export const booking = pgTable(
      * alternativas frescas. Las citas de prueba quedan fuera: no consumen la
      * agenda real.
      */
-    uniqueIndex("booking_org_active_slot_uq")
-      .on(t.organizationId, t.scheduledAt)
-      .where(
-        sql`${t.status} in ('agendada','realizada') and ${t.isTest} = false`
-      ),
+    uniqueIndex("booking_org_active_slot_uq").on(t.organizationId, t.activeSlotAt),
   ]
 );
 
@@ -889,7 +986,7 @@ export const booking = pgTable(
  * cerebro podría reservar un instante que jamás se ofreció y el CRM lo
  * aceptaría.
  */
-export const offeredSlot = pgTable(
+export const offeredSlot = mysqlTable(
   "offered_slot",
   {
     id: text("id").primaryKey(),
@@ -902,7 +999,7 @@ export const offeredSlot = pgTable(
     startUtc: timestamp("start_utc").notNull(),
     /** La etiqueta EXACTA que se le mostró al cliente. */
     label: text("label").notNull(),
-    offeredAt: timestamp("offered_at").notNull().defaultNow(),
+    offeredAt: timestamp("offered_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("offered_slot_conv_idx").on(t.conversationId, t.startUtc)]
 );
@@ -913,7 +1010,7 @@ export const offeredSlot = pgTable(
  * forma fija y conocida, y así conservan tipado e índices. El secreto se cifra
  * con los mismos helpers; un segundo mecanismo sería otro que auditar.
  */
-export const zoomCredentials = pgTable(
+export const zoomCredentials = mysqlTable(
   "zoom_credentials",
   {
     id: text("id").primaryKey(),
@@ -929,8 +1026,8 @@ export const zoomCredentials = pgTable(
     status: text("status", { enum: ["connected", "error"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("zoom_credentials_org_uq").on(t.organizationId)]
 );
@@ -940,7 +1037,7 @@ export const zoomCredentials = pgTable(
  * Cloud del propio negocio. DOS secretos cifrados: el client secret y el
  * refresh token pegado una sola vez.
  */
-export const googleCredentials = pgTable(
+export const googleCredentials = mysqlTable(
   "google_credentials",
   {
     id: text("id").primaryKey(),
@@ -958,13 +1055,13 @@ export const googleCredentials = pgTable(
     status: text("status", { enum: ["connected", "error"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("google_credentials_org_uq").on(t.organizationId)]
 );
 
-export const agentTestCase = pgTable(
+export const agentTestCase = mysqlTable(
   "agent_test_case",
   {
     id: text("id").primaryKey(),
@@ -986,7 +1083,7 @@ export const agentTestCase = pgTable(
     })
       .notNull()
       .default("pending"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("test_case_run_idx").on(t.runId)]
 );
@@ -1002,7 +1099,7 @@ export const agentTestCase = pgTable(
  * en vez de un "consulta y luego inserta" que dos webhooks simultáneos
  * ganarían los dos.
  */
-export const adAttribution = pgTable(
+export const adAttribution = mysqlTable(
   "ad_attribution",
   {
     id: text("id").primaryKey(),
@@ -1044,7 +1141,7 @@ export const adAttribution = pgTable(
      * cuando hay que reparar la copia.
      */
     raw: jsonb("raw").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("ad_attribution_org_conversation_uq").on(
@@ -1062,7 +1159,7 @@ export const adAttribution = pgTable(
  * basura: son la respuesta a "¿por qué este lead no aparece en Meta?", que sin
  * ellas se contesta adivinando.
  */
-export const conversionEvent = pgTable(
+export const conversionEvent = mysqlTable(
   "conversion_event",
   {
     id: text("id").primaryKey(),
@@ -1088,7 +1185,7 @@ export const conversionEvent = pgTable(
      */
     fbTraceId: text("fb_trace_id"),
     sentAt: timestamp("sent_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     // El dedup ES este índice: la fila se inserta ANTES de hablar con Meta y
@@ -1107,7 +1204,7 @@ export const conversionEvent = pgTable(
 );
 
 /** Conexión del negocio con su dataset de Meta (token cifrado en reposo). */
-export const capiSettings = pgTable(
+export const capiSettings = mysqlTable(
   "capi_settings",
   {
     id: text("id").primaryKey(),
@@ -1132,8 +1229,8 @@ export const capiSettings = pgTable(
     status: text("status", { enum: ["connected", "error"] })
       .notNull()
       .default("connected"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("capi_settings_org_uq").on(t.organizationId)]
 );
@@ -1155,7 +1252,7 @@ export const capiSettings = pgTable(
  * Sin fila, el adaptador cae a las variables `OPENROUTER_*` del entorno
  * (respaldo para instalaciones automatizadas); con fila, la fila manda.
  */
-export const aiCredentials = pgTable(
+export const aiCredentials = mysqlTable(
   "ai_credentials",
   {
     id: text("id").primaryKey(),
@@ -1180,8 +1277,8 @@ export const aiCredentials = pgTable(
       .default("active"),
     statusReason: text("status_reason"),
     statusChangedAt: timestamp("status_changed_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("ai_credentials_org_uq").on(t.organizationId)]
 );
@@ -1199,7 +1296,7 @@ export const aiCredentials = pgTable(
  * allá es de la plataforma (`brain_generation`, `expires_at`, `brain_kind`,
  * `responded_message_id`).
  */
-export const dispatch = pgTable(
+export const dispatch = mysqlTable(
   "dispatch",
   {
     /** Es el `dispatchId` que viaja al cerebro: la clave de idempotencia. */
@@ -1210,6 +1307,11 @@ export const dispatch = pgTable(
     conversationId: text("conversation_id")
       .notNull()
       .references(() => conversation.id, { onDelete: "cascade" }),
+    activeConversationId: varchar("active_conversation_id", { length: 191 })
+      .generatedAlwaysAs(
+        sql`CASE WHEN status IN ('pendiente', 'en_vuelo') THEN conversation_id ELSE NULL END`,
+        { mode: "stored" }
+      ),
     status: text("status", {
       enum: [
         "pendiente",
@@ -1228,7 +1330,7 @@ export const dispatch = pgTable(
      * hacia adelante. El worker solo toma filas cuyo `not_before` ya venció,
      * así que una ráfaga se junta sola.
      */
-    notBefore: timestamp("not_before").notNull().defaultNow(),
+    notBefore: timestamp("not_before").notNull().default(sql`CURRENT_TIMESTAMP`),
     firstMessageAt: timestamp("first_message_at").notNull(),
     lastMessageAt: timestamp("last_message_at").notNull(),
     leasedUntil: timestamp("leased_until"),
@@ -1245,19 +1347,17 @@ export const dispatch = pgTable(
     messageIds: jsonb("message_ids").$type<string[]>(),
     /** Motivo del último fallo. Nunca el cuerpo firmado ni la llave. */
     lastError: text("last_error"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     /**
      * La pieza central de esta tabla: como máximo UN despacho vivo por
      * conversación. De aquí salen el agrupado de ráfagas y el orden, y
      * sobreviven a que alguien reescriba el worker, porque la garantía la da
-     * Postgres y no la lógica.
+     * el índice único de la base y no la lógica.
      */
-    uniqueIndex("dispatch_conversation_vivo_uq")
-      .on(t.conversationId)
-      .where(sql`${t.status} in ('pendiente', 'en_vuelo')`),
+    uniqueIndex("dispatch_conversation_vivo_uq").on(t.activeConversationId),
     /**
      * La tarjeta «Quién responde» pregunta por el último entregado y el último
      * fallido. Con `updated_at` en el índice esa pregunta cuesta lo mismo con

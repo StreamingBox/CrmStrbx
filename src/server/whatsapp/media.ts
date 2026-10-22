@@ -8,6 +8,8 @@ import {
   type Credentials,
 } from "@/server/whatsapp/credentials";
 import { isForbiddenUploadMime } from "@/server/whatsapp/media-headers";
+import { publish } from "@/server/events/bus";
+import { scoped } from "@/lib/db/tenant";
 
 /**
  * 008 — Única frontera de media con la Graph API (constitución II: todo el
@@ -210,29 +212,61 @@ export async function ensureAssetAvailable(
   const asset = rows[0];
   if (!asset || asset.organizationId !== organizationId) return null;
   if (asset.fetchStatus === "available") return asset;
-  if (!asset.waMediaId) return null; // location/contacts no tienen binario
-
-  const creds = await getCredentialsByOrg(organizationId);
-  if (!creds) return null;
+  const payload = asset.payload as {
+    whatsappWebMessageId?: unknown;
+    whatsappWebAccountId?: unknown;
+  } | null;
+  const webMessageId = typeof payload?.whatsappWebMessageId === "string"
+    ? payload.whatsappWebMessageId : null;
+  const webAccountId = typeof payload?.whatsappWebAccountId === "string"
+    ? payload.whatsappWebAccountId : "strbx-crm";
+  if (!asset.waMediaId && !webMessageId) return null; // location/contacts no tienen binario
 
   try {
-    const { data, mimeType, fileSize } = await downloadGraphMedia(
-      creds.token,
-      asset.waMediaId
-    );
+    let data: Buffer;
+    let mimeType: string | null;
+    let fileSize: number;
+    let fileName = asset.fileName;
+    if (webMessageId) {
+      const { downloadWhatsappWebFile } = await import("@/server/whatsapp-web/client");
+      const file = await downloadWhatsappWebFile(organizationId, webAccountId, webMessageId);
+      data = Buffer.from(file.data, "base64");
+      mimeType = file.mimetype || null;
+      fileSize = data.byteLength;
+      fileName ??= file.filename ?? null;
+    } else {
+      const creds = await getCredentialsByOrg(organizationId);
+      if (!creds) return null;
+      ({ data, mimeType, fileSize } = await downloadGraphMedia(creds.token, asset.waMediaId!));
+    }
     const storagePath = await saveMediaFile(organizationId, assetId, data, mimeType ?? undefined);
-    const updated = await db
+    await db
       .update(schema.mediaAsset)
       .set({
         storagePath,
         mimeType: asset.mimeType ?? mimeType,
+        fileName,
         fileSize,
         fetchStatus: "available",
         fetchError: null,
         updatedAt: new Date(),
       })
+      .where(eq(schema.mediaAsset.id, assetId));
+    const updated = await db
+      .select()
+      .from(schema.mediaAsset)
       .where(eq(schema.mediaAsset.id, assetId))
-      .returning();
+      .limit(1);
+    if (webMessageId) {
+      const messages = await db.select({ conversationId: schema.message.conversationId })
+        .from(schema.message)
+        .where(scoped(schema.message.organizationId, organizationId,
+          eq(schema.message.mediaAssetId, assetId)))
+        .limit(1);
+      if (messages[0]) publish(organizationId, {
+        type: "conversation.updated", data: { conversation: { id: messages[0].conversationId } },
+      });
+    }
     return updated[0] ?? null;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

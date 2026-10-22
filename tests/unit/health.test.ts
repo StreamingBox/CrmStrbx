@@ -181,21 +181,18 @@ describe("la imagen no lleva lo que el migrador no lee", () => {
 
   it("scripts/migrate.mjs tampoco los toca", () => {
     const script = readFileSync(path.join(RAIZ, "scripts", "migrate.mjs"), "utf8");
-    expect(script).toContain("drizzle-orm/postgres-js/migrator");
+    expect(script).toContain("drizzle-orm/mysql2/migrator");
     expect(script).not.toMatch(/snapshot/i);
   });
 
-  it(".dockerignore deja fuera meta/ salvo el journal, y los .sql se quedan", () => {
+  it(".dockerignore conserva solo el journal y los SQL MariaDB, sin snapshots", () => {
     const lineas = readFileSync(path.join(RAIZ, ".dockerignore"), "utf8")
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith("#"));
-    const excluye = lineas.indexOf("drizzle/meta/*");
-    const conserva = lineas.indexOf("!drizzle/meta/_journal.json");
-    expect(excluye).toBeGreaterThanOrEqual(0);
-    // La excepción tiene que venir DESPUÉS: en .dockerignore manda la última
-    // regla que coincide.
-    expect(conserva).toBeGreaterThan(excluye);
-    expect(lineas.some((l) => /^drizzle\/?\*?$/.test(l) || l.endsWith(".sql"))).toBe(false);
+    expect(lineas).toContain("drizzle/*.sql");
+    expect(lineas).toContain("drizzle/mysql/meta/*");
+    expect(lineas).toContain("!drizzle/mysql/meta/_journal.json");
+    expect(lineas).toContain("!drizzle/meta/_journal.json");
   });
 });

@@ -74,8 +74,7 @@ export async function saveGoogleCredentials(input: {
       organizationId: input.organizationId,
       ...values,
     })
-    .onConflictDoUpdate({
-      target: [schema.googleCredentials.organizationId],
+    .onDuplicateKeyUpdate({
       set: { ...values, updatedAt: new Date() },
     });
   clearGoogleTokenCache();

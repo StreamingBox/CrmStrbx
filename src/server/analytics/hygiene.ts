@@ -70,8 +70,8 @@ async function leadsEnSilencio(organizationId: string, businessCurrency: string,
       amountCents: schema.lead.amountCents,
       currency: schema.lead.currency,
       ultimo,
-      total: sql<number>`(count(*) over ())::int`,
-      totalCents: sql<string>`coalesce(sum(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} end) over (), 0)::bigint`,
+      total: sql<number>`count(*) over ()`,
+      totalCents: sql<string>`coalesce(sum(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} end) over (), 0)`,
     })
     .from(schema.lead)
     .innerJoin(schema.contact, eq(schema.contact.id, schema.lead.contactId))
@@ -93,7 +93,7 @@ async function leadsEnSilencio(organizationId: string, businessCurrency: string,
         // El instante va como texto con cast explícito: dentro de un
         // `coalesce` el tipo del parámetro es desconocido y el driver no sabe
         // serializar un Date contra "unknown".
-        sql`${ultimo} < ${corte.toISOString()}::timestamp`
+        sql`${ultimo} < ${corte}`
       )
     )
     // Lo más frío primero: si hay más de 50, se ven los que más urge rescatar.
@@ -127,7 +127,7 @@ async function mensajesFallidos(organizationId: string, now: Date) {
   const rows = await getDb()
     .select({
       error: schema.message.error,
-      n: sql<number>`count(*)::int`,
+      n: sql<number>`count(*)`,
       lastAt: sql<Date>`max(${schema.message.createdAt})`.mapWith(schema.message.createdAt),
     })
     .from(schema.message)

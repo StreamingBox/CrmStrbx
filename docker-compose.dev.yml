@@ -1,24 +1,25 @@
-# Postgres local para desarrollo. Uso: docker compose -f docker-compose.dev.yml up -d
+# MariaDB local para desarrollo. Uso: docker compose -f docker-compose.dev.yml up -d
 # `name` propio: evita colisionar con el proyecto del docker-compose.yml (Ruta B).
 name: vocero-dev
 
 services:
-  postgres:
-    image: postgres:16-alpine
+  mariadb:
+    image: mariadb:11.8
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: vocero
+      MARIADB_USER: vocero
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-vocero-dev}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-root-dev}
+      MARIADB_DATABASE: vocero
     ports:
-      - "5432:5432"
+      - "3307:3306"
     volumes:
-      - vocero_dev_pg:/var/lib/postgresql/data
+      - vocero_dev_mariadb:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d vocero"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 3s
       retries: 10
 
 volumes:
-  vocero_dev_pg:
+  vocero_dev_mariadb:

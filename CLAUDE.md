@@ -38,7 +38,7 @@ es in-process.
 | El comportamiento del agente | No vive aquí: el CRM no trae agente (036). Lo que el agente lee —perfil, conocimiento (`renderKb` en `src/server/ai/prompts.ts`), `role`, `tools`, `llm`— sale por `src/server/bot/profile.ts`; lo demás es del cerebro (Nea) |
 | Cómo piensa el cerebro con la llave del CRM | `src/server/bot/llm-proxy.ts` + `src/app/api/bot/llm/[...ruta]/route.ts` |
 | Las personas o el juez del Laboratorio | `src/server/lab/personas.ts` · `src/server/lab/judge.ts` |
-| El canal WhatsApp (Graph API) | `src/lib/meta/` (cliente único) + `src/server/whatsapp/` |
+| El canal WhatsApp (Cloud API o QR de prueba) | Cloud: `src/lib/meta/` + `src/server/whatsapp/`; QR: `src/server/whatsapp-web/` y `src/app/api/settings/whatsapp-web/` |
 | Los canales opcionales (Instagram, Messenger; ADR-001) | `src/lib/channels.ts` (catálogo) · `src/server/channels/` (capacidades y bandera `CHANNELS`) · `src/server/instagram/` · `src/server/messenger/` · `src/server/zernio/` (transporte y firma de la API unificada, compartido) |
 | Campos/tablas | `src/lib/db/schema.ts` → `pnpm db:generate` → migración nueva en `drizzle/` |
 | La ingesta/envío de mensajes | `src/server/inbox/` (ingest idempotente, send con guard de sandbox, ventana 24h) |
@@ -75,14 +75,11 @@ un turno dentro del proceso.
 
 Ver [.specify/memory/constitution.md](.specify/memory/constitution.md).
 
-- **Soberanía (II, endurecida — 1.4.0)**: el NÚCLEO depende solo de WhatsApp
-  Cloud API + proveedor LLM OpenRouter-compatible opcional; prohibido meterle
-  S3/R2, email, billing u otros terceros. Un servicio de terceros solo entra
-  como **conector opcional**: apagado por defecto tras bandera (patrón
-  ADR-001), aislado tras adaptador con contrato público, con camino sin
-  dependencia externa y degradación definida (su fallo jamás bloquea la
-  operación core), credenciales del negocio cifradas, y CI que lo prueba
-  apagado y encendido. Auth y BD self-hosted.
+- **Soberanía (II)**: el NÚCLEO usa WhatsApp Cloud API por defecto; el modo QR
+  (`WHATSAPP_TRANSPORT=web`) es un adaptador experimental para números de
+  prueba, con sesión persistente y advertencia visible en la UI. Un servicio o
+  transporte alternativo queda aislado tras su adaptador y su fallo no debe
+  romper la bandeja. Auth y BD self-hosted.
 - **Seguridad (I)**: secretos cifrados en reposo (AES-256-GCM, `lib/crypto`);
   jamás al cliente ni a logs. El token de WhatsApp solo muestra sus últimos 4.
 - **Multi-tenancy (III)**: `organization_id` NOT NULL en toda tabla de dominio;

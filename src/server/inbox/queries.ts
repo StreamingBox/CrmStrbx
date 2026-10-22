@@ -1,8 +1,10 @@
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { isWindowOpen, replyWindow, windowRemainingMs } from "@/server/inbox/window";
-import { capabilitiesFor, windowMsFor } from "@/server/channels/capabilities";
+import { replyWindow } from "@/server/inbox/window";
+import { conversationWindowPolicy } from "@/server/inbox/window-policy";
+import { phoneCountryFlag } from "@/lib/phone-country";
+import { capabilitiesFor } from "@/server/channels/capabilities";
 import type { ConversationDto } from "@/lib/types";
 
 /**
@@ -20,6 +22,17 @@ const anuncioDeLista = {
   headline: schema.adAttribution.headline,
   sourceId: schema.adAttribution.sourceId,
   sourceType: schema.adAttribution.sourceType,
+};
+
+const whatsappAccountDeConversacion = and(
+  eq(schema.whatsappWebAccount.id, schema.conversation.whatsappWebAccountId),
+  eq(schema.whatsappWebAccount.organizationId, schema.conversation.organizationId)
+);
+
+const whatsappAccountDeLista = {
+  id: schema.whatsappWebAccount.id,
+  label: schema.whatsappWebAccount.label,
+  phone: schema.whatsappWebAccount.phone,
 };
 
 function aAnuncioDeLista(
@@ -65,6 +78,7 @@ export async function listConversations(
       preview: previewSql,
       stageName: stageSql,
       anuncio: anuncioDeLista,
+      whatsappAccount: whatsappAccountDeLista,
     })
     .from(schema.conversation)
     .innerJoin(
@@ -72,6 +86,7 @@ export async function listConversations(
       eq(schema.conversation.contactId, schema.contact.id)
     )
     .leftJoin(schema.adAttribution, anuncioDeLaConversacion)
+    .leftJoin(schema.whatsappWebAccount, whatsappAccountDeConversacion)
     .where(
       scoped(
         schema.conversation.organizationId,
@@ -88,7 +103,8 @@ export async function listConversations(
       r.contact,
       r.preview,
       r.stageName,
-      aAnuncioDeLista(r.anuncio)
+      aAnuncioDeLista(r.anuncio),
+      r.whatsappAccount?.id ? r.whatsappAccount : null
     )
   );
 }
@@ -103,6 +119,7 @@ export async function getConversation(
       conversation: schema.conversation,
       contact: schema.contact,
       anuncio: anuncioDeLista,
+      whatsappAccount: whatsappAccountDeLista,
     })
     .from(schema.conversation)
     .innerJoin(
@@ -110,6 +127,7 @@ export async function getConversation(
       eq(schema.conversation.contactId, schema.contact.id)
     )
     .leftJoin(schema.adAttribution, anuncioDeLaConversacion)
+    .leftJoin(schema.whatsappWebAccount, whatsappAccountDeConversacion)
     .where(
       scoped(
         schema.conversation.organizationId,
@@ -119,7 +137,11 @@ export async function getConversation(
     )
     .limit(1);
   const row = rows[0];
-  return row ? { ...row, anuncio: aAnuncioDeLista(row.anuncio) } : null;
+  return row ? {
+    ...row,
+    anuncio: aAnuncioDeLista(row.anuncio),
+    whatsappAccount: row.whatsappAccount?.id ? row.whatsappAccount : null,
+  } : null;
 }
 
 export async function listMessages(
@@ -151,7 +173,8 @@ export function serializeConversation(
   contact: typeof schema.contact.$inferSelect,
   preview: string | null = null,
   stageName: string | null = null,
-  anuncio: ConversationDto["anuncio"] = null
+  anuncio: ConversationDto["anuncio"] = null,
+  whatsappAccount: ConversationDto["whatsappAccount"] = null
 ): ConversationDto {
   const caps = capabilitiesFor(c.channel);
   // 024: la extensión humana solo existe en los canales que la declaran.
@@ -159,10 +182,18 @@ export function serializeConversation(
     caps.humanAgentWindowMs !== null
       ? replyWindow(c.channel, c.lastInboundAt)
       : null;
+  const window = conversationWindowPolicy(c.channel, c.lastInboundAt);
   return {
     id: c.id,
     channel: c.channel,
-    contact: { id: contact.id, name: contact.name, phone: contact.phone },
+    contact: {
+      id: contact.id,
+      name: contact.name,
+      phone: contact.phone,
+      clientNumber: contact.clientNumber,
+      countryFlag: phoneCountryFlag(contact.phone),
+    },
+    whatsappAccount,
     stageName,
     aiEnabled: c.aiEnabled,
     handoffAt: c.handoffAt?.toISOString() ?? null,
@@ -170,13 +201,9 @@ export function serializeConversation(
     lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
     lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
     unreadCount: c.unreadCount,
-    // 022: la ventana es la del canal (48 h en TikTok, 24 en los demás).
-    windowOpen: isWindowOpen(c.lastInboundAt, new Date(), windowMsFor(c.channel)),
-    windowRemainingMs: windowRemainingMs(
-      c.lastInboundAt,
-      new Date(),
-      windowMsFor(c.channel)
-    ),
+    windowOpen: window.open,
+    windowRemainingMs: window.remainingMs,
+    windowPolicyApplies: window.applies,
     humanWindow: reply
       ? { open: reply.humanAgentTag, remainingMs: reply.humanAgentTag ? reply.operatorRemainingMs : 0 }
       : null,
@@ -201,7 +228,7 @@ export async function updateConversation(
   }
   if (patch.markRead) set.unreadCount = 0;
 
-  const updated = await db
+  await db
     .update(schema.conversation)
     .set(set)
     .where(
@@ -209,7 +236,16 @@ export async function updateConversation(
         eq(schema.conversation.organizationId, organizationId),
         eq(schema.conversation.id, conversationId)
       )
+    );
+  const updated = await db
+    .select()
+    .from(schema.conversation)
+    .where(
+      and(
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, conversationId)
+      )
     )
-    .returning();
+    .limit(1);
   return updated[0] ?? null;
 }

@@ -96,8 +96,7 @@ export async function saveCredentials(input: {
       tokenTag: enc.tag,
       status: "connected",
     })
-    .onConflictDoUpdate({
-      target: [schema.metaCredentials.organizationId],
+    .onDuplicateKeyUpdate({
       set: {
         wabaId: input.wabaId,
         phoneNumberId: input.phoneNumberId,

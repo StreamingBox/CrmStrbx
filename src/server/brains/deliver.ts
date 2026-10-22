@@ -16,8 +16,7 @@ import {
 } from "@/server/brains/contract";
 import { leerConfigDespacho } from "@/server/brains/config";
 import type { FilaDespacho } from "@/server/dispatch/outbox";
-import { isWindowOpen, windowExpiresAt } from "@/server/inbox/window";
-import { windowMsFor } from "@/server/channels/capabilities";
+import { conversationWindowPolicy } from "@/server/inbox/window-policy";
 
 /**
  * 021 — Entrega de un despacho al cerebro: leer la ráfaga, armar el evento y
@@ -135,8 +134,7 @@ export async function rafagaDe(
   const faltan = [...new Set(debidos)].filter((id) => !enRafaga.has(id));
   if (!faltan.length) return rafaga.map(paraEvento);
 
-  // La comparación de horas se hace en Postgres, que guarda microsegundos: en
-  // JS dos mensajes del mismo milisegundo no tienen orden.
+  // La comparación se resuelve en MariaDB para mantener el orden almacenado.
   const atrasados = await db
     .select(columnasDelMensaje())
     .from(schema.message)
@@ -158,7 +156,7 @@ export async function rafagaDe(
               and s.conversation_id = ${conversationId}
               and s.direction = 'out'
               and s.ai_generated = false
-          ), '-infinity'::timestamp)`
+          ), '1000-01-01 00:00:00')`
         )
       )
     )
@@ -243,6 +241,8 @@ export async function construirEvento(
     fila.messageIds ?? []
   );
 
+  const window = conversationWindowPolicy(conv.channel, conv.lastInboundAt);
+
   return armarEvento({
     dispatchId: fila.id,
     organization: org,
@@ -250,16 +250,8 @@ export async function construirEvento(
       id: conv.id,
       channel: conv.channel,
       aiEnabled: conv.aiEnabled,
-      // 022: la ventana es la del canal (48 h en TikTok).
-      windowOpen: isWindowOpen(
-        conv.lastInboundAt,
-        new Date(),
-        windowMsFor(conv.channel)
-      ),
-      windowExpiresAt: windowExpiresAt(
-        conv.lastInboundAt,
-        windowMsFor(conv.channel)
-      ),
+      windowOpen: window.open,
+      windowExpiresAt: window.expiresAt,
       test: conv.isTest,
     },
     contact: {

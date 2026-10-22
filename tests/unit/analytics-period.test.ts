@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 beforeAll(() => {
   process.env.APP_BASE_URL = "https://app.ejemplo.test";
-  process.env.DATABASE_URL = "postgresql://t:t@localhost:5432/t";
+  process.env.DATABASE_URL = "mysql://t:t@localhost:3306/t";
   process.env.BETTER_AUTH_SECRET = "secret-de-test-suficiente";
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
   process.env.META_WEBHOOK_VERIFY_TOKEN = "verify-test";

@@ -10,7 +10,12 @@ import { z } from "zod";
 
 export const envSchema = z.object({
   APP_BASE_URL: z.string().url(),
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: z
+    .string()
+    .url()
+    .refine((value) => value.startsWith("mysql://") || value.startsWith("mariadb://"), {
+      message: "DATABASE_URL debe apuntar a MariaDB/MySQL (mysql:// o mariadb://)",
+    }),
   BETTER_AUTH_SECRET: z.string().min(16),
   ENCRYPTION_KEY: z
     .string()
@@ -22,6 +27,12 @@ export const envSchema = z.object({
   META_APP_SECRET: z.string().optional(),
   META_GRAPH_API_VERSION: z.string().default("v25.0"),
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
+  /** Transporte fijo del canal WhatsApp: `web` usa QR + sesión persistente. */
+  WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
+  /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
+  WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
+  /** Ruta opcional al Chromium del servidor (Docker la define explícitamente). */
+  PUPPETEER_EXECUTABLE_PATH: z.string().optional(),
   OPENROUTER_API_TOKEN: z.string().optional(),
   OPENROUTER_BASE_URL: z.string().url().default("https://openrouter.ai/api"),
   OPENROUTER_MODEL: z.string().optional(),
@@ -88,7 +99,7 @@ export type Env = z.infer<typeof envSchema>;
 
 const BUILD_PLACEHOLDERS: Record<string, string> = {
   APP_BASE_URL: "http://localhost:3000",
-  DATABASE_URL: "postgresql://build:build@localhost:5432/build",
+  DATABASE_URL: "mysql://build:build@localhost:3306/build",
   BETTER_AUTH_SECRET: "placeholder-build-secret",
   ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
   META_WEBHOOK_VERIFY_TOKEN: "placeholder-verify-token",

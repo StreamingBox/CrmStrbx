@@ -10,6 +10,7 @@ import type {
   PriorityValue,
   StageDto,
 } from "@/lib/types";
+import { formatContactNumber } from "@/lib/contact-label";
 import { formatMoneyCents, parseMoneyToCents } from "@/lib/money";
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
@@ -142,7 +143,14 @@ export function LeadDrawer({
                 size="md"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-[650]">{lead.contact.name}</p>
+                <p className="truncate text-sm font-[650]">
+                  {lead.contact.clientNumber !== null
+                    ? `${lead.contact.countryFlag ? `${lead.contact.countryFlag} ` : ""}${formatContactNumber(lead.contact.clientNumber)}`
+                    : lead.contact.name}
+                </p>
+                {lead.contact.clientNumber !== null && (
+                  <p className="truncate text-xs text-text-2">{lead.contact.name}</p>
+                )}
                 <p className="text-xs text-text-3">
                   {formatPhone(lead.contact.phone)}
                 </p>

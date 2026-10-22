@@ -8,21 +8,29 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const inserted: Record<string, unknown>[] = [];
 const updated: Record<string, unknown>[] = [];
-/** Lo que devuelve el UPDATE … RETURNING: vacío = no había fila. */
 let filaExistente: Record<string, unknown>[] = [];
 
 vi.mock("@/lib/db", () => ({
   getDb: () => ({
+    select: () => {
+      const q = {
+        from: () => q,
+        where: () => q,
+        limit: () => Promise.resolve(filaExistente),
+      };
+      return q;
+    },
     insert: () => ({
       values: (v: Record<string, unknown>) => {
         inserted.push(v);
         return {
-          onConflictDoUpdate: () => ({
-            returning: () =>
-              Promise.resolve([
-                { ...v, createdAt: new Date(), updatedAt: new Date() },
-              ]),
-          }),
+          onDuplicateKeyUpdate: ({ set }: { set: Record<string, unknown> }) => {
+            const current = filaExistente[0];
+            filaExistente = [current
+              ? { ...current, ...set }
+              : { ...v, createdAt: new Date(), updatedAt: new Date() }];
+            return Promise.resolve([{ affectedRows: 1 }, []]);
+          },
         };
       },
     }),
@@ -31,12 +39,8 @@ vi.mock("@/lib/db", () => ({
         updated.push(v);
         return {
           where: () => {
-            const rows = filaExistente.map((f) => ({ ...f, ...v }));
-            return {
-              returning: () => Promise.resolve(rows),
-              then: (resolve: (x: unknown) => void) =>
-                Promise.resolve(rows).then(resolve),
-            };
+            filaExistente = filaExistente.map((f) => ({ ...f, ...v }));
+            return Promise.resolve([{ affectedRows: filaExistente.length }, []]);
           },
         };
       },
@@ -49,7 +53,7 @@ vi.mock("@/lib/db", () => ({
 
 beforeAll(() => {
   process.env.APP_BASE_URL = "http://localhost:3000";
-  process.env.DATABASE_URL = "postgresql://t:t@localhost:5432/t";
+  process.env.DATABASE_URL = "mysql://t:t@localhost:3306/t";
   process.env.BETTER_AUTH_SECRET = "secret-de-test-suficiente";
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
   process.env.META_WEBHOOK_VERIFY_TOKEN = "verify-test";

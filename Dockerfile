@@ -6,13 +6,14 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 RUN corepack enable
+# WhatsApp Web usa el Chromium instalado en la imagen, no descarga otro
+# navegador de cientos de megabytes durante `pnpm install`.
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
-FROM node:22-alpine AS builder
+FROM deps AS builder
 WORKDIR /app
-RUN corepack enable
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 # Commit del que sale la imagen, para que la app pueda decir qué está corriendo.
@@ -23,7 +24,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG SOURCE_COMMIT=""
 ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN pnpm build
-# migrate.mjs autocontenido (drizzle-orm + postgres bundleados)
+# migrate.mjs autocontenido (drizzle-orm + mysql2 bundleados)
 RUN pnpm exec esbuild scripts/migrate.mjs --bundle --platform=node \
     --format=esm --outfile=migrate.bundle.mjs \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
@@ -35,10 +36,15 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 # 008: adjuntos, logo e icono viven en /data (el volumen de la instancia), no
 # en /app, que es de root: el default de la app (./.dev-media) es solo para
 # desarrollo local. No se define en la plataforma: basta montar /data.
 ENV MEDIA_DIR=/data/media
+# Chromium se instala al arrancar solo cuando WHATSAPP_TRANSPORT=web. El EC2
+# pequeño no tiene espacio suficiente para empaquetar Chromium junto a todas
+# las capas temporales del build; instalarlo en el writable layer del contenedor
+# deja la imagen compacta y mantiene el comportamiento idéntico en ejecución.
 # su-exec: el entrypoint arranca como root SOLO para dejar /data escribible y
 # baja a `vocero` antes de correr la app (idea de #40).
 RUN apk add --no-cache su-exec
@@ -53,7 +59,8 @@ COPY --from=builder --chown=vocero:vocero /app/.next/static ./.next/static
 COPY --from=builder --chown=vocero:vocero /app/public ./public
 COPY --from=builder --chown=vocero:vocero /app/migrate.bundle.mjs ./migrate.mjs
 COPY --from=builder --chown=vocero:vocero /app/seed-demo.bundle.mjs ./seed-demo.mjs
-COPY --from=builder --chown=vocero:vocero /app/drizzle ./drizzle
+COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/*.sql ./drizzle/mysql/
+COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/meta/_journal.json ./drizzle/mysql/meta/_journal.json
 # Nombre propio a propósito: la imagen de node ya trae su docker-entrypoint.sh
 # (antepone `node` si el primer argumento no es un comando) y el nuestro le
 # pasa la posta en vez de pisarlo.

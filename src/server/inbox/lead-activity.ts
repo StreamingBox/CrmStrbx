@@ -36,7 +36,7 @@ export async function onLeadActivity(
 /**
  * Crea el lead de un contacto. Lo comparten el webhook (sin `stageId`: primera
  * etapa abierta) y la captura manual (con la etapa que elija el dueño). Vive en
- * un solo sitio a propósito: el cálculo de la posición, el `onConflictDoNothing`
+ * un solo sitio a propósito: el cálculo de la posición y el `INSERT IGNORE`
  * sobre `lead_contact_uq` y el registro en la bitácora son lo bastante sutiles
  * como para que dos copias diverjan en el primer cambio.
  *
@@ -82,19 +82,24 @@ export async function createLeadForContact(input: {
       )
     );
 
-  const inserted = await db
+  const id = newId("lead");
+  await db
     .insert(schema.lead)
+    .ignore()
     .values({
-      id: newId("lead"),
+      id,
       organizationId: input.organizationId,
       contactId: input.contactId,
       stageId,
       position: (maxPos[0]?.max ?? -1) + 1,
       lastActivityAt: input.at ?? null,
-    })
-    .onConflictDoNothing({ target: [schema.lead.contactId] })
-    .returning({ id: schema.lead.id, stageId: schema.lead.stageId });
+    });
 
+  const inserted = await db
+    .select({ id: schema.lead.id, stageId: schema.lead.stageId })
+    .from(schema.lead)
+    .where(eq(schema.lead.id, id))
+    .limit(1);
   const creado = inserted[0];
   if (!creado) return null;
 
@@ -102,7 +107,7 @@ export async function createLeadForContact(input: {
   // que entraron en el periodo" no se podría contar desde la bitácora. Va aquí
   // DENTRO y no en quien llama, porque hay dos caminos que crean leads y el
   // segundo que alguien agregue lo olvidaría. Y va tras comprobar `creado`
-  // porque `onConflictDoNothing` no devuelve fila cuando otro webhook
+  // porque el INSERT IGNORE no devuelve fila cuando otro webhook
   // simultáneo ganó la carrera — ese ya anotó el suyo.
   await recordLeadCreated({
     organizationId: input.organizationId,
