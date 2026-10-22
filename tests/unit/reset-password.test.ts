@@ -83,13 +83,13 @@ describe("reset-password", () => {
     "el SQL apunta a la credencial del usuario, no a toda la tabla",
     async () => {
       const { stdout } = await correr(["duena@ejemplo.com"], "una-contrasena-nueva-123");
-      // Las comillas van escapadas porque el SQL viaja dentro de `psql -c "…"`.
-      expect(stdout).toContain(`\\"provider_id\\" = 'credential'`);
-      expect(stdout).toContain(`lower(\\"email\\") = lower('duena@ejemplo.com')`);
+      // Los identificadores usan backticks de MariaDB/MySQL.
+      expect(stdout).toContain("`provider_id` = 'credential'");
+      expect(stdout).toContain("LOWER(`email`) = LOWER('duena@ejemplo.com')");
       // Sin WHERE acotado, un reset le daría la misma contraseña a todo el
       // equipo — un incidente de seguridad disfrazado de rescate.
       expect(stdout).toContain("WHERE");
-      expect(stdout.match(/UPDATE \\"account\\"/g)).toHaveLength(1);
+      expect(stdout.match(/UPDATE `account`/g)).toHaveLength(1);
     },
     TIMEOUT
   );

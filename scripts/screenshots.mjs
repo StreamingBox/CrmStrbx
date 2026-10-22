@@ -1,6 +1,5 @@
 /**
- * Regenera las capturas del README (docs/screenshots/*.png) con la interfaz
- * actual, para que la portada no envejezca respecto al producto.
+ * Genera capturas temporales para revisar visualmente la interfaz actual.
  *
  * Corre contra una app LOCAL con los mocks encendidos (WA_MOCK_ENABLED=true y
  * META_GRAPH_BASE_URL apuntando al wa-mock, ver el quickstart) y una base
@@ -15,16 +14,17 @@
  * Lo que hace: entra (o crea al propietario si la base está vacía), carga el
  * negocio demo, conecta un número de prueba por el mock y deja la marca por
  * defecto; después captura las cinco pantallas de la portada a 1440×900 en
- * tema claro. No toca ninguna API real: todo sale del mock.
+ * tema claro dentro de .tmp/screenshots. No toca ninguna API real: todo sale
+ * del mock y las capturas no se versionan.
  */
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const BASE = process.env.APP_BASE_URL ?? "http://localhost:3000";
-const OUT = "docs/screenshots";
+const OUT = ".tmp/screenshots";
 const VIEWPORT = { width: 1440, height: 900 };
-const EMAIL = process.env.SCREENSHOTS_EMAIL ?? "capturas@vocero.test";
-const PASSWORD = process.env.SCREENSHOTS_PASSWORD ?? "capturas-vocero-123";
+const EMAIL = process.env.SCREENSHOTS_EMAIL ?? "capturas@strbx.test";
+const PASSWORD = process.env.SCREENSHOTS_PASSWORD ?? "capturas-strbx-123";
 
 await mkdir(OUT, { recursive: true });
 
@@ -81,7 +81,7 @@ await call("/api/settings/whatsapp", {
 });
 await call("/api/settings/branding", {
   method: "PUT",
-  data: { name: "Vocero", accent: "#0d5bff", currency: "MXN" },
+  data: { name: "Strbx CRM", accent: "#0d5bff", currency: "MXN" },
 });
 
 const page = await context.newPage();

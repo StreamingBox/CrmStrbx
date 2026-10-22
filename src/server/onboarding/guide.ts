@@ -8,16 +8,16 @@ import {
 
 /**
  * La guía de inicio: cuatro pasos (cinco con la agenda) y nada más (issue #86).
- * 036 — «Conecta tu agente» es opcional: sin él, Vocero es una bandeja manual.
+ * «Conecta tu agente» es opcional: sin él, Strbx CRM es una bandeja manual.
  *
- * Es lo primero que ve quien instala Vocero: configurar el agente, vincular
+ * Es lo primero que ve quien instala Strbx CRM: configurar el agente, vincular
  * el proveedor de IA, conectar el número y, si la agenda existe en esta
  * instancia, dejarla lista. Al terminar, un botón enciende el agente. Lo
  * demás —la Bandeja, el Pipeline— ya está en el menú; la guía no lo repite.
  *
  * El estado de cada paso sale de `onboardingStatus`, la misma fuente que ya
  * verifica cada conexión: la guía no inventa su propia noción de «listo».
- * Puerto de `onboarding/guide.ts` de Vocero Cloud sin lo que allá es de la
+ * Adaptación de la guía de inicio sin lo que en la edición cloud es de la
  * plataforma (modelo fijado por soporte, agencias, planes).
  */
 export type GuideStep = {
@@ -45,9 +45,9 @@ export type Guide = {
   brainConnected: boolean;
 };
 
-/** 036 — A dónde lleva «Conecta tu agente»: la receta del par. */
+/** A dónde lleva «Conecta tu agente»: la guía de integración opcional. */
 export const GUIA_DEL_PAR =
-  "https://github.com/kevinrivm/vocero-crm/blob/main/docs/migrar-a-2.0.md#el-par-crm--nea";
+  "https://github.com/StreamingBox/CrmStrbx/blob/main/docs/integrar-agente.md";
 
 const ready = (s: ReadinessStep | undefined) => s?.status === "ready";
 

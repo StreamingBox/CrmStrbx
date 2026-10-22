@@ -17,7 +17,6 @@ Dockerfile
 docker-compose*.yml
 Caddyfile
 README.md
-INSTALL-IA.md
 # Solo hacen falta SQL y el journal MariaDB; los snapshots y las migraciones
 # PostgreSQL antiguas no forman parte de la imagen de ejecución.
 drizzle/*.sql

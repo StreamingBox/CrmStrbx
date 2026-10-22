@@ -33,10 +33,7 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# --- Claude Code: estado local (no compartir) ---
-# La memoria de subagentes (.claude/agent-memory/) SÍ se versiona (es memoria de
-# proyecto compartida con el equipo). La config local de la sesión, no:
-.claude/settings.local.json
+# --- Estado local de herramientas ---
 .playwright-mcp/
 .tmp-seed-demo.mjs
 # Bundles de pnpm init-env / pnpm doctor (esbuild)

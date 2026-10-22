@@ -53,7 +53,7 @@ solo la raíz; el menú lleva a cualquier pantalla.
 7. Paso 4 — Conecta tu agente (036, opcional). La dirección vive en el
    entorno (`BRAIN_DISPATCH_URL`, `BRAIN_HEALTH_URL`, `BOT_API_KEY`), no en
    una pantalla: el botón «Cómo conectarlo» abre la receta del par
-   (`docs/migrar-a-2.0.md`).
+   (`docs/integrar-agente.md`).
    ✅ Sin despacho: `brain` → `pending` con la pista de qué variable falta.
    Con despacho y el `/health` del cerebro caído: `pending` con «El /health
    de <host> no responde». Con el `/health` sano: `ready` y

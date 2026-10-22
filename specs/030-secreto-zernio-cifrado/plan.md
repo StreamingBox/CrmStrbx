@@ -72,7 +72,7 @@ src/server/zernio/conexiones.ts                    update cifra
 src/instrumentation.ts, src/instrumentation-node.ts
 tests/unit/secreto-zernio.test.ts                  guardado sin claro, lectura, arranque
 scripts/e2e-canales.mjs, tests/e2e/us-canales.md   la base no guarda el secreto en claro
-AGENTS.md, CHANGELOG.md, specs/README.md, docs/bitacora-2.0.md
+AGENTS.md, CHANGELOG.md, specs/README.md
 ```
 
 ## Verificación

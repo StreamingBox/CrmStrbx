@@ -53,7 +53,7 @@ con un `curl`. Responde "¿ya se desplegó mi cambio?" sin entrar al servidor.
 
 13. **Abajo en la barra lateral**: `v1.2.0 · 8e62d0b`.
     ✅ El nombre del tooltip sale de la **marca**, no cableado: una instancia
-    rebautizada no debe decir "Vocero" justo ahí.
+    rebautizada no debe mostrar el nombre de otra marca en ese lugar.
     ✅ Contraste ≥ 4.5:1 en claro y en oscuro — discreta, no ilegible.
 14. **También en `/api/health`**, para confirmar un despliegue desde un script o
     desde la plataforma de hosting, sin abrir la app ni iniciar sesión.
@@ -106,7 +106,7 @@ cambiaba la pestaña, y la barra lateral seguía con la inicial.
     (`?v=u<versión>`): al cambiarlo, la barra no se queda con el anterior.
     ✅ El login también lo muestra, sin sesión.
     ✅ Quitarlo devuelve la inicial en la barra, sin imagen rota.
-    ✅ Gana aunque la instancia se llame Vocero: quien sube un archivo quiere
+    ✅ Gana aunque la instancia tenga una marca personalizada: quien sube un archivo quiere
     verlo en lugar de la "v".
     ✅ La vista previa de Ajustes → Marca lo sigue al subir y al quitar, sin
     recargar (la marca llega por prop del servidor, que se refresca).
@@ -117,5 +117,6 @@ cambiaba la pestaña, y la barra lateral seguía con la inicial.
 
 ## Fidelidad visual (juicio humano pendiente)
 
-Capturas en `docs/screenshots/` comparadas contra el handoff: layout 4
-columnas, tokens, burbujas, stepper, chips. Revisión estética final: Kevin.
+Las capturas de revisión visual se generan bajo `.tmp/screenshots/` con
+`scripts/screenshots.mjs`; no se versionan capturas históricas con marcas o
+datos de ejemplo que ya no corresponden a la interfaz actual.

@@ -13,6 +13,5 @@
    de cloud, más la degradación de D4).
 6. `scripts/e2e-almacenamiento.mjs` contra un MinIO local (docker).
 7. Compose: servicio `minio` + creador del bucket, perfil `bucket`.
-   `.env.example`, README, AGENTS, INSTALL-IA, CHANGELOG; comentarios de
-   Render, Fly y Railway.
+   `.env.example`, README, AGENTS y CHANGELOG.
 8. En vivo: MinIO dentro de `vocero20-par`, imagen real por WhatsApp.

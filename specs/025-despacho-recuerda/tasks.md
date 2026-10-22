@@ -29,5 +29,6 @@
 
 ## Verificación (2026-10-13)
 
-Gates, E2E en los dos modos, migración y las dos pruebas en vivo: ver
-[`docs/bitacora-2.0.md`](../../docs/bitacora-2.0.md).
+Gates y E2E en los dos modos verificados. El registro operativo heredado se
+retiró del repositorio; la cobertura reproducible permanece en las pruebas y
+guiones E2E de este proyecto.

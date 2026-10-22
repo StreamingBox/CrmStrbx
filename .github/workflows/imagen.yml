@@ -6,11 +6,8 @@ name: Imagen
 #   `pnpm build` no ve: el Dockerfile, el entrypoint y la etapa runner. Hasta
 #   ahora el CI nunca construía la imagen, y el primero en enterarse de un
 #   Dockerfile roto era quien desplegaba.
-# - Al crear un tag `vX.Y.Z` se PUBLICA en GitHub Container Registry:
-#   ghcr.io/kevinrivm/vocero-crm:X.Y.Z (y X.Y, y `latest` si no es
-#   prerelease). Es lo que instala el starter: Coolify descarga la imagen en
-#   vez de construirla en el VPS (minutos de build y RAM que un VPS chico no
-#   tiene).
+# - Al crear un tag `vX.Y.Z` se publica en GitHub Container Registry bajo el
+#   repositorio actual: `ghcr.io/streamingbox/crmstrbx`.
 #
 # El commit se hornea como build arg (SOURCE_COMMIT): es lo que hace que
 # /api/health diga `commitVerified: true`.

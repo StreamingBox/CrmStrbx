@@ -7,8 +7,7 @@
 **Status**: Especificada antes de escribir código. Implementada; gates y
 guiones E2E en verde. Probada en vivo con la imagen `1.6.0-rc.8` (bitácora).
 
-**Input**: hallazgo de la 023 (2026-10-13), anotado en
-`docs/bitacora-2.0.md`: la columna `webhook_secret` de
+**Input**: hallazgo de la 023 (2026-10-13): la columna `webhook_secret` de
 `instagram_credentials`, `messenger_credentials` y `tiktok_credentials` guarda
 en claro el secreto con el que se verifica la firma HMAC de los webhooks de
 Zernio. El token de la misma fila sí va cifrado con AES-256-GCM

@@ -1,58 +1,21 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Versión: 1.3.0 → 1.4.0
+Versión: 1.4.0 → 1.4.1
 
 Cambios:
-  - Principio II "Soberanía / Self-Hosted" → EXPANDIDO: la lista cerrada de
-    dependencias de runtime gana una tercera categoría, **conectores
-    opcionales**, admisible SOLO bajo cinco condiciones (apagados por defecto
-    tras una bandera de despliegue, aislados tras adaptador dedicado con
-    contrato público, instancia completa sin ellos con degradación definida,
-    credenciales cifradas del propio negocio, y verificables en CI apagados y
-    encendidos). La frase de prohibición se acota: de "PROHIBIDO en v1 … y
-    servicios de Google" a "PROHIBIDO como dependencia del núcleo", con la vía
-    única del conector opcional para servicios de terceros.
-  - Principios I, III, IV, V, VI, VII, VIII y IX: íntegros (sin cambio).
-  - "Restricciones de Plataforma y Seguridad": sin cambio — su regla de
-    aislamiento tras adaptadores dedicados ya cubre a los conectores.
-  - Governance: sin cambio.
+  - Alinea el nombre, la base MariaDB/MySQL y la guía de operación con Strbx CRM.
+  - Reconoce Cloud API y WhatsApp Web por QR como transportes distintos; la
+    restricción de 24 horas corresponde a Cloud API, no al modo QR.
+  - AGENTS.md es la guía técnica activa. No se configura una integración de Claude.
 
-Bump: MINOR (1.3.0 → 1.4.0) — expansión material de un principio; no elimina ni
-redefine nada de forma incompatible: una instancia default sigue cumpliendo
-exactamente la promesa vigente ("un VPS, un dominio, credenciales de Meta y un
-token de OpenRouter. Nada más").
-
-Motivación:
-  El canal de Instagram (014 / ADR-001) entró como integración opcional detrás
-  de CHANNELS sin tocar este principio, porque es la misma Meta Graph API del
-  canal permitido. El motor de agendamiento (feature 015) necesita Zoom y
-  Google — proveedores nuevos — y el principio no daba ninguna vía, ni siquiera
-  apagados por defecto; la única salida habría sido "cada quien su fork", que
-  ADR-001 ya demostró insostenible (la rama 004-motor-agenda quedó irrescatable
-  en 26 días: 76 commits atrás y migración colisionada). La soberanía que el
-  principio protege no se toca: el costo lo paga únicamente la instancia que
-  enciende la bandera y pega SUS credenciales, y la condición 5 lo vuelve
-  verificable en vez de prometido.
-  Propuesta por escrito y ratificación del responsable (2026-08-26):
-  specs/015-motor-agenda-universal/enmienda-constitucional.md.
-
-Plantillas dependientes:
-  - .specify/templates/spec-template.md — ✅ compatible (sin cambios).
-  - .specify/templates/plan-template.md — ✅ compatible; su Constitution Check
-    se evalúa contra esta versión (un conector externo pasa el gate si y solo
-    si cumple las cinco condiciones).
-  - .specify/templates/tasks-template.md — ✅ compatible.
-  - CLAUDE.md — ✅ actualizado en este mismo cambio (regla de Soberanía).
-
-TODOs diferidos:
-  - Deuda documental heredada de la 1.3.0 (features entre `003` y la app 1.2.0
-    sin spec): sigue igual; esta enmienda no la toca.
+Bump: PATCH — correcciones de identidad y precisión documental; no se cambia
+el modelo de seguridad ni la gobernanza.
 -->
 
-# Vocero CRM Constitution
+# Strbx CRM Constitution
 
-Vocero CRM es un CRM de WhatsApp con agente de IA, open source (MIT), self-hosted y
+Strbx CRM es un CRM de WhatsApp open source (MIT), self-hosted y
 gratuito, diseñado para que las agencias de IA lo desplieguen en el VPS de sus
 clientes: una instancia = un negocio. Esta constitución define las reglas no
 negociables del producto. Aplica a todas las fases del flujo de trabajo (specify,
@@ -79,12 +42,13 @@ fallo catastrófico e irreversible; prevenirlo siempre cuesta menos que remediar
 
 ### II. Soberanía / Self-Hosted (ENDURECIDO)
 
-Vocero CRM opera completo sobre la infraestructura del operador. La lista de
+Strbx CRM opera completo sobre la infraestructura del operador. La lista de
 dependencias externas en runtime es CERRADA:
 
 - Dependencias externas permitidas en runtime, ÚNICAMENTE:
-  1. **WhatsApp Cloud API** (Meta Graph API) — el canal es la razón de ser del
-     producto.
+  1. **WhatsApp Cloud API** (Meta Graph API) y **WhatsApp Web por QR** —
+     transportes separados; QR es experimental y puede ser restringido por
+     WhatsApp. El CRM permite usar la bandeja manual con cualquiera de ellos.
   2. **El proveedor LLM**, opcional, accedido EXCLUSIVAMENTE a través del adaptador
      OpenRouter-compatible (`OPENROUTER_BASE_URL` / `OPENROUTER_MODEL`). Sin token
      configurado, el producto funciona como CRM sin agente de IA.
@@ -110,10 +74,11 @@ dependencias externas en runtime es CERRADA:
   servicios de email, billing (Stripe u otro) y cualquier servicio de terceros.
   Un servicio de terceros solo puede entrar como conector opcional bajo las
   cinco condiciones anteriores.
-- El instalador solo necesita: un VPS con Coolify o Docker, un dominio, credenciales
-  de Meta y (opcional) un token de OpenRouter. Nada más.
-- Las funciones core —autenticación y base de datos— corren self-hosted (Better
-  Auth + PostgreSQL propios de la instancia).
+- La instalación objetivo usa una VPS Ubuntu con Docker, un dominio y
+  MariaDB/MySQL accesible desde la VPS. Las credenciales Meta y el proveedor de
+  IA son opcionales según el transporte y las funciones habilitadas.
+- Las funciones core —autenticación y base de datos— corren con Better Auth y
+  MariaDB/MySQL configurados por la instancia.
 - Las integraciones externas permitidas se aíslan tras adaptadores dedicados
   (cliente Graph API propio; adaptador LLM) para no acoplar el dominio a ellas.
 
@@ -124,7 +89,7 @@ fuga de soberanía que rompe la promesa "gratis y tuyo".
 ### III. Multi-Tenancy Real
 
 El sistema sirve a organizaciones independientes desde una sola instancia lógica.
-En Vocero cada instancia sirve a UN negocio, pero el modelo de datos es
+En Strbx CRM cada instancia sirve a UN negocio, pero el modelo de datos es
 multi-tenant real (organización del plugin de auth) para mantener el aislamiento
 exigible y no cerrar la puerta a evoluciones.
 
@@ -225,9 +190,11 @@ herramienta de scraping. Lo que no ayude a *atender, organizar y convertir
 conversaciones de WhatsApp de UN negocio* se rechaza.
 
 - El modelo de datos y los flujos MUST reflejar ese dominio: contactos que escriben
-  por WhatsApp, conversaciones con ventana de 24h, leads en un pipeline, un agente
-  de IA que atiende con el conocimiento del negocio y escala a humanos.
-- WhatsApp Cloud API es el canal; el producto es el CRM. Features de canal que no
+  por WhatsApp, límites de servicio según el transporte (la ventana de 24 h aplica
+  a Cloud API, no a WhatsApp Web), leads en un pipeline y atención humana o
+  automatizada opcional.
+- WhatsApp Cloud API y WhatsApp Web experimental son transportes; el producto es
+  el CRM. Features de canal que no
   sirvan a atender/organizar/convertir (broadcast masivo, scraping de números,
   flujos visuales genéricos) quedan FUERA del alcance de v1.
 - Toda feature MUST servir a la agencia que despliega o al negocio que opera UNA
@@ -334,4 +301,4 @@ práctica, convención o preferencia; ante un conflicto, gana la constitución.
 - **Propagación**: al enmendar la constitución se revisan y, si procede, se actualizan
   las plantillas dependientes (plan, spec, tasks).
 
-**Version**: 1.4.0 | **Ratified**: 2026-07-09 | **Last Amended**: 2026-08-26
+**Version**: 1.4.1 | **Ratified**: 2026-07-09 | **Last Amended**: 2026-10-22

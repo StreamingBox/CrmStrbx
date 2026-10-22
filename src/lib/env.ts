@@ -66,7 +66,7 @@ export const envSchema = z.object({
   BOT_API_KEY: z.string().optional(),
   // «Quién responde a tus clientes»: el /health del cerebro externo (Nea),
   // consultado desde el servidor. Ej.: http://nea:8000/health (alias de la
-  // red de Coolify). Sin ella, la tarjeta del Agente no pregunta a nadie.
+  // red Docker). Sin ella, la tarjeta del Agente no pregunta a nadie.
   // No se valida aquí a propósito: es opcional y solo de diagnóstico, y con
   // `.url()` un valor mal escrito tumbaba el CRM entero (el entorno no
   // validaba y todo respondía 503). La tarjeta la marca como problema de

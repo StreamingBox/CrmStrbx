@@ -1,10 +1,10 @@
 #!/bin/sh
 # ============================================================
-# Vocero CRM — entrypoint del contenedor
+# Strbx CRM — entrypoint del contenedor
 #
 # Adjuntos, logo e icono se guardan en MEDIA_DIR (/data/media en la imagen) y
 # la app corre como `vocero`. Las plataformas montan el volumen de /data con
-# el dueño que quieren —Coolify y Railway, como root—, y entonces todo
+# el dueño que quieren (por ejemplo, como root), y entonces todo
 # guardado fallaba con EACCES.
 #
 # - Arrancando como root (el default): crea MEDIA_DIR, le da a `vocero` SOLO

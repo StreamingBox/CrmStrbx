@@ -1,7 +1,14 @@
-# specs/
+# Especificaciones de Strbx CRM
 
-Especificaciones de Vocero CRM. **Esta carpeta no es el mapa completo del
-producto** — y saberlo antes de leerla ahorra una confusión.
+Estas especificaciones conservan la historia de diseño del CRM y documentan
+funciones implementadas, incluidas decisiones heredadas del proyecto base.
+Las menciones a herramientas, plataformas, bases de datos y nombres de marca
+anteriores son referencias históricas; no son dependencias ni instrucciones
+vigentes para Strbx CRM.
+No son instrucciones actuales de despliegue ni una lista exacta del estado de
+producción: para eso consulta [README](../README.md), [AGENTS.md](../AGENTS.md)
+y [la guía de VPS](../deploy/vps/README.md). **Esta carpeta no es el mapa
+completo del producto.**
 
 ## Qué hay aquí
 

@@ -6,9 +6,8 @@
 
 **Status**: Especificada antes de escribir código.
 
-**Input**: issue #89 del hito 2.0.0 y la sección 2.0.0 de
-[`docs/plan-1.5-y-2.0.md`](../../docs/plan-1.5-y-2.0.md). Decisión del dueño el
-2026-10-08: el CRM es el producto y el agente es un servicio aparte.
+**Input**: issue #89 del hito 2.0.0. Decisión del dueño el 2026-10-08: el CRM
+es el producto y el agente es un servicio aparte.
 
 **Carril**: ciclo completo (Principio VI). Añade una tabla (migración `0016`) y
 publica un contrato nuevo que consume algo fuera de este repo: el evento de

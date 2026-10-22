@@ -1,20 +1,19 @@
-# AGENTS.md — Guía de Vocero CRM para agentes y personas
+# AGENTS.md — Guía técnica de Strbx CRM
 
-Vocero es un CRM de WhatsApp open source (MIT) y self-hosted: bandeja en tiempo
-real, pipeline kanban, el perfil y el conocimiento del agente, y un Laboratorio
-donde clientes simulados lo evalúan antes de hablar con clientes reales. Desde la
-2.0 el CRM no trae agente (036): contesta un cerebro conectado al lado (Nea u
-otro) por el despacho y `/api/bot/*`. Sin cerebro, es un CRM de bandeja manual.
-Esta guía sirve igual para Claude Code, Codex, OpenCode o una persona: no depende
-de skills, scripts ni plugins de ningún asistente.
+Strbx CRM es una aplicación self-hosted para gestionar conversaciones de
+WhatsApp, contactos, pipeline y atención comercial. La base principal usa
+MariaDB/MySQL con Drizzle. WhatsApp puede conectarse por Cloud API de Meta o
+por sesiones QR de WhatsApp Web; la VPS de Strbx usa el transporte QR y soporta
+varias sesiones persistentes. La guía describe el código y los comandos del
+repositorio; no depende de herramientas de asistentes.
 
 ## Principios inviolables
 
 - **Una instancia = un negocio.** Self-hosted; aun así, toda tabla de dominio lleva `organization_id` y toda consulta pasa por `scoped()`.
-- **Transporte WhatsApp explícito.** `meta` usa la Cloud API oficial y `web` permite varias sesiones QR persistentes para pruebas. Cada conversación QR conserva la línea que la recibió y responde por esa misma sesión. El modo QR no es la API oficial y puede provocar restricciones; no debe usarse con números críticos. El modo elegido vive en `WHATSAPP_TRANSPORT` y los adaptadores están separados.
+- **Transporte WhatsApp explícito.** `meta` usa la Cloud API oficial y `web` permite varias sesiones QR persistentes. Cada conversación QR conserva la línea que la recibió y responde por esa misma sesión. El modo QR no es la API oficial y puede provocar restricciones; usar números de prueba y mantener acceso al teléfono vinculado. El modo vive en `WHATSAPP_TRANSPORT` y los adaptadores están separados.
 - **Secretos cifrados en reposo** (AES-256-GCM, `src/lib/crypto/`); jamás al cliente ni a logs. Los tokens de WhatsApp y del proveedor de IA solo enseñan sus últimos 4.
 - **El token de WhatsApp nunca sale del CRM.** Un bot externo conversa a través de `/api/bot/*`, no con Meta.
-- **Soberanía.** El núcleo depende de Postgres + el transporte WhatsApp elegido (`meta` o el conector QR experimental `web`) + un proveedor LLM OpenRouter-compatible opcional. El modo QR queda apagado salvo que `WHATSAPP_TRANSPORT=web` lo active de forma deliberada.
+- **Persistencia.** Los registros del CRM usan MariaDB/MySQL (`DATABASE_URL`). Las sesiones QR y los binarios multimedia se conservan en almacenamiento persistente de archivos; no confundas esos archivos con filas de la base.
 - **Español** en código, comentarios, UI y documentación.
 - La autoridad máxima es `.specify/memory/constitution.md`; ante un conflicto, gana la constitución.
 
@@ -23,23 +22,25 @@ de skills, scripts ni plugins de ningún asistente.
 | Capa | Qué |
 |---|---|
 | Framework | Next.js 15 (App Router) + React 19, TypeScript estricto (`strict` + `noUncheckedIndexedAccess`), alias `@/` → `src/` |
-| BD / ORM | PostgreSQL 16 + Drizzle ORM; migraciones SQL versionadas en `drizzle/`, aplicadas al arrancar el contenedor (`scripts/migrate.mjs`) |
+| BD / ORM | MariaDB/MySQL + Drizzle ORM; migraciones SQL versionadas en `drizzle/mysql/`, aplicadas al arrancar el contenedor (`scripts/migrate.mjs`) |
 | Auth | Better Auth + plugin organization (`src/lib/auth/`); registro público cerrado tras la primera organización |
 | Validación | Zod en todo input externo (`parseBody` en `src/lib/api.ts`) |
 | Tiempo real | SSE en `GET /api/events` sobre un bus in-process (`src/server/events/bus.ts`); sin WebSockets ni colas: el trabajo en segundo plano corre dentro del proceso |
 | UI | Tailwind CSS con tokens en `src/app/globals.css`, tema claro/oscuro, white-label por organización |
 | Pruebas | Vitest (`tests/unit/`) + guiones E2E (`tests/e2e/*.md`) conducidos por `scripts/e2e-*.mjs` (fetch y, algunos, Playwright) contra la app con mocks |
-| Imagen | Docker multi-stage standalone, healthcheck `/api/health`, publicada en `ghcr.io/kevinrivm/vocero-crm:X.Y.Z` por `.github/workflows/imagen.yml` |
+| Imagen | Docker multi-stage standalone, healthcheck `/api/health`; GitHub Actions construye la imagen y la publica en GHCR al crear un tag SemVer |
 
 ## Cómo correrlo
 
 ```bash
 pnpm install
-docker compose -f docker-compose.dev.yml up -d postgres   # Postgres local
-pnpm init-env                                              # crea .env con los secretos generados (DATABASE_URL apunta a `postgres`: cámbialo a localhost para pnpm dev)
-pnpm doctor                                                # valida el entorno y prueba la base
-pnpm db:migrate                                            # aplica drizzle/ en desarrollo
-pnpm dev                                                   # http://localhost:3000
+docker compose -f docker-compose.dev.yml up -d mariadb
+pnpm init-env --domain localhost
+# En .env: APP_BASE_URL=http://localhost:3000
+# DATABASE_URL=mysql://strbx_dev:strbx-dev@127.0.0.1:3307/strbx_crm_dev
+pnpm doctor
+pnpm db:migrate
+pnpm dev
 ```
 
 | Comando | Qué hace |
@@ -56,7 +57,7 @@ Variables obligatorias (`src/lib/env.ts` las valida en el primer uso; cada una t
 | Variable | Para qué |
 |---|---|
 | `APP_BASE_URL` | URL pública; de ella sale la URL del webhook |
-| `DATABASE_URL` | Postgres. La conexión fija `TimeZone=UTC`: es el invariante de tiempo del proyecto |
+| `DATABASE_URL` | URL `mysql://` o `mariadb://` de MariaDB/MySQL |
 | `BETTER_AUTH_SECRET` | Firma de sesiones (mínimo 16 caracteres) |
 | `ENCRYPTION_KEY` | Exactamente 32 bytes en base64: cifra el token de WhatsApp |
 | `META_WEBHOOK_VERIFY_TOKEN` | Verify token y segmento secreto de `/api/webhooks/wa/<token>` |
@@ -72,7 +73,7 @@ Banderas de despliegue (apagadas por defecto; su código viaja siempre en `main`
 | `CHANNELS=whatsapp,instagram,messenger,tiktok` | Canales extra: webhooks `/api/webhooks/ig`, `/api/webhooks/messenger` y `/api/webhooks/tiktok`, Ajustes → Estado, Instagram, Messenger y TikTok, credenciales por canal, distintivo en la bandeja (`src/server/channels/enabled.ts`) |
 | `ATRIBUCION=on` | Guardado del `ctwa_clid`, reporte a la Conversions API de Meta, Ajustes → Anuncios y `/api/settings/capi` (`src/server/attribution/flag.ts`). El anuncio de origen se ve siempre, con o sin bandera |
 
-Apagada, cada superficie responde 404 (no 403). El despliegue en producción está en el README («Instalación»: Rutas A y B, y «Otras plataformas» con `render.yaml`, `fly.toml` y `railway.toml`) y en `INSTALL-IA.md`; no se repite aquí.
+Apagada, cada superficie responde 404 (no 403). La única guía operativa vigente para producción está en [`deploy/vps/README.md`](deploy/vps/README.md); no se mantienen manifiestos para otros proveedores.
 
 ## Mapa del código
 
@@ -88,7 +89,7 @@ Apagada, cada superficie responde 404 (no 403). El despliegue en producción est
 | `bot/` | API de servicio para el cerebro: auth por `X-API-Key` o `Authorization: Bearer`, perfil (con `llm`), ficha, handoff, «quién responde» (avisos `sin_cerebro` y `apagado`) y, 036, el proxy del modelo (`/api/bot/llm`: reenvía tal cual con la llave de Ajustes → IA; 401/402 del proveedor la pausan) | `auth.ts`, `status.ts`, `profile.ts`, `llm-proxy.ts` |
 | `brains/` | 021 — El despacho hacia el cerebro: forma del evento y firma (pura; el orden de las claves es contrato), si hay despacho configurado (`despachoActivo`; 036 — `urlSaludCerebro` para su `/health`), y el POST firmado. 026 — el evento `conversation.deleted` (`construirEventoOlvido`, `avisarOlvido`: un intento, fuera del outbox) | `contract.ts`, `config.ts`, `deliver.ts` |
 | `channels/` | Qué canales están encendidos y qué puede hacer cada uno (duración de la ventana, plantillas, longitud en bytes o caracteres, tope de mensajes desde el último entrante). 023 — el estado de cada canal para Ajustes → Estado | `enabled.ts`, `capabilities.ts`, `status.ts` |
-| `dispatch/` | 021 — Outbox del despacho en Postgres (036 — `despacharAlCerebro` en `encolar.ts` es la entrada desde la ingesta y respeta el interruptor del Agente): un despacho vivo por conversación (índice único parcial), lease, tres intentos, caída a humano; el worker en proceso y lo que la tarjeta enseña. 025 — cada despacho anota qué entrantes debe (`message_ids`) | `outbox.ts`, `worker.ts`, `encolar.ts`, `estado.ts` |
+| `dispatch/` | 021 — Outbox del despacho en MariaDB (036 — `despacharAlCerebro` en `encolar.ts` es la entrada desde la ingesta y respeta el interruptor del Agente): un despacho vivo por conversación, lease, tres intentos, caída a humano; el worker en proceso y lo que la tarjeta enseña. 025 — cada despacho anota qué entrantes debe (`message_ids`) | `outbox.ts`, `worker.ts`, `encolar.ts`, `estado.ts` |
 | `dev/` | Estado en memoria de los mocks (wa, ai —personas y juez del Laboratorio—, zernio, zoom, google); solo con mocks activos | `wa-mock-state.ts`, `ai-mock.ts` |
 | `events/` | Bus in-process por organización que alimenta el SSE; publicar siempre tras el commit | `bus.ts` |
 | `contacts-import.ts` (archivo) | 027 — Importar contactos en lote (re-ejecutable, sin crear conversación ni lead) y llevar la pausa del contacto a su conversación. La parte pura (leer el CSV, normalizar teléfonos) vive en `src/lib/contact-import.ts` y la usan el diálogo y la ruta | `src/server/contacts-import.ts` |
@@ -116,10 +117,10 @@ Sueltos: `contacts.ts` (serialización), `contact-source.ts` (fuente del prospec
 | `src/app/(app)/` | Pantallas autenticadas: `onboarding` (guía de inicio: primera pantalla mientras falte un paso obligatorio o haya cerebro conectado y el agente siga apagado; `src/app/page.tsx` decide), `inbox`, `pipeline`, `contacts`, `results`, `agent`, `lab`, `bookings` (AGENDA) y `settings/{whatsapp,branding,templates,team,ai,calendar,ads,messenger,tiktok}`. En `(auth)/`: `login` y `register` |
 | `src/app/api/` | Route handlers: `auth/[...all]` (Better Auth) · `conversations`, `contacts`, `pipeline`, `kb`, `agent`, `lab`, `templates`, `analytics`, `bookings`, `calendar`, `media`, `branding`, `seed`, `onboarding/status` (sesión + organización) · `settings/*` (WhatsApp, webhook, marca, equipo, IA —`ai`, con `ai/test` y `ai/models`—, capi, zoom, google, instagram, messenger, tiktok) · `bot/*` (X-API-Key o Bearer; `bot/llm/[...ruta]` es el proxy del modelo) · `webhooks/{wa,ig,messenger,tiktok}/[webhookToken]` (públicos) · `events` (SSE) · `health` · `dev/*` (mocks, 404 en producción) |
 | `tests/` | `unit/*.test.ts` (Vitest sin base de datos: módulos puros, guardarraíles que escanean `src/`, contratos) y `e2e/*.md` (guiones por historia con criterios de aceptación) |
-| `scripts/` | `e2e-*.mjs` (arneses de los guiones), `migrate.mjs` (migrador del contenedor), `seed/demo.ts`, `reset-password.mjs` (imprime el `UPDATE`, no toca la BD), `screenshots.mjs` |
+| `scripts/` | `e2e-*.mjs` (arneses de los guiones), `migrate.mjs` (migrador del contenedor), `seed/demo.ts`, `reset-password.mjs` (imprime un `UPDATE` para MariaDB, no toca la BD), `screenshots.mjs` |
 | `drizzle/` | `0000…0020_*.sql` + `meta/` (snapshots y `_journal.json`). Se genera, nunca se edita a mano. A la imagen viajan solo los `.sql` y `_journal.json`: el migrador no abre los snapshots (`.dockerignore`) |
 | `specs/` | Specs por feature (001, 002, 003, 014–030) con sus contratos; `specs/README.md` explica qué hay y qué no |
-| `docs/` | ADR-001/002, `agenda-conectores.md`, `atribucion-capi.md`, capturas del README. (`getting-started.md`, `sdd-workflow.md`, `three-agent-architecture.md` y `mcp-setup.md` describen el starter de Claude Code, no Vocero) |
+| `docs/` | ADR-001/002, contratos y guías funcionales; la instalación multi-sitio está en `deploy/vps/README.md` |
 
 ## Flujo de una petición: un mensaje de WhatsApp
 
@@ -148,7 +149,7 @@ La ráfaga del despacho es lo posterior al último saliente más lo que el despa
 - **Bandeja primero, cerebro después**: un despacho se encola solo cuando el mensaje ya está guardado. Lo que falle después no pierde el mensaje; lo deja con una persona.
 - **«Sin responder» no es «sin entregar»** (025): quien lleva el turno anota el id del entrante que lo provoca —el despacho, en `dispatch.message_ids`— y lo debe hasta que el cerebro lo reciba o una persona conteste. Un saliente del agente no salda un mensaje que no leyó; uno de una persona (`ai_generated = false`) sí. Un despacho sin mensajes se descarta, nunca se entrega.
 - **Módulos opcionales** van tras bandera, apagados por defecto, con superficie en 404 y migración aplicada igual. Nunca en una rama aparte.
-- **UI con tokens**: colores por variables de `globals.css` mapeadas en `tailwind.config.ts` (`bg-background`, `text-foreground`, `bg-primary`, `text-muted-foreground`…); nada de `text-white` ni hex sueltos salvo colores de marca de terceros. `tests/unit/contraste-temas.test.ts` mide los tokens reales en ambos temas. White-label: ningún «Vocero» cableado en la UI.
+- **UI con tokens**: colores por variables de `globals.css` mapeadas en `tailwind.config.ts` (`bg-background`, `text-foreground`, `bg-primary`, `text-muted-foreground`…); nada de `text-white` ni hex sueltos salvo colores de marca de terceros. `tests/unit/contraste-temas.test.ts` mide los tokens reales en ambos temas. El nombre y el logo de la instancia deben venir de la configuración de marca, no quedar fijos en los componentes.
 - **`route.ts` solo exporta handlers** (`GET`, `POST`… y `dynamic`): la lógica va en `src/server/` para poder probarla; Next rechaza otros exports al construir.
 - **Secretos de canal en reposo** (030): el secreto de firma de Zernio de Instagram, Messenger y TikTok solo se escribe con `columnasDelSecreto` y se lee con `secretoDeLaFila` (`src/server/zernio/secreto-guardado.ts`); la columna `webhook_secret` es obsoleta, nada la escribe y se quita en una versión mayor. Un secreto nuevo en cualquier tabla va en columnas `*_cipher`, `*_iv`, `*_tag` con `src/lib/crypto`, nunca en claro.
 - **Credenciales nuevas**: placeholder `REEMPLAZA_...` en `.env.example` con guía inline; en producción van en la plataforma (runtime, no build).
@@ -171,7 +172,7 @@ La ráfaga del despacho es lo posterior al último saliente más lo que el despa
 | `GET /api/bot/availability` | Con AGENDA: huecos para ofrecer (quedan registrados como ofrecidos) |
 | `POST` · `PATCH /api/bot/bookings` | Con AGENDA: reservar (201) o mover (200) solo un hueco ofrecido |
 
-Documentación: README («Tu agente al lado del CRM»), `docs/migrar-a-2.0.md`, guion `tests/e2e/us-bot-api.md`, pruebas `tests/unit/bot-*.test.ts` y, para la agenda, `specs/015-motor-agenda-universal/contracts/agenda.md`.
+Documentación: [integración opcional de un agente externo](docs/integrar-agente.md), guion `tests/e2e/us-bot-api.md`, pruebas `tests/unit/bot-*.test.ts` y, para la agenda, `specs/015-motor-agenda-universal/contracts/agenda.md`.
 
 **Despacho (CRM → cerebro)** — con `BRAIN_DISPATCH_URL`, un `POST` firmado (`X-Vocero-Signature: sha256=<HMAC-SHA256 del cuerpo crudo con BOT_API_KEY>`, `X-Vocero-Dispatch-Id`, `X-Vocero-Organization`) con la ráfaga de la conversación: `dispatchId`, `organization`, `conversation` (`channel`, ventana), `contact` (`identity`) y `messages`. 2xx = recibido; 429 y 5xx se reintentan (tres intentos); otro 4xx no, y la conversación pasa a un humano (`handoff_reason = error`). `messages` nunca viaja vacío, y un mensaje puede ser anterior a la última respuesta del cerebro (025). Contrato en `specs/021-despacho-estandar/contracts/despacho.md`, guion `tests/e2e/us-despacho.md`, arnés `scripts/e2e-despacho.mjs`.
 
@@ -185,7 +186,5 @@ Documentación: README («Tu agente al lado del CRM»), `docs/migrar-a-2.0.md`, 
 2. Antes de abrir el PR: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`. El CI (`.github/workflows/ci.yml`) corre esos cuatro gates en dos configuraciones, banderas apagadas y `CHANNELS` + `AGENDA` encendidas; `imagen.yml` construye la imagen Docker en cada PR.
 3. Comportamiento observable nuevo: amplía o escribe su guion en `tests/e2e/` y, si se puede, su arnés en `scripts/e2e-*.mjs`; córrelo contra la app con mocks (`WA_MOCK_ENABLED=true`, `META_GRAPH_BASE_URL` → `/api/dev/wa-mock/graph`, `OPENROUTER_BASE_URL` → `/api/dev/ai-mock`, `BOT_API_KEY`; receta en `specs/001-vocero-core/quickstart.md`). Prueba también el camino infeliz.
 4. Specs (`specs/`): si tocas el modelo de datos o un contrato publicado, ciclo completo en `specs/NNN-nombre/`; comportamiento nuevo sin eso, un `spec.md` ligero; arreglos, refactors y dependencias quedan exentos (Principio VI de la constitución).
-5. Versión y release: sube `version` en `package.json`, el default de `VOCERO_CRM_VERSION` en `docker-compose.yml` (`tests/unit/version.test.ts` exige que coincidan) y la etiqueta de la imagen en `render.yaml`, `fly.toml` y `railway.toml` (`tests/unit/manifests-plataformas.test.ts`), añade la entrada en `CHANGELOG.md` con su «Actualizar desde…» y actualiza la etiqueta de la imagen en `INSTALL-IA.md`. El tag `vX.Y.Z` publica la imagen.
+5. Versión y release: sube `version` en `package.json`, actualiza `CHANGELOG.md`, valida Docker Compose y la guía de VPS. El workflow `imagen.yml` publica en GHCR al crear un tag `vX.Y.Z`.
 6. Dependencias: `pnpm install --frozen-lockfile` debe pasar; un tercero nuevo en el núcleo necesita justificación constitucional (Principio II).
-
-Las instrucciones específicas de Claude Code están en `CLAUDE.md`.

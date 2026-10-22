@@ -19,7 +19,7 @@ para que el mismo presupuesto empiece a comprar clientes en vez de chats.
 
 ## Cómo se enciende
 
-1. `ATRIBUCION=on` en el entorno (en Coolify: variable de runtime, y
+1. `ATRIBUCION=on` en el entorno de la aplicación (en Docker: variable de runtime, y
    **redeploy** — reiniciar no basta).
 2. Ajustes → **Anuncios**: pega el **ID de tu dataset** y guarda. Si ya
    conectaste WhatsApp, **no necesitas pegar token**: se reusa el del negocio,

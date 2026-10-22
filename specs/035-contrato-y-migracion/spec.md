@@ -1,4 +1,4 @@
-# 035 — Contrato público y guía de migración a 2.0
+# 035 — Contrato público e integración del agente
 
 **Feature Branch**: `feat/035-contrato-y-migracion`
 
@@ -72,21 +72,15 @@ recién recuperado (la regla que protege a una agencia). Quitar el de la WABA
 es lo que hace que la recuperación dure.
 
 **D6 — El compose levanta el par.** `docker-compose.yml` suma el servicio
-`nea` (`ghcr.io/kevinrivm/nea-agent:${NEA_VERSION:-2.0.0}`) sobre la **misma
-base**, en su esquema `nea`. El CRM despacha a `http://nea:8000` por defecto y
-le lee el `/health`. Nea pide su llave de IA (`LLM_API_KEY`) hasta que la #106
-la mueva al CRM. *Decidido al implementar:* mientras la imagen de Nea 2.0.0
-no esté publicada, el servicio va detrás del perfil `nea`
-(`docker compose --profile nea up -d`) y el bloque de Render va comentado:
-con la imagen por defecto, un `git pull && docker compose up` desde `main`
-antes del cierre fallaría. En el cierre de la 2.0 se quita el perfil. `render.yaml` gana el segundo servicio; en Fly y Railway, que
-despliegan una app por manifiesto, los comentarios dicen cómo levantar a Nea
-al lado.
+`nea` (`ghcr.io/kevinrivm/nea-agent:${NEA_VERSION:-2.0.0}`) sobre la misma
+base de aquella instalación, en su esquema `nea`. Esta sección registra el
+diseño histórico de la integración; la configuración y los manifiestos de
+despliegue de aquel proveedor ya no forman parte de Strbx CRM.
 
-**D7 — La guía**: `docs/migrar-a-2.0.md`, con los tres casos del issue (solo
-el agente incluido, Nea 1.x delante, cerebro propio), los pasos con «Recuperar
-el webhook», y lo que se quitó de Nea. El README y `INSTALL-IA.md` dejan de
-decir «mueve el webhook a Nea» y enlazan al OpenAPI y a la guía.
+**D7 — La guía**: la guía vigente de integración es
+[`docs/integrar-agente.md`](../../docs/integrar-agente.md), junto con el
+contrato OpenAPI. Los pasos históricos de proveedores externos no son
+instrucciones actuales de despliegue.
 
 **D8 — Fuera**: el starter (`vocero-starter-v2`, otro repo) se actualiza en
 el cierre de la 2.0 (starter 3.0.0); el retiro del agente incluido es la #106.

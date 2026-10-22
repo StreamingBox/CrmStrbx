@@ -1,7 +1,7 @@
 /**
  * Restablecer la contraseña de un usuario SIN correo.
  *
- * Vocero no tiene flujo de "olvidé mi contraseña" —sería una dependencia
+ * Strbx CRM no tiene flujo de "olvidé mi contraseña" —sería una dependencia
  * externa, y la constitución las prohíbe en v1— y el registro público se cierra
  * en cuanto existe la primera organización. Cuando la contraseña se pierde, la
  * única salida es reescribir el hash en la base.
@@ -68,17 +68,17 @@ const lit = (value) => value.replace(/'/g, "''");
 // `lower(email)` porque el correo pudo guardarse con mayúsculas, y un
 // `UPDATE 0` silencioso es peor que un error: parece que funcionó.
 const sql =
-  `UPDATE "account" SET "password" = '${lit(hash)}', "updated_at" = now() ` +
-  `WHERE "provider_id" = 'credential' AND "user_id" = ` +
-  `(SELECT "id" FROM "user" WHERE lower("email") = lower('${lit(email)}'));`;
+  `UPDATE \`account\` SET \`password\` = '${lit(hash)}', \`updated_at\` = NOW() ` +
+  `WHERE \`provider_id\` = 'credential' AND \`user_id\` = ` +
+  `(SELECT \`id\` FROM \`user\` WHERE LOWER(\`email\`) = LOWER('${lit(email)}'));`;
 
 console.log(`
-Hash verificado. Pega este comando en la terminal del contenedor de Postgres
-(en Coolify: el recurso de la base → pestaña Terminal):
+Hash verificado. Pega esta sentencia en un cliente conectado a la base MariaDB/MySQL
+de Strbx CRM:
 
-psql -U postgres -d vocero -c "${sql.replace(/"/g, '\\"')}"
+${sql}
 
-Debe responder: UPDATE 1
-Si responde UPDATE 0, el correo no coincide. Míralos con:
-psql -U postgres -d vocero -c 'SELECT email FROM "user";'
+Después verifica las filas afectadas con SELECT ROW_COUNT(); debe ser 1.
+Si devuelve 0, confirma el correo en la tabla de usuarios:
+SELECT \`email\` FROM \`user\`;
 `);

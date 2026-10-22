@@ -1,65 +1,156 @@
-# Strbx VPS multi-sitio
+# Operación de Strbx CRM en una VPS
 
-## Carpetas en el servidor
+Guía de instalación y operación para Ubuntu con Docker Compose, MariaDB externa
+y Caddy compartido. No pongas credenciales en este archivo ni en Git.
 
-- `/opt/strbx/sites/<sitio>`: código, Compose y configuración propia del sitio.
-- `/opt/strbx/proxy`: Caddy compartido; es el único servicio que publica 80/443.
-- `/srv/strbx/data/<sitio>`: datos persistentes separados por aplicación.
-- `/srv/strbx/data/proxy/caddy`: certificados y estado de Caddy.
+## Estructura del servidor
 
-Cada sitio mantiene su propia base de datos y su red interna. Solo la app que
-necesita tráfico web se conecta también a la red Docker externa `strbx_proxy`,
-con un alias único (por ejemplo, `crm`). No se publican los puertos de las apps.
+```text
+/opt/strbx/
+├── proxy/                  # Un Caddy compartido por todos los sitios
+└── sites/
+    └── crm/                # Clon de StreamingBox/CrmStrbx y su .env
 
-## CRM
-
-El `docker-compose.server.yml` conserva el Compose de instalación y monta los
-archivos de sesión de WhatsApp y multimedia en `/srv/strbx/data/crm`. Los datos
-relacionales del CRM se guardan en la MariaDB externa indicada en `DATABASE_URL`;
-el Compose nuevo no inicia PostgreSQL local. La base PostgreSQL anterior se
-mantiene separada como origen de migración hasta verificar el cambio. El Caddy
-incluido en el Compose original queda detrás del perfil `standalone`; en la VPS
-se utiliza el proxy compartido.
-
-Para una migración inicial desde PostgreSQL, primero aplica el esquema MariaDB
-con `pnpm db:migrate`, luego define `LEGACY_DATABASE_URL` de forma temporal y
-ejecuta `pnpm db:migrate:postgres-to-mariadb`. El migrador no crea dumps: copia
-filas directamente, conserva IDs, valida tablas/columnas y compara los conteos.
-Se niega a sobrescribir tablas destino que ya tengan datos.
-
-Desde `/opt/strbx/sites/crm`:
-
-```bash
-chmod 600 .env
-docker compose -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml --env-file .env config --quiet
-docker compose -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml --env-file .env up -d --build app
+/srv/strbx/data/
+├── proxy/caddy/            # Certificados y estado de Caddy
+└── crm/app/                # Sesiones QR y archivos persistentes del CRM
 ```
 
-Comandos habituales:
+Cada sitio tiene su Compose y su propia red interna. Solo las aplicaciones que
+sirven web se conectan también a la red Docker externa `strbx_proxy`, con un
+alias único. Los puertos públicos 80/443 pertenecen al Caddy compartido; las
+apps no publican puertos al host.
+
+## Persistencia
+
+- Los registros del CRM usan la MariaDB/MySQL externa indicada en
+  `DATABASE_URL`. Este Compose no arranca una base PostgreSQL ni MariaDB local.
+- La carpeta `/srv/strbx/data/crm/app` se monta como `/data` y conserva la
+  sesión de WhatsApp Web y los archivos multimedia/logo. Esos binarios y la
+  sesión no se guardan dentro de MariaDB. Para adjuntos se puede configurar un
+  bucket S3-compatible.
+- La base de datos PostgreSQL de una instalación anterior puede conservarse
+  temporalmente como origen/rollback; no la elimines hasta validar el corte y
+  tener autorización para retirar los datos anteriores.
+
+## Requisitos previos
+
+1. Ubuntu con Docker Engine y el complemento Docker Compose.
+2. DNS del dominio apuntando a la IP pública de esta VPS.
+3. Base MariaDB creada en el proveedor y usuario con permisos sobre esa base.
+4. Acceso remoto a MariaDB autorizado solo para la IP pública de la VPS.
+
+En Hostinger, crea el permiso en **Websites → Dashboard → Remote MySQL**:
+añade la IP de la VPS y selecciona la base que usará el CRM. No uses la opción
+de permitir cualquier IP. La guía oficial está
+[aquí](https://www.hostinger.com/support/1583546-how-to-set-up-remote-mysql-access-in-hostinger/).
+
+## Primera instalación
+
+Clona el repositorio en `/opt/strbx/sites/crm` y crea la carpeta persistente:
+
+```bash
+git clone https://github.com/StreamingBox/CrmStrbx.git /opt/strbx/sites/crm
+install -d -m 0750 /srv/strbx/data/crm/app
+cd /opt/strbx/sites/crm
+cp .env.example .env
+chmod 600 .env
+```
+
+Edita `.env` en el servidor. Completa como mínimo:
+
+```dotenv
+APP_BASE_URL=https://crm.tudominio.com
+DOMAIN=crm.tudominio.com
+DATABASE_URL=mysql://usuario:contraseña_codificada@host:3306/base
+WHATSAPP_TRANSPORT=web
+WHATSAPP_WEB_DATA_PATH=/data/whatsapp-web
+```
+
+Codifica los caracteres especiales de usuario/contraseña según el formato de
+URL. No imprimas la URL en logs ni la pegues en tickets o commits.
+
+Levanta la red compartida una sola vez, si todavía no existe, y arranca Caddy:
+
+```bash
+docker network inspect strbx_proxy >/dev/null 2>&1 || docker network create strbx_proxy
+cd /opt/strbx/proxy
+docker compose -f compose.yml up -d
+```
+
+Desde el directorio del CRM, valida la configuración e inicia la aplicación:
 
 ```bash
 cd /opt/strbx/sites/crm
-docker compose -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml --env-file .env ps
-docker compose -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml --env-file .env logs -f app
-cd /opt/strbx/proxy
-docker compose -f compose.yml logs -f caddy
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml config --quiet
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+curl -fsS https://crm.tudominio.com/api/health
 ```
+
+Las migraciones de esquema MariaDB se aplican al arrancar el contenedor. La
+respuesta de `/api/health` debe indicar `"ok":true`.
+
+## Actualizar el CRM
+
+```bash
+cd /opt/strbx/sites/crm
+git pull --ff-only
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps
+```
+
+Los logs de la aplicación:
+
+```bash
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml logs --tail 100 app
+```
+
+Los logs del proxy:
+
+```bash
+cd /opt/strbx/proxy
+docker compose -f compose.yml logs --tail 100 caddy
+```
+
+## Migrar desde la base PostgreSQL anterior
+
+El migrador copia filas directamente a MariaDB; no exporta dumps. Debe
+ejecutarse con `DATABASE_URL` apuntando al destino MariaDB y
+`LEGACY_DATABASE_URL` apuntando al origen PostgreSQL:
+
+```bash
+pnpm db:migrate
+pnpm db:migrate:postgres-to-mariadb
+```
+
+El script conserva IDs, valida compatibilidad y conteos, y se niega a
+sobrescribir tablas destino que ya tengan datos. Mantén las credenciales del
+origen fuera del archivo versionado y retira la variable temporal al terminar.
 
 ## Agregar otro sitio
 
-1. Crear `/opt/strbx/sites/<sitio>` y `/srv/strbx/data/<sitio>`.
-2. En su Compose, no publicar `ports`; conectar la app a la red externa
-   `strbx_proxy` y asignarle alias único `<sitio>`.
-3. Añadir al Caddyfile un bloque para el dominio, usando
-   `reverse_proxy <sitio>:<puerto-interno>`.
-4. Apuntar el DNS del dominio a la IP de esta VPS y recargar Caddy.
-
-Para recargar Caddy después de editar el archivo:
+1. Clona su código en `/opt/strbx/sites/<sitio>` y crea su persistencia en
+   `/srv/strbx/data/<sitio>`.
+2. En su Compose, evita `ports:`; conecta el servicio a `strbx_proxy` con
+   un alias único.
+3. Añade el dominio al Caddyfile con
+   `reverse_proxy <alias>:<puerto-interno>`.
+4. Apunta el DNS a esta VPS y recarga Caddy:
 
 ```bash
 cd /opt/strbx/proxy
 docker compose -f compose.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-Así cada stack puede actualizarse o reiniciarse por separado, mientras que
-Caddy gestiona HTTPS y enruta cada dominio a su sitio.
+Así cada sitio puede desplegarse por separado y compartir HTTPS sin compartir
+su configuración ni sus datos persistentes.

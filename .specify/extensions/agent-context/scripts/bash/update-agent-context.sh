@@ -2,7 +2,7 @@
 # update-agent-context.sh
 #
 # Refresh the managed Spec Kit section in the coding agent's context file
-# (e.g. CLAUDE.md, .github/copilot-instructions.md, AGENTS.md).
+# (AGENTS.md).
 #
 # Reads `context_file` and `context_markers.{start,end}` from the
 # agent-context extension config:

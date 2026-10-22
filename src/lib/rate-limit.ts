@@ -63,7 +63,7 @@ export function checkRateLimit(
 
 /**
  * La IP del cliente para LIMITAR, jamás para autorizar: el primer salto de
- * `x-forwarded-for` (detrás de Traefik/Coolify o Caddy es el cliente real),
+ * `x-forwarded-for` (detrás del proxy inverso es el cliente real),
  * luego `x-real-ip`, y "local" sin proxy. Sin proxy delante, el cliente
  * puede falsearla: por eso solo decide a quién frenar.
  */

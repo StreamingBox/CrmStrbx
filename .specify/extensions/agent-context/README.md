@@ -1,6 +1,6 @@
 # Coding Agent Context Extension
 
-This bundled extension manages the **coding agent context/instruction file** (e.g. `CLAUDE.md`, `.github/copilot-instructions.md`, `AGENTS.md`, `GEMINI.md`, …) for the active integration.
+This bundled extension manages the coding agent's context/instruction file. In this repository it is configured to update `AGENTS.md`.
 
 It owns the lifecycle of the managed section delimited by the configurable start/end markers (defaults: `<!-- SPECKIT START -->` / `<!-- SPECKIT END -->`).
 
@@ -25,7 +25,7 @@ All configuration flows through the extension's own config file at
 
 ```yaml
 # Path to the coding agent context file managed by this extension
-context_file: CLAUDE.md
+context_file: AGENTS.md
 
 # Delimiters for the managed Spec Kit section
 context_markers:

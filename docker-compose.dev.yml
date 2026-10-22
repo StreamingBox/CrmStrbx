@@ -1,20 +1,20 @@
 # MariaDB local para desarrollo. Uso: docker compose -f docker-compose.dev.yml up -d
 # `name` propio: evita colisionar con el proyecto del docker-compose.yml (Ruta B).
-name: vocero-dev
+name: strbx-crm-dev
 
 services:
   mariadb:
     image: mariadb:11.8
     restart: unless-stopped
     environment:
-      MARIADB_USER: vocero
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-vocero-dev}
+      MARIADB_USER: strbx_dev
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-strbx-dev}
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-root-dev}
-      MARIADB_DATABASE: vocero
+      MARIADB_DATABASE: strbx_crm_dev
     ports:
       - "3307:3306"
     volumes:
-      - vocero_dev_mariadb:/var/lib/mysql
+      - strbx_crm_dev_mariadb:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
@@ -22,4 +22,4 @@ services:
       retries: 10
 
 volumes:
-  vocero_dev_mariadb:
+  strbx_crm_dev_mariadb:

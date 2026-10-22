@@ -1,5 +1,5 @@
 # ============================================================
-# Vocero CRM — imagen multi-etapa (Next.js standalone + Node 22)
+# Strbx CRM — imagen multi-etapa (Next.js standalone + Node 22)
 # Los secretos NO se necesitan en build: llegan en runtime.
 # ============================================================
 
@@ -50,7 +50,7 @@ ENV MEDIA_DIR=/data/media
 RUN apk add --no-cache su-exec
 RUN addgroup -S vocero && adduser -S vocero -G vocero
 # El punto de montaje nace de `vocero`: un volumen nombrado nuevo hereda ese
-# dueño al montarse vacío. Los que llegan como root (Coolify, Railway, un bind
+# dueño al montarse vacío. Los que llegan como root o un bind mount
 # mount) los arregla vocero-entrypoint.sh en cada arranque.
 RUN mkdir -p /data/media && chown -R vocero:vocero /data
 
