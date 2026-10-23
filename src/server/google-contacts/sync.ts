@@ -236,14 +236,14 @@ export function googleContactMetadataForUpdate(
   person: GooglePerson
 ): NonNullable<GooglePerson["metadata"]> {
   const source = person.metadata?.sources?.find(
-    (entry) => entry.type === "CONTACT" && entry.id && entry.etag
+    (entry) => entry.type === "CONTACT" && entry.etag
   );
-  if (!source?.id || !source.etag) {
+  if (!source?.etag) {
     throw new GooglePeopleError(400, "contact_source_etag_missing");
   }
-  // People API exige el etag del origen CONTACT para actualizar. El resto de
-  // PersonMetadata y Source (objectType, updateTime, etc.) es solo de lectura.
-  return { sources: [{ type: "CONTACT", id: source.id, etag: source.etag }] };
+  // La API exige el etag del origen CONTACT. El id del origen lo genera Google
+  // y no hace falta reenviarlo; se omiten metadatos de solo lectura.
+  return { sources: [{ type: "CONTACT", etag: source.etag }] };
 }
 
 function managedBiography(existing: string, notes: string | null): string {
@@ -277,7 +277,7 @@ export function googlePersonForCRM(
   const currentPhones = (existing?.phoneNumbers ?? [])
     .filter((entry) => typeof entry.value === "string" && entry.value.trim())
     .map((entry) => ({
-      value: entry.value!,
+      value: entry.value!.trim(),
       ...(typeof entry.type === "string" && entry.type ? { type: entry.type } : {}),
     }));
   const hasPhone = currentPhones.some((entry) => phoneKey(entry.value) === phone);
@@ -288,8 +288,9 @@ export function googlePersonForCRM(
   const userDefined = (existing?.userDefined ?? []).filter(
     (field) =>
       typeof field.key === "string" &&
-      field.key.length > 0 &&
+      field.key.trim().length > 0 &&
       typeof field.value === "string" &&
+      field.value.trim().length > 0 &&
       !field.key.startsWith(CRM_FIELD_PREFIX)
   ).map(({ key, value }) => ({ key: key!, value: value! }));
   const fields = [
@@ -304,7 +305,11 @@ export function googlePersonForCRM(
     ["Canal", projection.contact.channel],
     ["Nombre original", projection.contact.name.trim()],
   ] as const;
-  userDefined.push(...fields.map(([key, value]) => ({ key: `${CRM_FIELD_PREFIX}${key}`, value })));
+  userDefined.push(
+    ...fields
+      .filter(([, value]) => value.trim().length > 0)
+      .map(([key, value]) => ({ key: `${CRM_FIELD_PREFIX}${key}`, value }))
+  );
 
   const oldBiography = existing?.biographies?.[0]?.value ?? "";
   const biography = googleContactBiography(oldBiography, projection.contact.notes);

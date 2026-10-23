@@ -67,4 +67,29 @@ describe("Google People API", () => {
       reason: "failed_precondition",
     });
   });
+
+  it("retains only an invalid field path from Google errors, never their contact values", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        error: {
+          status: "INVALID_ARGUMENT",
+          details: [{
+            fieldViolations: [{
+              field: "person.names[0].givenName",
+              description: "Rejected value: private contact name",
+            }],
+          }],
+        },
+      }), { status: 400 })
+    );
+    const client = new GooglePeopleClient("token-test", fetcher);
+
+    const error = await client.listContacts().then(() => null, (failure: unknown) => failure);
+
+    expect(error).toMatchObject({
+      status: 400,
+      reason: "invalid_argument:person.names[0].givenName",
+    });
+    expect(String(error)).not.toContain("private contact name");
+  });
 });

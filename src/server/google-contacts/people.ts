@@ -123,7 +123,30 @@ export class GooglePeopleClient {
           : typeof body?.error?.errors?.[0]?.reason === "string"
             ? body.error.errors[0].reason.toLowerCase()
             : "request_rejected";
-      throw new GooglePeopleError(response.status, reason.slice(0, 80));
+      // Keep only Google's field path for INVALID_ARGUMENT diagnostics. Its
+      // descriptions/messages may contain contact values, so never persist them.
+      const details: unknown[] = Array.isArray(body?.error?.details)
+        ? body.error.details
+        : [];
+      const fieldPath = details
+        .flatMap((detail: unknown) => {
+          if (!detail || typeof detail !== "object") return [];
+          const fieldViolations = (detail as { fieldViolations?: unknown }).fieldViolations;
+          return Array.isArray(fieldViolations) ? fieldViolations : [];
+        })
+        .map((violation: unknown) => {
+          if (!violation || typeof violation !== "object") return undefined;
+          return (violation as { field?: unknown }).field;
+        })
+        .find(
+          (field: unknown): field is string =>
+            typeof field === "string" && /^[A-Za-z0-9_.\[\]-]{1,120}$/.test(field)
+        );
+      const safeReason =
+        reason === "invalid_argument" && fieldPath
+          ? `${reason}:${fieldPath}`
+          : reason;
+      throw new GooglePeopleError(response.status, safeReason.slice(0, 160));
     }
     return (await response.json()) as T;
   }

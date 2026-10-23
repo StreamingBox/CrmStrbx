@@ -127,7 +127,34 @@ describe("mapeo de biografía a Google Contacts", () => {
         ],
       },
     })).toEqual({
-      sources: [{ type: "CONTACT", id: "contact-id", etag: "contact-etag" }],
+      sources: [{ type: "CONTACT", etag: "contact-etag" }],
     });
+  });
+
+  it("no manda a Google campos personalizados vacíos ni teléfonos con espacios externos", () => {
+    const person = googlePersonForCRM({
+      resourceName: "people/abc123",
+      phoneNumbers: [
+        { value: "  +573001234567  ", type: "mobile" },
+        { value: "   " },
+      ],
+      userDefined: [{ key: "Campo vacío", value: "   " }],
+    }, {
+      phone: "+573001234567",
+      label: "Cliente #000001",
+      contact: {
+        clientNumber: null,
+        isReseller: false,
+        resellerNumber: null,
+        channel: "whatsapp",
+        name: "   ",
+        notes: null,
+      },
+    });
+
+    expect(person.phoneNumbers).toEqual([{ value: "+573001234567", type: "mobile" }]);
+    expect(person.userDefined).toEqual([
+      { key: "Strbx CRM · Canal", value: "whatsapp" },
+    ]);
   });
 });
