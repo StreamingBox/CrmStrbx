@@ -7,6 +7,8 @@ import { contactCountryFlag } from "@/lib/phone-country";
 import { isoDateOrNull } from "@/lib/iso-date";
 import { capabilitiesFor } from "@/server/channels/capabilities";
 import { publish } from "@/server/events/bus";
+import { whatsappDeliveryAddressAvailable } from "@/lib/whatsapp-delivery-address";
+import { whatsappTransport } from "@/server/whatsapp/transport";
 import type { Channel } from "@/lib/channels";
 import type { ConversationDto } from "@/lib/types";
 
@@ -249,6 +251,16 @@ export function serializeConversation(
       id: contact.id,
       name: contact.name,
       phone: contact.phone,
+      whatsappAddressAvailable: whatsappDeliveryAddressAvailable(
+        {
+          channel: c.channel,
+          isGroup: contact.isGroup,
+          phone: contact.phone,
+          waIdentity: contact.waIdentity,
+          waUserId: contact.waUserId,
+        },
+        whatsappTransport()
+      ),
       isGroup: contact.isGroup,
       clientNumber: contact.clientNumber,
       isReseller: contact.isReseller,

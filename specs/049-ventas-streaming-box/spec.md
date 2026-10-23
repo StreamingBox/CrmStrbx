@@ -25,9 +25,15 @@ de verdad.
   está agotado; solo stock positivo
   confirmado puede seleccionarse. Stock agotado o no verificable queda
   bloqueado.
+- Un chat individual de WhatsApp puede recibir la entrega aunque el teléfono no
+  esté visible, si el backend confirma que el contacto conserva un destino válido
+  para el transporte configurado (teléfono, BSUID o identidad LID/JID). La UI no
+  debe confundir «sin teléfono visible» con «sin destino»; si no hay ninguna
+  identidad utilizable, bloquea la venta antes de cobrar.
 - Si se entrega una equivalencia, la UI la identifica antes de confirmar. La
-  API vuelve a validar que siga activa y registra qué plataforma se entregó,
-  junto con el producto y precio elegidos.
+  lista, confirmación y resultado distinguen el producto/precio cobrado de la
+  plataforma real entregada. La API vuelve a validar que la equivalencia siga
+  activa y registra ambas plataformas.
 - Antes de vender se presenta una confirmación con destinatario, producto,
   duración, valor/moneda y saldo que informa la API. No se realiza ninguna
   escritura por navegar, buscar, seleccionar o abrir una conversación.
@@ -54,6 +60,8 @@ de verdad.
   financiera que exige confirmación.
 - Sincronizar conversaciones de WhatsApp con usuarios registrados queda fuera
   hasta que exista un mapeo confiable por email/ID.
+- No se infieren números ni se relaja la validación de una equivalencia del API;
+  la app solo representa lo confirmado por el servidor.
 - La venta requiere CORS de producción correcto para `crm.strbx.com.co` y una
   cuenta activa `admin` de Streaming Box. No se prueban escrituras reales.
 

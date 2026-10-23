@@ -18,6 +18,8 @@ export type ConversationDto = {
     id: string;
     name: string;
     phone: string | null;
+    /** El servidor confirma que existe un destino WhatsApp utilizable. */
+    whatsappAddressAvailable?: boolean;
     isGroup: boolean;
     clientNumber: number | null;
     isReseller: boolean;

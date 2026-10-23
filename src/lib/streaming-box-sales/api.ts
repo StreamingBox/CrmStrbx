@@ -67,6 +67,22 @@ export type StreamingBoxSaleResult = {
   newBalance: number | string;
 };
 
+function apiBoolean(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  if (typeof value === "string") {
+    return value.trim().toLowerCase() === "true" || value.trim() === "1";
+  }
+  return false;
+}
+
+export function inventoryUsesFallback(
+  account: Pick<StreamingBoxInventoryAccount, "platform_id" | "used_fallback">,
+  requestedPlatformId: number
+): boolean {
+  return account.used_fallback || Number(account.platform_id) !== requestedPlatformId;
+}
+
 type Page<T> = { items: T[]; total: number; page: number; totalPages: number };
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -214,8 +230,8 @@ export async function getAvailableInventory(platformId: number, pageNumber = 1) 
       platform_id: Number(item.platform_id),
       platform_name: String(item.platform_name || ""),
       status: String(item.status || ""),
-      sale_priority: Boolean(item.sale_priority),
-      used_fallback: Boolean(item.used_fallback),
+      sale_priority: apiBoolean(item.sale_priority),
+      used_fallback: apiBoolean(item.used_fallback),
       maskedEmail: maskEmail(item.email),
     } satisfies StreamingBoxInventoryAccount)),
   };
