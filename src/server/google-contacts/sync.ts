@@ -32,6 +32,7 @@ import {
 } from "@/server/google-contacts/people";
 
 const BATCH_SIZE = 25;
+const GOOGLE_WRITE_INTERVAL_MS = 1_250;
 const CRM_FIELD_PREFIX = "Strbx CRM · ";
 const NOTES_MARKER = "--- Notas Strbx CRM ---";
 const RETRY_MINUTES = [1, 5, 15, 60, 360] as const;
@@ -56,6 +57,16 @@ export type SyncBatchResult = {
 };
 
 const runningOrganizations = new Set<string>();
+const lastGoogleWriteAt = new Map<string, number>();
+
+async function waitForGoogleWrite(organizationId: string): Promise<void> {
+  const previous = lastGoogleWriteAt.get(organizationId);
+  if (previous !== undefined) {
+    const waitMs = previous + GOOGLE_WRITE_INTERVAL_MS - Date.now();
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  lastGoogleWriteAt.set(organizationId, Date.now());
+}
 
 function phoneOf(contact: ContactRow): string | null {
   const value =
@@ -445,6 +456,7 @@ export function googlePersonForCRM(
 }
 
 async function updateGoogleContact(
+  organizationId: string,
   client: GooglePeopleClient,
   person: GooglePerson,
   projection: Projection
@@ -453,6 +465,7 @@ async function updateGoogleContact(
   const resourceName = person.resourceName;
   let current = sourceEtag(person) ? person : await client.getContact(resourceName);
   try {
+    await waitForGoogleWrite(organizationId);
     const updated = await client.updateContact({
       ...googlePersonForCRM(current, projection),
       metadata: googleContactMetadataForUpdate(current),
@@ -468,6 +481,7 @@ async function updateGoogleContact(
       throw error;
     }
     current = await client.getContact(resourceName);
+    await waitForGoogleWrite(organizationId);
     const updated = await client.updateContact({
       ...googlePersonForCRM(current, projection),
       metadata: googleContactMetadataForUpdate(current),
@@ -666,6 +680,7 @@ export async function processGoogleContactsBatch(
 
         const created = !current;
         if (!current) {
+          await waitForGoogleWrite(organizationId);
           current = await client.createContact(googlePersonForCRM(null, projection));
           if (!current.resourceName) throw new GooglePeopleError(502, "resource_missing");
           googleResourceName = current.resourceName;
@@ -674,7 +689,7 @@ export async function processGoogleContactsBatch(
             listCache.index.set(projection.phone, [...matches, current]);
           }
         } else {
-          current = await updateGoogleContact(client, current, projection);
+          current = await updateGoogleContact(organizationId, client, current, projection);
           googleResourceName = current.resourceName ?? googleResourceName;
         }
 
@@ -690,7 +705,7 @@ export async function processGoogleContactsBatch(
           projection = projectionFor(numberedContact);
           if (!googleResourceName) throw new GooglePeopleError(502, "resource_missing");
           const fresh = await client.getContact(googleResourceName);
-          finalPerson = await updateGoogleContact(client, fresh, projection);
+          finalPerson = await updateGoogleContact(organizationId, client, fresh, projection);
         }
 
         await setSynced(state, finalPerson, projection);
@@ -700,9 +715,18 @@ export async function processGoogleContactsBatch(
       } catch (error) {
         await setError(state, error, contact.id, googleResourceName);
         result.errors++;
-        if (error instanceof GooglePeopleError && (error.status === 401 || error.status === 403)) {
-          await markGoogleContactsError(organizationId);
-          credentialFailed = true;
+        if (error instanceof GooglePeopleError) {
+          if (error.status === 401 || error.status === 403) {
+            await markGoogleContactsError(organizationId);
+            credentialFailed = true;
+            break;
+          }
+          // Un 429 o un error transitorio afecta al resto de la tanda. Parar
+          // evita disparar más solicitudes y deja el trabajo para el backoff.
+          if (error.status === 429 || error.status === 0 || error.status >= 500) break;
+        } else {
+          // Una falla de red interna también debe detener la tanda: las filas
+          // restantes siguen pendientes y se retoman en la siguiente revisión.
           break;
         }
       }
@@ -731,17 +755,27 @@ export async function googleContactsSyncSummary(organizationId: string) {
     .where(scoped(schema.googleContactsSync.organizationId, organizationId));
   const counts = { pending: 0, synced: 0, skipped: 0, error: 0 };
   let latestError: string | null = null;
+  let transientErrors = 0;
   for (const row of rows) {
     counts[row.status]++;
-    if (row.status === "error" && row.lastError) latestError = row.lastError;
+    if (row.status === "error" && row.lastError) {
+      latestError = row.lastError;
+      if (
+        row.lastError === "Límite temporal de Google; se reintentará" ||
+        row.lastError === "Google no respondió; se reintentará" ||
+        row.lastError === "Fallo temporal de sincronización"
+      ) {
+        transientErrors++;
+      }
+    }
   }
-  return { ...counts, total: rows.length, latestError };
+  return { ...counts, total: rows.length, latestError, transientErrors };
 }
 
 async function processAllPendingGoogleContacts(organizationId: string): Promise<void> {
   for (let batch = 0; batch < 100; batch++) {
     const result = await processGoogleContactsBatch(organizationId, BATCH_SIZE);
-    if (result.processed === 0 || result.processed < BATCH_SIZE) return;
+    if (result.processed === 0 || result.processed < BATCH_SIZE || result.errors > 0) return;
   }
 }
 
@@ -766,8 +800,17 @@ export async function reconcileConnectedGoogleContacts(): Promise<void> {
           break;
         }
         const summary = await googleContactsSyncSummary(connection.organizationId);
-        if (summary.pending > 0) break;
-        if (!(await compactSuccessfulContactNumbers(connection.organizationId))) break;
+        const numbersCompacted = await compactSuccessfulContactNumbers(connection.organizationId);
+        // Aunque haya un error temporal, se dejan consecutivos contiguos entre
+        // los contactos confirmados. Sus etiquetas se vuelven a enviar en la
+        // siguiente revisión, respetando el backoff de Google.
+        if (
+          summary.pending > 0 ||
+          summary.transientErrors > 0 ||
+          !numbersCompacted
+        ) {
+          break;
+        }
       }
     } catch (error) {
       // El worker no debe detener el CRM ni evitar que otra organización sincronice.

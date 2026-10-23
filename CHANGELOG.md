@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.6.3 — Ritmo seguro para Google Contacts
+
+- Limita el ritmo de escrituras a Google y detiene la tanda ante límites
+  temporales o fallos del servicio para evitar saturar la API.
+- Conserva el reintento automático y compacta los consecutivos tras recuperarse
+  Google, sin renumerar mientras haya errores temporales pendientes.
+
 ## 1.6.2 — Consecutivos y sincronización automática
 
 - Asigna el consecutivo de cliente o revendedor solo después de confirmar su
