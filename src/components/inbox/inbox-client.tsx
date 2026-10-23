@@ -129,7 +129,7 @@ export function InboxClient({
       oscillator.type = "sine";
       oscillator.frequency.setValueAtTime(frequency, start);
       volume.gain.setValueAtTime(0.0001, start);
-      volume.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
+      volume.gain.exponentialRampToValueAtTime(0.5, start + 0.015);
       volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
       oscillator.connect(volume);
       volume.connect(context.destination);
