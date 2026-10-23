@@ -220,6 +220,8 @@ export function ContactPanel({
                   clientNumber={conversation.contact.clientNumber}
                   countryFlag={conversation.contact.countryFlag}
                   name={conversation.contact.name}
+                  isReseller={conversation.contact.isReseller}
+                  resellerNumber={conversation.contact.resellerNumber}
                 />
               </p>
               {conversation.contact.clientNumber !== null && (

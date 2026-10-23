@@ -149,6 +149,8 @@ export function LeadDrawer({
                     clientNumber={lead.contact.clientNumber}
                     countryFlag={lead.contact.countryFlag}
                     name={lead.contact.name}
+                    isReseller={lead.contact.isReseller}
+                    resellerNumber={lead.contact.resellerNumber}
                   />
                 </p>
                 {lead.contact.clientNumber !== null && (

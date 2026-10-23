@@ -188,7 +188,7 @@ export async function seedDemo(
     await db.insert(schema.contact).values({
       id: contactId,
       organizationId,
-      clientNumber: await reserveContactNumbers(organizationId),
+      clientNumber: (await reserveContactNumbers(organizationId))[0],
       phone: demo.phone,
       waIdentity: demo.phone,
       name: demo.name,

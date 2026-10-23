@@ -43,6 +43,13 @@
       "when": 1792715930678,
       "tag": "0005_flashy_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1792728413863,
+      "tag": "0006_revendedores_y_numeros_reciclables",
+      "breakpoints": true
     }
   ]
 }

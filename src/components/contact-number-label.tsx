@@ -5,6 +5,8 @@ type ContactNumberLabelProps = {
   clientNumber: number | null;
   countryFlag: string | null;
   name: string;
+  isReseller?: boolean;
+  resellerNumber?: number | null;
 };
 
 /** Consecutivo del contacto y, si se conoce, su bandera de país. */
@@ -12,8 +14,13 @@ export function ContactNumberLabel({
   clientNumber,
   countryFlag,
   name,
+  isReseller = false,
+  resellerNumber = null,
 }: ContactNumberLabelProps) {
-  if (clientNumber === null) return <>{name}</>;
+  const label = isReseller && resellerNumber !== null
+    ? `Revendedor ${String(resellerNumber).padStart(4, "0")}`
+    : formatContactNumber(clientNumber);
+  if (!label) return <>{name}</>;
 
   return (
     <>
@@ -22,7 +29,7 @@ export function ContactNumberLabel({
           <CountryFlag flag={countryFlag} />{" "}
         </>
       )}
-      {formatContactNumber(clientNumber)}
+      {label}
     </>
   );
 }

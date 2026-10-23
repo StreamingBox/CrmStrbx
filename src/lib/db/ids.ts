@@ -43,6 +43,7 @@ const prefixes = {
   olvido: "olv",
   // Sesiones persistentes de WhatsApp Web
   whatsappWebAccount: "waweb",
+  recycledContactNumber: "cnum",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

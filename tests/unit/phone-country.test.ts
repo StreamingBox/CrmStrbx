@@ -44,4 +44,18 @@ describe("bandera del país del contacto", () => {
     expect(html).toContain("Cliente #000024");
     expect(html).not.toContain("Segoe UI Emoji");
   });
+
+  it("muestra el consecutivo propio del revendedor", () => {
+    const html = renderToStaticMarkup(
+      createElement(ContactNumberLabel, {
+        clientNumber: 153,
+        countryFlag: "🇨🇴",
+        name: "PeliPup",
+        isReseller: true,
+        resellerNumber: 1,
+      })
+    );
+    expect(html).toContain("Revendedor 0001");
+    expect(html).not.toContain("Cliente #000153");
+  });
 });

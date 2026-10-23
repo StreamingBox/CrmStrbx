@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
     name: string;
     color: "blue" | "green" | "amber" | "red" | "violet" | "gray";
   }[],
+  contactUpdates: [] as unknown[],
   transactionCalled: false,
 }));
 
@@ -43,12 +44,15 @@ vi.mock("@/lib/db", async (importOriginal) => {
     orderBy() {
       return this;
     }
+    for() {
+      return this;
+    }
     where(condition: unknown) {
       state.whereConditions.push(condition);
       return this;
     }
     limit() {
-      return Promise.resolve(state.selectRows.shift() ?? []);
+      return this;
     }
     then<TResult1 = unknown[], TResult2 = never>(
       onfulfilled?:
@@ -67,6 +71,9 @@ vi.mock("@/lib/db", async (importOriginal) => {
   const database = {
     select: () => new FakeQuery(),
     insert: () => ({
+      ignore() {
+        return this;
+      },
       values: async (value: unknown) => {
         state.inserted.push(value);
       },
@@ -76,7 +83,12 @@ vi.mock("@/lib/db", async (importOriginal) => {
         state.assignmentDeletes += 1;
       },
     }),
-    update: () => ({ set: () => ({ where: async () => undefined }) }),
+    update: () => ({
+      set: (value: unknown) => {
+        state.contactUpdates.push(value);
+        return { where: async () => undefined };
+      },
+    }),
     transaction: async (run: (tx: unknown) => Promise<void>) => {
       state.transactionCalled = true;
       await run(database);
@@ -106,6 +118,7 @@ beforeEach(() => {
   state.inserted = [];
   state.assignmentDeletes = 0;
   state.updatedConversationTags = [];
+  state.contactUpdates = [];
   state.transactionCalled = false;
 });
 
@@ -197,6 +210,67 @@ describe("API de etiquetas de conversaciones", () => {
     expect(state.inserted[0]).toHaveLength(1);
     await expect(response.json()).resolves.toEqual({
       tags: [{ id: "tag_1", name: "VIP", color: "blue" }],
+    });
+  });
+
+  it("asigna consecutivo de revendedor al etiquetar el chat", async () => {
+    state.selectRows.push(
+      [{ id: "cv_1", contactId: "ct_1", isGroup: false }],
+      [{ id: "tag_rev", name: "Revendedor", color: "blue" }],
+      [{ id: "org_a" }],
+      [{ id: "assignment_1" }],
+      [{ clientNumber: 153, isReseller: false, resellerNumber: null }],
+      []
+    );
+    state.updatedConversationTags = [
+      { id: "tag_rev", name: "Revendedor", color: "blue" },
+    ];
+    const response = await PUT(
+      new Request("http://localhost/api/conversations/cv_1/tags", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tagIds: ["tag_rev"] }),
+      }),
+      { params: Promise.resolve({ id: "cv_1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(state.contactUpdates).toContainEqual({
+      isReseller: true,
+      resellerNumber: 1,
+      clientNumber: null,
+      updatedAt: expect.any(Date),
+    });
+    expect(state.inserted).toContainEqual({
+      id: expect.stringMatching(/^cnum_/),
+      organizationId: "org_a",
+      clientNumber: 153,
+    });
+  });
+
+  it("al quitar la etiqueta recupera un número de cliente liberado", async () => {
+    state.selectRows.push(
+      [{ id: "cv_1", contactId: "ct_1", isGroup: false }],
+      [{ id: "org_a" }],
+      [],
+      [{ clientNumber: null, isReseller: true, resellerNumber: 1 }],
+      [{ id: "recycled_1", number: 68 }]
+    );
+    state.updatedConversationTags = [];
+    const response = await PUT(
+      new Request("http://localhost/api/conversations/cv_1/tags", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tagIds: [] }),
+      }),
+      { params: Promise.resolve({ id: "cv_1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(state.contactUpdates).toContainEqual({
+      isReseller: false,
+      clientNumber: 68,
+      updatedAt: expect.any(Date),
     });
   });
 });

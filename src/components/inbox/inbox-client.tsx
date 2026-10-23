@@ -594,6 +594,8 @@ export function InboxClient({
                         clientNumber={selected.contact.clientNumber}
                         countryFlag={selected.contact.countryFlag}
                         name={selected.contact.name}
+                        isReseller={selected.contact.isReseller}
+                        resellerNumber={selected.contact.resellerNumber}
                       />
                     </span>
                   </p>

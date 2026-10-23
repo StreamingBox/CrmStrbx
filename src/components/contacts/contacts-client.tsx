@@ -209,6 +209,8 @@ export function ContactsClient({
                         clientNumber={c.clientNumber}
                         countryFlag={c.countryFlag}
                         name={c.name}
+                        isReseller={c.isReseller}
+                        resellerNumber={c.resellerNumber}
                       />
                     </span>
                     {c.priority && <PriorityBadge value={c.priority} />}

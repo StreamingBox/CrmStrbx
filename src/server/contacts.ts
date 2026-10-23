@@ -16,6 +16,8 @@ export function serializeContact(
     id: c.id,
     name: c.name,
     clientNumber: c.clientNumber,
+    isReseller: c.isReseller,
+    resellerNumber: c.resellerNumber,
     countryFlag: contactCountryFlag(c.phone, c.waIdentity),
     profilePhotoUrl: c.profilePhotoAssetId
       ? `/api/media/${c.profilePhotoAssetId}`

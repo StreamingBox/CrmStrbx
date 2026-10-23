@@ -3,7 +3,7 @@ import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
-import { reserveContactNumbers } from "@/server/contact-number";
+import { releaseContactNumbers, reserveContactNumbers } from "@/server/contact-number";
 import type { WebhookMessage, WebhookValue } from "@/server/inbox/webhook";
 
 /**
@@ -217,7 +217,8 @@ export async function getOrCreateContactByIdentity(
       }
       return { contact: existingIg, isNew: false };
     }
-    const clientNumber = await reserveContactNumbers(organizationId);
+    const [clientNumber] = await reserveContactNumbers(organizationId);
+    if (clientNumber === undefined) throw new Error("No se pudo reservar el consecutivo del contacto");
     const createdIgId = newId("contact");
     await db
       .insert(schema.contact)
@@ -251,6 +252,7 @@ export async function getOrCreateContactByIdentity(
       )
       .limit(1);
     const contactIg = racedIg[0];
+    await releaseContactNumbers(organizationId, [clientNumber]);
     if (!contactIg) throw new Error("contacto no encontrado tras upsert");
     return { contact: contactIg, isNew: false };
   }
@@ -297,7 +299,10 @@ export async function getOrCreateContactByIdentity(
 
   const clientNumber = resolved.isGroup
     ? null
-    : await reserveContactNumbers(organizationId);
+    : (await reserveContactNumbers(organizationId))[0];
+  if (!resolved.isGroup && clientNumber === undefined) {
+    throw new Error("No se pudo reservar el consecutivo del contacto");
+  }
   const newContactId = newId("contact");
   await db
     .insert(schema.contact)
@@ -332,6 +337,9 @@ export async function getOrCreateContactByIdentity(
     )
     .limit(1);
   const contact = raced[0];
+  if (typeof clientNumber === "number") {
+    await releaseContactNumbers(organizationId, [clientNumber]);
+  }
   if (!contact) throw new Error("contacto no encontrado tras upsert");
   return { contact, isNew: false };
 }

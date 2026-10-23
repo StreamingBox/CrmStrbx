@@ -69,4 +69,24 @@ describe("googleContactsCsv", () => {
     expect(csv).toContain('"Contacto social"');
     expect(csv).not.toContain('"+123456"');
   });
+
+  it("exports reseller-tagged contacts under their own stable number", () => {
+    const csv = googleContactsCsv([
+      {
+        name: "PeliPup",
+        phone: "573001234567",
+        waIdentity: "573001234567",
+        channel: "whatsapp",
+        notes: null,
+        clientNumber: 153,
+        isReseller: true,
+        resellerNumber: 1,
+        isGroup: false,
+      },
+    ]);
+
+    expect(csv).toContain('"🇨🇴 Revendedor 0001"');
+    expect(csv).toContain('"Revendedor 0001"');
+    expect(csv).not.toContain("Cliente #000153");
+  });
 });

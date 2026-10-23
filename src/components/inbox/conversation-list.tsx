@@ -556,6 +556,8 @@ export function ConversationList({
                               clientNumber={c.contact.clientNumber}
                               countryFlag={c.contact.countryFlag}
                               name={c.contact.name}
+                              isReseller={c.contact.isReseller}
+                              resellerNumber={c.contact.resellerNumber}
                             />
                           </span>
                         </span>

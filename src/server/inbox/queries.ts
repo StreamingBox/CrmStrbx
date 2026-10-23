@@ -251,6 +251,8 @@ export function serializeConversation(
       phone: contact.phone,
       isGroup: contact.isGroup,
       clientNumber: contact.clientNumber,
+      isReseller: contact.isReseller,
+      resellerNumber: contact.resellerNumber,
       countryFlag: contactCountryFlag(contact.phone, contact.waIdentity),
       profilePhotoUrl: contact.profilePhotoAssetId
         ? `/api/media/${contact.profilePhotoAssetId}`

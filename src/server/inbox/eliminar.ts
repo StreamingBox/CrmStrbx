@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { vaciarFicha } from "@/server/bot/ficha";
 import type { CanalDelEvento } from "@/server/brains/contract";
@@ -166,6 +167,16 @@ export async function eliminarConversacion(
     ];
 
     if (todoElContacto) {
+      if (contact.clientNumber !== null) {
+        await tx
+          .insert(schema.recycledContactNumber)
+          .ignore()
+          .values({
+            id: newId("recycledContactNumber"),
+            organizationId,
+            clientNumber: contact.clientNumber,
+          });
+      }
       await tx
         .delete(schema.contact)
         .where(

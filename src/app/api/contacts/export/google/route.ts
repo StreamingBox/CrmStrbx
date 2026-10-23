@@ -18,6 +18,8 @@ export const GET = withAuth(async (session, req: Request) => {
       channel: schema.contact.channel,
       notes: schema.contact.notes,
       clientNumber: schema.contact.clientNumber,
+      isReseller: schema.contact.isReseller,
+      resellerNumber: schema.contact.resellerNumber,
       isGroup: schema.contact.isGroup,
     })
     .from(schema.contact)

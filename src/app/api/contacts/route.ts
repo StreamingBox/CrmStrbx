@@ -8,7 +8,7 @@ import { normalizeMx } from "@/lib/meta/client";
 import { digitsOnly, normalizeText } from "@/lib/search";
 import { serializeContact } from "@/server/contacts";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
-import { reserveContactNumbers } from "@/server/contact-number";
+import { releaseContactNumbers, reserveContactNumbers } from "@/server/contact-number";
 
 export const dynamic = "force-dynamic";
 
@@ -148,6 +148,8 @@ export const POST = withAuth(async (session, req: Request) => {
   }
 
   const id = newId("contact");
+  const [clientNumber] = await reserveContactNumbers(session.organizationId);
+  if (clientNumber === undefined) throw new Error("No se pudo reservar el consecutivo del contacto");
   await db
     .insert(schema.contact)
     .ignore()
@@ -155,7 +157,7 @@ export const POST = withAuth(async (session, req: Request) => {
       id,
       organizationId: session.organizationId,
       name: body.data.name,
-      clientNumber: await reserveContactNumbers(session.organizationId),
+      clientNumber,
       phone,
       waIdentity: phone,
       notes: body.data.notes ?? null,
@@ -167,6 +169,7 @@ export const POST = withAuth(async (session, req: Request) => {
     .where(eq(schema.contact.id, id))
     .limit(1);
   if (!inserted[0]) {
+    await releaseContactNumbers(session.organizationId, [clientNumber]);
     return apiError(409, "duplicate", "Ya existe un contacto con ese teléfono");
   }
 

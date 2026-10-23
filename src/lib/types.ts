@@ -20,6 +20,8 @@ export type ConversationDto = {
     phone: string | null;
     isGroup: boolean;
     clientNumber: number | null;
+    isReseller: boolean;
+    resellerNumber: number | null;
     countryFlag: string | null;
     /** Foto local autenticada; null/undefined conserva el avatar de iniciales. */
     profilePhotoUrl?: string | null;
@@ -144,6 +146,8 @@ export type ContactDto = {
   id: string;
   name: string;
   clientNumber: number | null;
+  isReseller: boolean;
+  resellerNumber: number | null;
   countryFlag: string | null;
   /** Foto local autenticada; null/undefined conserva el avatar de iniciales. */
   profilePhotoUrl?: string | null;

@@ -10,6 +10,7 @@ import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { parseInternationalContactPhone } from "@/lib/phone-country";
 import {
+  googleContactCrmReference,
   googleContactLabel,
   type GoogleExportContact,
 } from "@/server/contacts-google-export";
@@ -66,6 +67,8 @@ function projectionFor(contact: ContactRow): Projection {
     channel: contact.channel,
     notes: contact.notes,
     clientNumber: contact.clientNumber,
+    isReseller: contact.isReseller,
+    resellerNumber: contact.resellerNumber,
     isGroup: contact.isGroup,
   };
   const phone = phoneOf(contact);
@@ -78,6 +81,8 @@ function projectionFor(contact: ContactRow): Projection {
         name: contact.name.trim(),
         notes: contact.notes ?? "",
         clientNumber: contact.clientNumber,
+        isReseller: contact.isReseller,
+        resellerNumber: contact.resellerNumber,
         channel: contact.channel,
       })
     )
@@ -260,7 +265,7 @@ export function googleContactBiography(
 export function googlePersonForCRM(
   existing: GooglePerson | null,
   projection: {
-    contact: Pick<ContactRow, "clientNumber" | "channel" | "name" | "notes">;
+    contact: Pick<ContactRow, "clientNumber" | "isReseller" | "resellerNumber" | "channel" | "name" | "notes">;
     phone: string | null;
     label: string;
   }
@@ -288,7 +293,14 @@ export function googlePersonForCRM(
       !field.key.startsWith(CRM_FIELD_PREFIX)
   ).map(({ key, value }) => ({ key: key!, value: value! }));
   const fields = [
-    ["Número", projection.contact.clientNumber === null ? "" : String(projection.contact.clientNumber)],
+    [
+      "Número",
+      projection.contact.isReseller && projection.contact.resellerNumber !== null
+        ? googleContactCrmReference(projection.contact)
+        : projection.contact.clientNumber === null
+          ? ""
+          : String(projection.contact.clientNumber),
+    ],
     ["Canal", projection.contact.channel],
     ["Nombre original", projection.contact.name.trim()],
   ] as const;

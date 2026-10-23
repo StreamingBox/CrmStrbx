@@ -236,6 +236,10 @@ export const contact = mysqlTable(
     name: text("name").notNull(),
     /** Consecutivo visible de la ficha; null solo para identidades de prueba. */
     clientNumber: integer("client_number"),
+    /** Clasificación persistente activada por la etiqueta Revendedor. */
+    isReseller: boolean("is_reseller").notNull().default(false),
+    /** Consecutivo independiente de revendedor, estable aunque se quite la etiqueta. */
+    resellerNumber: integer("reseller_number"),
     /** 048 — Foto de perfil cacheada en media privada del CRM. */
     profilePhotoAssetId: text("profile_photo_asset_id").references(
       () => mediaAsset.id,
@@ -303,6 +307,33 @@ export const contact = mysqlTable(
     uniqueIndex("contact_org_client_number_uq").on(
       t.organizationId,
       t.clientNumber
+    ),
+    uniqueIndex("contact_org_reseller_number_uq").on(
+      t.organizationId,
+      t.resellerNumber
+    ),
+  ]
+);
+
+/** Números de cliente liberados al eliminar un contacto completo. */
+export const recycledContactNumber = mysqlTable(
+  "recycled_contact_number",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    clientNumber: integer("client_number").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("recycled_contact_number_org_number_uq").on(
+      t.organizationId,
+      t.clientNumber
+    ),
+    index("recycled_contact_number_org_created_idx").on(
+      t.organizationId,
+      t.createdAt
     ),
   ]
 );

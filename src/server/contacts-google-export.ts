@@ -7,6 +7,8 @@ export type GoogleExportContact = {
   channel: string;
   notes: string | null;
   clientNumber: number | null;
+  isReseller?: boolean;
+  resellerNumber?: number | null;
   isGroup: boolean;
 };
 
@@ -41,10 +43,20 @@ function clientNumberForGoogle(value: number | null): string {
   return value === null ? "" : `Cliente #${String(value).padStart(6, "0")}`;
 }
 
+export function googleContactCrmReference(
+  contact: Pick<GoogleExportContact, "clientNumber" | "isReseller" | "resellerNumber">
+): string {
+  if (contact.isReseller && contact.resellerNumber != null) {
+    return `Revendedor ${String(contact.resellerNumber).padStart(4, "0")}`;
+  }
+  return clientNumberForGoogle(contact.clientNumber);
+}
+
 export function googleContactLabel(contact: GoogleExportContact): string {
-  if (contact.clientNumber === null) return contact.name.trim();
+  const reference = googleContactCrmReference(contact);
+  if (!reference) return contact.name.trim();
   const flag = contactCountryFlag(contact.phone, contact.waIdentity);
-  return [flag, clientNumberForGoogle(contact.clientNumber)]
+  return [flag, reference]
     .filter(Boolean)
     .join(" ");
 }
@@ -70,7 +82,7 @@ export function googleContactsCsv(contacts: GoogleExportContact[]): string {
         googleContactPhone(contact),
         contact.notes,
         "Número en CRM",
-        clientNumberForGoogle(contact.clientNumber),
+        googleContactCrmReference(contact),
         "Canal de origen",
         CHANNEL_LABELS[contact.channel] ?? contact.channel,
         "Nombre original",

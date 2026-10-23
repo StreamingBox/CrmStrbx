@@ -37,6 +37,8 @@ export type BoardLead = {
     name: string;
     phone: string | null;
     clientNumber: number | null;
+    isReseller: boolean;
+    resellerNumber: number | null;
     countryFlag: string | null;
     profilePhotoUrl?: string | null;
   };
@@ -451,6 +453,8 @@ function LeadCard({
                 clientNumber={lead.contact.clientNumber}
                 countryFlag={lead.contact.countryFlag}
                 name={lead.contact.name}
+                isReseller={lead.contact.isReseller}
+                resellerNumber={lead.contact.resellerNumber}
               />
             </p>
             {lead.priority && <PriorityBadge value={lead.priority} />}

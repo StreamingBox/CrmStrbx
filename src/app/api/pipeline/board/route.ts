@@ -60,6 +60,8 @@ export const GET = withAuth(async (session) => {
         name: r.contact.name,
         phone: r.contact.phone,
         clientNumber: r.contact.clientNumber,
+        isReseller: r.contact.isReseller,
+        resellerNumber: r.contact.resellerNumber,
         countryFlag: contactCountryFlag(
           r.contact.phone,
           r.contact.waIdentity

@@ -59,6 +59,8 @@ describe("mapeo de biografía a Google Contacts", () => {
       label: "🇨🇴 Cliente #000001",
       contact: {
         clientNumber: 1,
+        isReseller: false,
+        resellerNumber: null,
         channel: "whatsapp",
         name: "Ana",
         notes: "Llamar mañana",
@@ -77,6 +79,27 @@ describe("mapeo de biografía a Google Contacts", () => {
         { key: "Strbx CRM · Canal", value: "whatsapp" },
         { key: "Strbx CRM · Nombre original", value: "Ana" },
       ],
+    });
+  });
+
+  it("sincroniza el nombre y número de revendedor en Google Contacts", () => {
+    const person = googlePersonForCRM(null, {
+      phone: "+573001234567",
+      label: "🇨🇴 Revendedor 0001",
+      contact: {
+        clientNumber: 153,
+        isReseller: true,
+        resellerNumber: 1,
+        channel: "whatsapp",
+        name: "PeliPup",
+        notes: null,
+      },
+    });
+
+    expect(person.names).toEqual([{ givenName: "🇨🇴 Revendedor 0001" }]);
+    expect(person.userDefined).toContainEqual({
+      key: "Strbx CRM · Número",
+      value: "Revendedor 0001",
     });
   });
 
