@@ -35,6 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { QuickRepliesClient } from "@/components/settings/quick-replies-client";
 
 type Category = "UTILITY" | "MARKETING";
 
@@ -101,6 +102,50 @@ function normalizeName(value: string): string {
 }
 
 export function TemplatesClient() {
+  const [tab, setTab] = useState<"quick" | "meta">("quick");
+
+  return (
+    <div className="space-y-5">
+      <div
+        role="tablist"
+        aria-label="Tipos de respuestas"
+        className="flex flex-wrap gap-2 border-b pb-3"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "quick"}
+          onClick={() => setTab("quick")}
+          className={cn(
+            "rounded-md px-3 py-2 text-sm font-semibold transition-colors",
+            tab === "quick"
+              ? "bg-brand-tint text-brand-text"
+              : "text-text-2 hover:bg-accent"
+          )}
+        >
+          Respuestas rápidas
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "meta"}
+          onClick={() => setTab("meta")}
+          className={cn(
+            "rounded-md px-3 py-2 text-sm font-semibold transition-colors",
+            tab === "meta"
+              ? "bg-brand-tint text-brand-text"
+              : "text-text-2 hover:bg-accent"
+          )}
+        >
+          Plantillas oficiales · Cloud API
+        </button>
+      </div>
+      {tab === "quick" ? <QuickRepliesClient /> : <MetaTemplatesPanel />}
+    </div>
+  );
+}
+
+function MetaTemplatesPanel() {
   const [templates, setTemplates] = useState<TemplateDto[] | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);

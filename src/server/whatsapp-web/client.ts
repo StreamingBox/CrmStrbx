@@ -18,10 +18,15 @@ import {
 } from "./compatibility";
 import { downloadWebFileWithRetries, incomingWebFile, webMediaKind as mediaKind } from "./media";
 import {
+  ensureWhatsappWebGroupConversation,
   ingestInboundMessage,
   ingestManualOutboundMessage,
   type MediaInput,
 } from "@/server/inbox/ingest";
+import {
+  isWhatsappGroupJid,
+  whatsappGroupName,
+} from "@/lib/whatsapp-groups";
 
 export type WhatsappWebState =
   | "disabled"
@@ -252,6 +257,12 @@ export async function startWhatsappWeb(
       }).then(() => {
         if (current.client !== client) return;
         current.state = "ready";
+        void syncWhatsappWebGroups(current, client).catch((error: unknown) => {
+          console.warn(
+            `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
+            error instanceof Error ? error.message : error
+          );
+        });
       });
     }).catch((error: unknown) => {
       if (current.client !== client) return;
@@ -539,12 +550,57 @@ function readyClient(accountId: string): Client {
   return current.client;
 }
 
+async function syncWhatsappWebGroups(
+  current: Runtime,
+  client: Client
+): Promise<void> {
+  if (!current.organizationId || current.client !== client) return;
+  const chats = await client.getChats();
+  const groups = chats.filter(
+    (chat) => chat.isGroup && isWhatsappGroupJid(chat.id._serialized)
+  );
+  let synced = 0;
+  // Lotes pequeños para no saturar MariaDB si la cuenta tiene muchos grupos.
+  for (let offset = 0; offset < groups.length; offset += 10) {
+    if (current.client !== client) return;
+    const batch = groups.slice(offset, offset + 10);
+    const results = await Promise.all(
+      batch.map((chat) =>
+        ensureWhatsappWebGroupConversation({
+          organizationId: current.organizationId!,
+          whatsappWebAccountId: current.accountId,
+          groupId: chat.id._serialized,
+          groupName: chat.name,
+        }).catch((error: unknown) => {
+          console.warn(
+            `[whatsapp-web] no se pudo sincronizar el grupo ${chat.id._serialized}:`,
+            error instanceof Error ? error.message : error
+          );
+          return null;
+        })
+      )
+    );
+    synced += results.filter(Boolean).length;
+  }
+  console.info(`[whatsapp-web] ${synced} grupos sincronizados en ${current.accountId}`);
+}
+
 async function resolveWebChatId(
   current: Runtime,
   client: Client,
   recipient: string
 ): Promise<string> {
   const raw = recipient.trim();
+  if (isWhatsappGroupJid(raw)) {
+    const chats = await client.getChats().catch(() => []);
+    const group = chats.find(
+      (chat) => chat.isGroup && chat.id._serialized === raw
+    );
+    if (!group) {
+      throw new Error("No se encontró este grupo en la sesión de WhatsApp vinculada");
+    }
+    return group.id._serialized;
+  }
   if (raw.endsWith("@lid")) return raw;
   const phone = normalizeMx(raw.replace(/\D/g, ""));
   if (!phone) throw new Error("El contacto no tiene un número de WhatsApp válido");
@@ -593,9 +649,35 @@ async function resolveWebChatId(
 
 async function ingestWebMessage(current: Runtime, message: Message): Promise<void> {
   if (!current.organizationId || message.fromMe || message.isStatus) return;
-  // Esta primera versión conserva conversaciones 1:1. Los grupos requieren
-  // una identidad y una pantalla de conversación distintas a las de un lead.
-  if (message.from.endsWith("@g.us")) return;
+
+  if (isWhatsappGroupJid(message.from)) {
+    const chat = await message.getChat().catch(() => null);
+    const participant = message.author && current.client
+      ? await current.client.getContactById(message.author).catch(() => null)
+      : null;
+    const senderName =
+      participant?.pushname || participant?.name || participant?.shortName || null;
+    const media = await mediaFromWebMessage(current, message);
+    const type = mediaKind(message.type) ?? (media?.kind ?? "text");
+    await ingestInboundMessage({
+      organizationId: current.organizationId,
+      whatsappWebAccountId: current.accountId,
+      identity: {
+        identity: message.from,
+        phone: null,
+        waUserId: null,
+        profileName: whatsappGroupName(chat?.name, message.from),
+        isGroup: true,
+      },
+      waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
+      type,
+      text: message.body || null,
+      senderName,
+      timestamp: String(message.timestamp),
+      media,
+    });
+    return;
+  }
 
   const contact = await message.getContact().catch(() => null);
   const identity = await webIdentityFromMessage(
@@ -625,9 +707,29 @@ async function ingestWebManualMessage(
   message: Message
 ): Promise<void> {
   if (!current.organizationId || !message.fromMe || message.isStatus) return;
-  // Esta primera versión conserva conversaciones 1:1; los grupos no tienen
-  // una identidad de lead equivalente en la bandeja.
-  if (!message.to || message.to.endsWith("@g.us")) return;
+  if (!message.to) return;
+
+  if (isWhatsappGroupJid(message.to)) {
+    const chat = await message.getChat().catch(() => null);
+    const media = await mediaFromWebMessage(current, message);
+    await ingestManualOutboundMessage({
+      organizationId: current.organizationId,
+      whatsappWebAccountId: current.accountId,
+      identity: {
+        identity: message.to,
+        phone: null,
+        waUserId: null,
+        profileName: whatsappGroupName(chat?.name, message.to),
+        isGroup: true,
+      },
+      waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
+      type: mediaKind(message.type) ?? (media?.kind ?? "text"),
+      text: message.body || null,
+      timestamp: String(message.timestamp),
+      media,
+    });
+    return;
+  }
 
   const contact = current.client
     ? await current.client.getContactById(message.to).catch(() => null)

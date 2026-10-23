@@ -96,5 +96,6 @@ export function windowExpiresAt(
   windowMs: number = WINDOW_MS
 ): Date | null {
   if (!lastInboundAt || !Number.isFinite(windowMs)) return null;
-  return new Date(lastInboundAt.getTime() + windowMs);
+  const expiresAt = lastInboundAt.getTime() + windowMs;
+  return Number.isFinite(expiresAt) ? new Date(expiresAt) : null;
 }

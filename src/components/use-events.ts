@@ -3,7 +3,11 @@
 import { useEffect, useRef } from "react";
 
 export type EventHandlers = {
-  onMessageNew?: (data: { conversationId: string; message: unknown }) => void;
+  onMessageNew?: (data: {
+    conversationId: string;
+    message: unknown;
+    isGroup?: boolean;
+  }) => void;
   onMessageStatus?: (data: {
     conversationId: string;
     messageId: string;

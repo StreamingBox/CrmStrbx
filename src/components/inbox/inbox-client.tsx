@@ -6,7 +6,7 @@ import { ChevronLeft, PanelRight } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import type { ConversationDto, MessageDto } from "@/lib/types";
-import { formatContactNumber } from "@/lib/contact-label";
+import { ContactNumberLabel } from "@/components/contact-number-label";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
 import { useEvents } from "@/components/use-events";
@@ -14,6 +14,7 @@ import { ConversationList } from "./conversation-list";
 import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
+import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -25,6 +26,13 @@ type PendingOut = {
   conversationId: string;
   text: string;
   createdAt: string;
+};
+
+type HiloCargado = {
+  conversationId: string | null;
+  messages: MessageDto[];
+  loading: boolean;
+  error: boolean;
 };
 
 /**
@@ -48,8 +56,15 @@ export function InboxClient({
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
     null
   );
+  const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<MessageDto[]>([]);
+  const [hilo, setHilo] = useState<HiloCargado>({
+    conversationId: null, messages: [], loading: false, error: false,
+  });
+  const messages = useMemo(
+    () => hilo.conversationId === selectedId ? hilo.messages : [],
+    [hilo.conversationId, hilo.messages, selectedId]
+  );
   const [pending, setPending] = useState<PendingOut[]>([]);
   // Arranca cerrado: en pantallas angostas el panel de detalles es un cajón
   // ENCIMA del hilo, así que abrirlo por defecto taparía la conversación. El
@@ -72,7 +87,67 @@ export function InboxClient({
     }
   }, []);
   const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = selectedId;
+  const messageRequestRef = useRef<AbortController | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const [soundReady, setSoundReady] = useState(false);
+  useEffect(() => () => messageRequestRef.current?.abort(), []);
+  useEffect(() => {
+    const unlockAudio = () => {
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) return;
+      const context = audioContextRef.current ?? new AudioContextConstructor();
+      audioContextRef.current = context;
+      if (context.state === "running") return;
+      void context.resume().then(() => {
+        if (context.state === "running") {
+          setSoundReady(true);
+          window.removeEventListener("pointerdown", unlockAudio);
+          window.removeEventListener("keydown", unlockAudio);
+        }
+      }).catch(() => {});
+    };
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("keydown", unlockAudio);
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+      audioContextRef.current?.close().catch(() => {});
+      audioContextRef.current = null;
+    };
+  }, []);
+  const playIncomingChatSound = useCallback(() => {
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+    for (const [frequency, offset] of [[880, 0], [1174, 0.14]] as const) {
+      const oscillator = context.createOscillator();
+      const volume = context.createGain();
+      const start = context.currentTime + offset;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      volume.gain.setValueAtTime(0.0001, start);
+      volume.gain.exponentialRampToValueAtTime(0.12, start + 0.015);
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+      oscillator.connect(volume);
+      volume.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.13);
+    }
+  }, []);
+  const activateSound = useCallback(async () => {
+    const AudioContextConstructor = window.AudioContext;
+    if (!AudioContextConstructor) return;
+    const context = audioContextRef.current ?? new AudioContextConstructor();
+    audioContextRef.current = context;
+    try {
+      await context.resume();
+      if (context.state === "running") {
+        setSoundReady(true);
+        playIncomingChatSound();
+      }
+    } catch {
+      setSoundReady(false);
+    }
+  }, [playIncomingChatSound]);
   const lastFetchRef = useRef<string | null>(null);
   const tmpSeq = useRef(0);
   // Los envíos salen en fila: el compositor ya no espera, pero WhatsApp debe
@@ -82,19 +157,54 @@ export function InboxClient({
 
   const refetchConversations = useCallback(async () => {
     const res = await fetch("/api/conversations").catch(() => null);
-    if (!res?.ok) return;
-    const data = (await res.json()) as { conversations: ConversationDto[] };
-    setConversations(data.conversations);
-    lastFetchRef.current = new Date().toISOString();
+    if (!res?.ok) {
+      setConversationLoadError(true);
+      return;
+    }
+    try {
+      const data = (await res.json()) as {
+        conversations?: ConversationDto[];
+      };
+      if (!Array.isArray(data.conversations)) {
+        setConversationLoadError(true);
+        return;
+      }
+      setConversations(data.conversations);
+      setConversationLoadError(false);
+      lastFetchRef.current = new Date().toISOString();
+    } catch {
+      setConversationLoadError(true);
+    }
   }, []);
 
   const refetchMessages = useCallback(async (conversationId: string) => {
+    if (selectedIdRef.current !== conversationId) return;
+    messageRequestRef.current?.abort();
+    const request = new AbortController();
+    messageRequestRef.current = request;
     const res = await fetch(
-      `/api/conversations/${conversationId}/messages`
+      `/api/conversations/${conversationId}/messages`,
+      { signal: request.signal, cache: "no-store" }
     ).catch(() => null);
-    if (!res?.ok) return;
-    const data = (await res.json()) as { messages: MessageDto[] };
-    if (selectedIdRef.current === conversationId) setMessages(data.messages);
+    const data = res?.ok
+      ? await res.json().catch(() => null) as { messages?: MessageDto[] } | null
+      : null;
+    if (request.signal.aborted || selectedIdRef.current !== conversationId) return;
+    setHilo((current) => {
+      if (request.signal.aborted || selectedIdRef.current !== conversationId || current.conversationId !== conversationId) return current;
+      if (!Array.isArray(data?.messages)) {
+        return { ...current, loading: false, error: true };
+      }
+      return {
+        conversationId,
+        messages: combinarMensajes(
+          current.messages.filter((m) => m.conversationId === conversationId),
+          data.messages.filter((m) => m.conversationId === conversationId)
+        ),
+        loading: false,
+        error: false,
+      };
+    });
   }, []);
 
   useEffect(() => {
@@ -103,8 +213,11 @@ export function InboxClient({
 
   const select = useCallback(
     (id: string) => {
+      // Invalidar el hilo ANTES del render y de cualquier respuesta pendiente.
+      messageRequestRef.current?.abort();
+      selectedIdRef.current = id;
       setSelectedId(id);
-      setMessages([]);
+      setHilo({ conversationId: id, messages: [], loading: true, error: false });
       void refetchMessages(id);
       void fetch(`/api/conversations/${id}`, {
         method: "PATCH",
@@ -120,8 +233,10 @@ export function InboxClient({
     setConversations((prev) => prev?.filter((c) => c.id !== id) ?? prev);
     setPending((prev) => prev.filter((p) => p.conversationId !== id));
     if (selectedIdRef.current === id) {
+      messageRequestRef.current?.abort();
+      selectedIdRef.current = null;
       setSelectedId(null);
-      setMessages([]);
+      setHilo({ conversationId: null, messages: [], loading: false, error: false });
     }
   }, []);
 
@@ -135,26 +250,31 @@ export function InboxClient({
   }, [contactParam, conversations, select]);
 
   useEvents({
-    onMessageNew: ({ conversationId, message }) => {
+    onMessageNew: ({ conversationId, message, isGroup }) => {
+      const incoming = message as MessageDto;
+      if (incoming.direction === "in" && isGroup === false) {
+        playIncomingChatSound();
+      }
       if (selectedIdRef.current === conversationId) {
-        const m = message as MessageDto;
-        setMessages((prev) =>
-          prev.some((x) => x.id === m.id) ? prev : [...prev, m]
-        );
+        const m = incoming;
+        if (m.conversationId !== conversationId) return;
+        setHilo((current) => current.conversationId === conversationId
+          ? { ...current, messages: combinarMensajes(current.messages, [m]) }
+          : current);
         void fetch(`/api/conversations/${conversationId}`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ markRead: true }),
         });
+        setDetailRev((v) => v + 1);
       }
       void refetchConversations();
-      // Un entrante nuevo puede crear/mover el lead: refresca el panel.
-      setDetailRev((v) => v + 1);
     },
     onMessageStatus: ({ conversationId, messageId, status, error }) => {
       if (selectedIdRef.current !== conversationId) return;
-      setMessages((prev) =>
-        prev.map((m) =>
+      setHilo((current) => current.conversationId !== conversationId ? current : ({
+        ...current,
+        messages: current.messages.map((m) =>
           m.id === messageId
             ? {
                 ...m,
@@ -162,15 +282,17 @@ export function InboxClient({
                 error: error ?? null,
               }
             : m
-        )
-      );
+        ),
+      }));
     },
-    onConversationUpdated: () => {
+    onConversationUpdated: ({ conversation }) => {
       void refetchConversations();
-      // Un archivo recibido puede terminar de descargarse después del mensaje.
-      if (selectedIdRef.current) void refetchMessages(selectedIdRef.current);
-      // El agente movió de etapa o cambió el handoff: refresca el panel en vivo.
-      setDetailRev((v) => v + 1);
+      const updatedId = (conversation as { id?: string } | null)?.id;
+      // Los eventos de otros chats/grupos no deben cancelar la carga actual.
+      if (updatedId && updatedId === selectedIdRef.current) {
+        void refetchMessages(updatedId);
+        setDetailRev((v) => v + 1);
+      }
     },
     onConversationDeleted: ({ conversationId }) => {
       // 026: la eliminó alguien del equipo (o esta misma pestaña). Se quita
@@ -211,7 +333,7 @@ export function InboxClient({
       return !real;
     });
     if (visibles.length === 0) return messages;
-    return [
+    return ordenarMensajes([
       ...messages,
       ...visibles.map<MessageDto>((p) => ({
         id: p.id,
@@ -219,6 +341,7 @@ export function InboxClient({
         direction: "out",
         type: "text",
         text: p.text,
+        senderName: null,
         status: "pending",
         error: null,
         aiGenerated: false,
@@ -226,7 +349,7 @@ export function InboxClient({
         media: null,
         createdAt: p.createdAt,
       })),
-    ];
+    ]);
   }, [messages, pending, selectedId]);
 
   /**
@@ -322,12 +445,12 @@ export function InboxClient({
   );
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full min-h-0">
       {/* Móvil: una columna a la vez. La lista cede la pantalla completa al
           hilo en cuanto hay conversación elegida (patrón maestro-detalle). */}
       <section
         className={cn(
-          "w-full shrink-0 overflow-hidden border-r md:w-[300px] lg:w-[360px]",
+          "w-full min-h-0 shrink-0 overflow-hidden border-r md:w-[300px] lg:w-[360px]",
           selected && "max-md:hidden"
         )}
       >
@@ -335,14 +458,19 @@ export function InboxClient({
           conversations={conversations}
           channels={channels}
           selectedId={selectedId}
+          loadError={conversationLoadError}
           onSelect={select}
+          onRetry={() => void refetchConversations()}
           onSeeded={() => void refetchConversations()}
+          soundReady={soundReady}
+          onActivateSound={() => void activateSound()}
         />
       </section>
 
       <section
+        key={selectedId ?? "sin-conversacion"}
         className={cn(
-          "flex min-w-0 flex-1 flex-col",
+          "isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
           !selected && "max-md:hidden"
         )}
       >
@@ -351,13 +479,25 @@ export function InboxClient({
             <header className="flex items-center justify-between gap-1 border-b bg-background px-2 py-2.5 md:px-4">
               {/* Volver a la lista: en móvil el hilo ocupa toda la pantalla. */}
               <button
-                onClick={() => setSelectedId(null)}
+                onClick={() => {
+                  messageRequestRef.current?.abort();
+                  selectedIdRef.current = null;
+                  setSelectedId(null);
+                  setHilo({ conversationId: null, messages: [], loading: false, error: false });
+                }}
                 aria-label="Volver a las conversaciones"
                 className="shrink-0 rounded-md p-1.5 text-text-2 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
               >
                 <ChevronLeft className="h-5 w-5" strokeWidth={1.8} />
               </button>
-              <div className="flex min-w-0 flex-1 items-center gap-3 p-1">
+              <button
+                type="button"
+                onClick={() => togglePanel(true)}
+                aria-label={`Mostrar detalles de ${selected.contact.name || "la conversación"}`}
+                aria-expanded={panelOpen}
+                aria-controls="conversation-details-panel"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <ContactAvatar
                   name={selected.contact.name}
                   seed={selected.contact.id}
@@ -367,9 +507,11 @@ export function InboxClient({
                   <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold leading-tight tracking-tight">
                     {multiChannel && <ChannelBadge channel={selected.channel} />}
                     <span className="truncate">
-                      {selected.contact.clientNumber !== null
-                        ? `${selected.contact.countryFlag ? `${selected.contact.countryFlag} ` : ""}${formatContactNumber(selected.contact.clientNumber)}`
-                        : selected.contact.name}
+                      <ContactNumberLabel
+                        clientNumber={selected.contact.clientNumber}
+                        countryFlag={selected.contact.countryFlag}
+                        name={selected.contact.name}
+                      />
                     </span>
                   </p>
                   <p
@@ -398,7 +540,7 @@ export function InboxClient({
                           CHANNEL_LABEL[selected.channel]}
                   </p>
                 </div>
-              </div>
+              </button>
               {!panelOpen && (
                 <button
                   onClick={() => togglePanel(true)}
@@ -409,7 +551,14 @@ export function InboxClient({
                 </button>
               )}
             </header>
-            <MessageThread messages={thread} />
+            <MessageThread
+              key={selected.id}
+              conversationId={selected.id}
+              messages={thread}
+              loading={hilo.conversationId === selected.id && hilo.loading}
+              loadError={hilo.conversationId === selected.id && hilo.error}
+              onRetry={() => void refetchMessages(selected.id)}
+            />
             <Composer
               // 028: uno por conversación. Sin la llave, el borrador, el adjunto
               // elegido y el panel abierto pasaban a la siguiente conversación.
@@ -444,6 +593,7 @@ export function InboxClient({
       )}
 
       <section
+        id="conversation-details-panel"
         className={cn(
           "shrink-0 overflow-hidden border-l transition-[width] duration-200",
           // Debajo de xl no hay ancho para una tercera columna: el panel se
@@ -457,10 +607,12 @@ export function InboxClient({
         {selected && (
           <div className="h-full w-[320px] max-xl:w-[min(320px,88vw)]">
             <ContactPanel
+              key={selected.id}
               conversation={selected}
               refreshKey={detailRev}
               onPatchConversation={patchConversation}
               onDeleteConversation={canDelete ? deleteConversation : undefined}
+              onTagsChanged={() => void refetchConversations()}
               onClose={() => togglePanel(false)}
             />
           </div>

@@ -4,6 +4,11 @@ import { mediaDirStatus } from "@/server/media-dir";
 import { leerConfigDespacho } from "@/server/brains/config";
 import { iniciarWorker, tanda } from "@/server/dispatch/worker";
 import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
+import { googleContactsEnabled } from "@/server/google-contacts/flag";
+import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync";
+
+let googleContactsTimer: ReturnType<typeof setInterval> | null = null;
+let googleContactsWorkerBusy = false;
 
 /**
  * 008 — Aviso al arranque si MEDIA_DIR no es escribible. Sin esto, el primer
@@ -114,4 +119,23 @@ export function resumeDispatch(): void {
       "[boot] BRAIN_DISPATCH_URL está definida pero falta BOT_API_KEY (mínimo 16 caracteres): el despacho al cerebro queda INACTIVO."
     );
   }
+}
+
+/** 047 — Detecta altas/cambios en CRM y los envía a Google, solo si se habilitó. */
+export function startGoogleContactsSyncWorker(): void {
+  if (!googleContactsEnabled() || googleContactsTimer) return;
+  const run = async () => {
+    if (googleContactsWorkerBusy) return;
+    googleContactsWorkerBusy = true;
+    try {
+      await reconcileConnectedGoogleContacts();
+    } catch {
+      console.error("[google-contacts] no se pudo completar la revisión periódica");
+    } finally {
+      googleContactsWorkerBusy = false;
+    }
+  };
+  void run();
+  googleContactsTimer = setInterval(() => void run(), 15_000);
+  console.log("[boot] sincronización automática CRM → Google Contacts activa");
 }

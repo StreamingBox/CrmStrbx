@@ -1,13 +1,11 @@
 ﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock3,
   FileText,
-  MapPin,
   Paperclip,
   Send,
-  UserRound,
   X,
 } from "lucide-react";
 import type { ConversationDto, TemplateDto } from "@/lib/types";
@@ -15,22 +13,14 @@ import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { formatBytes, formatRemaining, formatRemainingLong } from "./helpers";
 import { TemplateSender } from "./template-sender";
+import {
+  insertQuickReplyText,
+  matchQuickReplyCommand,
+} from "@/lib/quick-replies";
+import { imageFileFromClipboard } from "@/lib/clipboard-image";
 
-/** 008 — Panel secundario del clip: formulario de ubicación o contacto. */
-type AttachPanel = "location" | "contact" | null;
-
-/** Extrae lat,long de "21.019, -101.257" o de un enlace de Google Maps. */
-function parseCoords(raw: string): { latitude: number; longitude: number } | null {
-  const m =
-    raw.match(/(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/) ??
-    raw.match(/@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/);
-  if (!m) return null;
-  const latitude = Number(m[1]);
-  const longitude = Number(m[2]);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  return { latitude, longitude };
-}
+type QuickReply = { id: string; shortcut: string; body: string };
+type ActiveCommand = { start: number; query: string; cursor: number } | null;
 
 export function Composer({
   conversation,
@@ -45,15 +35,20 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplateDto[]>([]);
+  const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
+  const [activeCommand, setActiveCommand] = useState<ActiveCommand>(null);
+  const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
-  const [panel, setPanel] = useState<AttachPanel>(null);
-  const [coordsRaw, setCoordsRaw] = useState("");
-  const [placeName, setPlaceName] = useState("");
-  const [contactName, setContactName] = useState("");
-  const [contactPhone, setContactPhone] = useState("");
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const matchingQuickReplies = useMemo(() => {
+    if (!activeCommand) return [];
+    return quickReplies
+      .filter((reply) => reply.shortcut.startsWith(activeCommand.query))
+      .slice(0, 8);
+  }, [activeCommand, quickReplies]);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +63,42 @@ export function Composer({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/quick-replies")
+      .then((response) => (response.ok ? response.json() : { quickReplies: [] }))
+      .then((data: { quickReplies?: QuickReply[] }) => {
+        if (!cancelled) setQuickReplies(data.quickReplies ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function updateActiveCommand(value: string, cursor: number) {
+    const match = matchQuickReplyCommand(value, cursor);
+    setActiveCommand(match ? { ...match, cursor } : null);
+    setActiveSuggestion(0);
+  }
+
+  function chooseQuickReply(reply: QuickReply) {
+    if (!activeCommand) return;
+    const insertion = insertQuickReplyText(
+      text,
+      activeCommand.cursor,
+      activeCommand.start,
+      reply.body
+    );
+    setText(insertion.text);
+    setActiveCommand(null);
+    requestAnimationFrame(() => {
+      taRef.current?.focus();
+      taRef.current?.setSelectionRange(insertion.cursor, insertion.cursor);
+      autogrow();
+    });
+  }
 
   // La URL del preview de imagen se libera al reemplazar/limpiar el archivo.
   useEffect(() => {
@@ -87,7 +118,6 @@ export function Composer({
     if (filePreview) URL.revokeObjectURL(filePreview);
     setFile(f);
     setFilePreview(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
-    setPanel(null);
     setError(null);
   }
 
@@ -146,59 +176,6 @@ export function Composer({
       taRef.current?.focus();
       setTimeout(autogrow, 0);
     }
-  }
-
-  async function submitLocation() {
-    const coords = parseCoords(coordsRaw);
-    if (!coords) {
-      setError("Coordenadas inválidas — pega «lat, long» o un enlace de Google Maps");
-      return;
-    }
-    setSending(true);
-    setError(null);
-    const err = await apiSend(`/api/conversations/${conversation.id}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "location",
-        location: { ...coords, ...(placeName.trim() ? { name: placeName.trim() } : {}) },
-      }),
-    });
-    setSending(false);
-    if (err) {
-      setError(err);
-      return;
-    }
-    setPanel(null);
-    setCoordsRaw("");
-    setPlaceName("");
-    onSent();
-  }
-
-  async function submitContact() {
-    if (!contactName.trim() || contactPhone.trim().length < 5) {
-      setError("El contacto necesita nombre y teléfono");
-      return;
-    }
-    setSending(true);
-    setError(null);
-    const err = await apiSend(`/api/conversations/${conversation.id}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "contacts",
-        contacts: [{ name: contactName.trim(), phone: contactPhone.trim() }],
-      }),
-    });
-    setSending(false);
-    if (err) {
-      setError(err);
-      return;
-    }
-    setPanel(null);
-    setContactName("");
-    setContactPhone("");
-    onSent();
   }
 
   // 022 — TikTok no tiene plantillas ni otra forma de reabrir: con la ventana
@@ -285,7 +262,7 @@ export function Composer({
           </p>
         </div>
       )}
-      {templates.length > 0 && !file && panel === null && (
+      {templates.length > 0 && !conversation.whatsappAccount && !file && (
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           {templates.slice(0, 4).map((t) => (
             <button
@@ -333,82 +310,8 @@ export function Composer({
         </div>
       )}
 
-      {panel === "location" && (
-        <div className="mb-2.5 flex flex-wrap items-end gap-2 rounded-md border bg-subtle p-2.5">
-          <label className="min-w-0 flex-1 text-xs text-text-2">
-            Coordenadas o enlace de Google Maps
-            <input
-              value={coordsRaw}
-              onChange={(e) => setCoordsRaw(e.target.value)}
-              placeholder="21.019, -101.257"
-              className="mt-1 w-full rounded-md border border-border-strong bg-background px-2.5 py-1.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
-            />
-          </label>
-          <label className="min-w-0 flex-1 text-xs text-text-2">
-            Nombre del lugar (opcional)
-            <input
-              value={placeName}
-              onChange={(e) => setPlaceName(e.target.value)}
-              placeholder="Oficina AISHIA"
-              className="mt-1 w-full rounded-md border border-border-strong bg-background px-2.5 py-1.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
-            />
-          </label>
-          <button
-            onClick={() => void submitLocation()}
-            disabled={sending}
-            className="rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-fg shadow-sm hover:bg-brand-hover disabled:opacity-40"
-          >
-            Enviar ubicación
-          </button>
-          <button
-            onClick={() => setPanel(null)}
-            aria-label="Cancelar"
-            className="rounded p-1 text-text-3 hover:bg-secondary"
-          >
-            <X className="h-4 w-4" strokeWidth={1.7} />
-          </button>
-        </div>
-      )}
-
-      {panel === "contact" && (
-        <div className="mb-2.5 flex flex-wrap items-end gap-2 rounded-md border bg-subtle p-2.5">
-          <label className="min-w-0 flex-1 text-xs text-text-2">
-            Nombre
-            <input
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              placeholder="Xavier Pérez"
-              className="mt-1 w-full rounded-md border border-border-strong bg-background px-2.5 py-1.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
-            />
-          </label>
-          <label className="min-w-0 flex-1 text-xs text-text-2">
-            Teléfono
-            <input
-              value={contactPhone}
-              onChange={(e) => setContactPhone(e.target.value)}
-              placeholder="+52 462 123 4567"
-              className="mt-1 w-full rounded-md border border-border-strong bg-background px-2.5 py-1.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
-            />
-          </label>
-          <button
-            onClick={() => void submitContact()}
-            disabled={sending}
-            className="rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-fg shadow-sm hover:bg-brand-hover disabled:opacity-40"
-          >
-            Enviar contacto
-          </button>
-          <button
-            onClick={() => setPanel(null)}
-            aria-label="Cancelar"
-            className="rounded p-1 text-text-3 hover:bg-secondary"
-          >
-            <X className="h-4 w-4" strokeWidth={1.7} />
-          </button>
-        </div>
-      )}
-
       {/* La caja de escritura en píldora, como la del mockup de la landing */}
-      <div className="flex items-end gap-2 rounded-[23px] border border-border-strong bg-background py-1.5 pl-2 pr-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
+      <div className="relative flex items-end gap-2 rounded-[23px] border border-border-strong bg-background py-1.5 pl-2 pr-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
         <input
           ref={fileRef}
           type="file"
@@ -416,43 +319,50 @@ export function Composer({
           onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
         />
         {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola. */}
-        {(conversation.composer.media || conversation.composer.structured) && (
+        {conversation.composer.media && (
           <div className="flex shrink-0 items-center gap-0.5">
-            {conversation.composer.media && (
-              <button
-                onClick={() => fileRef.current?.click()}
-                aria-label="Adjuntar archivo"
-                title="Adjuntar imagen, video, audio o documento"
-                className="rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
-              </button>
-            )}
-            {conversation.composer.structured && (
-              <>
+            <button
+              onClick={() => fileRef.current?.click()}
+              aria-label="Adjuntar archivo"
+              title="Adjuntar imagen, video, audio o documento"
+              className="rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
+            </button>
+          </div>
+        )}
+        {activeCommand && !file && (
+          <div
+            role="listbox"
+            aria-label="Respuestas rápidas"
+            className="absolute bottom-[calc(100%+0.6rem)] left-0 z-30 max-h-64 w-full overflow-y-auto rounded-lg border border-border-strong bg-background p-1.5 shadow-lg"
+          >
+            {matchingQuickReplies.length > 0 ? (
+              matchingQuickReplies.map((reply, index) => (
                 <button
-                  onClick={() => setPanel(panel === "location" ? null : "location")}
-                  aria-label="Enviar ubicación"
-                  title="Enviar ubicación"
+                  key={reply.id}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeSuggestion}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseQuickReply(reply)}
                   className={cn(
-                    "rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground",
-                    panel === "location" && "bg-secondary text-brand"
+                    "block w-full rounded-md px-3 py-2 text-left transition-colors",
+                    index === activeSuggestion ? "bg-brand-tint" : "hover:bg-accent"
                   )}
                 >
-                  <MapPin className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                  <span className="block font-mono text-xs font-semibold text-brand-text">
+                    /{reply.shortcut}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    {reply.body}
+                  </span>
                 </button>
-                <button
-                  onClick={() => setPanel(panel === "contact" ? null : "contact")}
-                  aria-label="Compartir contacto"
-                  title="Compartir contacto"
-                  className={cn(
-                    "rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground",
-                    panel === "contact" && "bg-secondary text-brand"
-                  )}
-                >
-                  <UserRound className="h-[18px] w-[18px]" strokeWidth={1.7} />
-                </button>
-              </>
+              ))
+            ) : (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                No hay coincidencias. Crea respuestas en Ajustes → Respuestas rápidas.
+              </p>
             )}
           </div>
         )}
@@ -463,9 +373,47 @@ export function Composer({
           rows={1}
           onChange={(e) => {
             setText(e.target.value);
+            updateActiveCommand(e.target.value, e.target.selectionStart);
             autogrow();
           }}
+          onPaste={(event) => {
+            const image = imageFileFromClipboard(event.clipboardData);
+            if (!image) return;
+            event.preventDefault();
+            pickFile(image);
+          }}
+          onClick={(e) => updateActiveCommand(e.currentTarget.value, e.currentTarget.selectionStart)}
+          onKeyUp={(e) => {
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+              updateActiveCommand(e.currentTarget.value, e.currentTarget.selectionStart);
+            }
+          }}
           onKeyDown={(e) => {
+            if (activeCommand && matchingQuickReplies.length > 0) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setActiveSuggestion((index) => (index + 1) % matchingQuickReplies.length);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveSuggestion(
+                  (index) => (index - 1 + matchingQuickReplies.length) % matchingQuickReplies.length
+                );
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setActiveCommand(null);
+                return;
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                const selected = matchingQuickReplies[activeSuggestion];
+                if (selected) chooseQuickReply(selected);
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void submit();

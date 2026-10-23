@@ -25,6 +25,7 @@ import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
 
 /** Tipos de contenido soportados; el resto se ignora sin error. */
 const SUPPORTED_TYPES = new Set([
@@ -232,6 +233,7 @@ export async function getOrCreateConversation(
     channel?: Channel;
     threadRef?: string | null;
     whatsappWebAccountId?: string | null;
+    isGroup?: boolean;
   }
 ) {
   const db = getDb();
@@ -251,7 +253,9 @@ export async function getOrCreateConversation(
       // 027: hereda la pausa del contacto en el mismo INSERT. Si se leyera
       // antes, cada mensaje entrante pagaría una consulta más, y entre la
       // lectura y la inserción cabría el primer turno del agente.
-      aiEnabled: sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId}), true)`,
+      aiEnabled: opts?.isGroup
+        ? false
+        : sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId}), true)`,
     });
   const inserted = await db
     .select()
@@ -277,6 +281,13 @@ export async function getOrCreateConversation(
     .limit(1);
   const existing = rows[0];
   if (!existing) throw new Error("conversación no encontrada tras upsert");
+  if (opts?.isGroup && existing.aiEnabled) {
+    await db
+      .update(schema.conversation)
+      .set({ aiEnabled: false, updatedAt: new Date() })
+      .where(eq(schema.conversation.id, existing.id));
+    existing.aiEnabled = false;
+  }
   // 014: el hilo de la plataforma puede aparecer despues (o cambiar); se
   // guarda en cuanto se conoce para poder responder.
   if (opts?.threadRef && existing.channelThreadRef !== opts.threadRef) {
@@ -430,7 +441,11 @@ export async function ingestManualOutboundMessage(input: {
   const conversation = await getOrCreateConversation(
     input.organizationId,
     contact.id,
-    { channel: input.identity.channel ?? "whatsapp", whatsappWebAccountId: input.whatsappWebAccountId }
+    {
+      channel: input.identity.channel ?? "whatsapp",
+      whatsappWebAccountId: input.whatsappWebAccountId,
+      isGroup: input.identity.isGroup,
+    }
   );
 
   const waTimestamp = toDate(input.timestamp);
@@ -446,6 +461,7 @@ export async function ingestManualOutboundMessage(input: {
       organizationId: input.organizationId,
       conversationId: conversation.id,
       waMessageId: input.waMessageId,
+      senderName: null,
       direction: "out",
       type: input.type,
       text: input.text,
@@ -507,12 +523,60 @@ export async function ingestManualOutboundMessage(input: {
     data: {
       conversationId: conversation.id,
       message: serializeMessage(message, asset),
+      isGroup: contact.isGroup,
     },
   });
   publish(input.organizationId, {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
   });
+}
+
+/** Crea el hilo vacío de un grupo existente al sincronizar los chats del QR. */
+export async function ensureWhatsappWebGroupConversation(input: {
+  organizationId: string;
+  whatsappWebAccountId: string;
+  groupId: string;
+  groupName: string | null;
+}): Promise<string | null> {
+  if (!input.groupId.endsWith("@g.us")) return null;
+  const db = getDb();
+  const { contact } = await getOrCreateContactByIdentity(input.organizationId, {
+    identity: input.groupId,
+    phone: null,
+    waUserId: null,
+    profileName: whatsappGroupName(input.groupName, input.groupId),
+    isGroup: true,
+  });
+  const existing = await db
+    .select({ id: schema.conversation.id })
+    .from(schema.conversation)
+    .where(
+      and(
+        eq(schema.conversation.organizationId, input.organizationId),
+        eq(schema.conversation.contactId, contact.id),
+        eq(schema.conversation.channel, "whatsapp"),
+        eq(schema.conversation.isTest, false),
+        eq(schema.conversation.whatsappWebAccountId, input.whatsappWebAccountId)
+      )
+    )
+    .limit(1);
+  const conversation = await getOrCreateConversation(
+    input.organizationId,
+    contact.id,
+    {
+      channel: "whatsapp",
+      whatsappWebAccountId: input.whatsappWebAccountId,
+      isGroup: true,
+    }
+  );
+  if (!existing[0]) {
+    publish(input.organizationId, {
+      type: "conversation.updated",
+      data: { conversation: { id: conversation.id } },
+    });
+  }
+  return conversation.id;
 }
 
 export async function ingestInboundMessage(input: {
@@ -522,6 +586,7 @@ export async function ingestInboundMessage(input: {
   waMessageId: string;
   type: string;
   text: string | null;
+  senderName?: string | null;
   timestamp: string;
   media?: MediaInput | null;
   /** 014: hilo en la plataforma de origen (Zernio); null en WhatsApp. */
@@ -543,6 +608,7 @@ export async function ingestInboundMessage(input: {
       channel: contact.channel,
       threadRef: input.threadRef ?? null,
       whatsappWebAccountId: input.whatsappWebAccountId,
+      isGroup: input.identity.isGroup,
     }
   );
 
@@ -585,6 +651,7 @@ export async function ingestInboundMessage(input: {
       direction: "in",
       type: input.type,
       text: input.text,
+      senderName: input.senderName ?? null,
       status: "delivered",
       waTimestamp,
     });
@@ -610,13 +677,16 @@ export async function ingestInboundMessage(input: {
     })
     .where(eq(schema.conversation.id, conversation.id));
 
-  await onLeadActivity(organizationId, contact.id, waTimestamp);
+  if (!contact.isGroup) {
+    await onLeadActivity(organizationId, contact.id, waTimestamp);
+  }
 
   publish(organizationId, {
     type: "message.new",
     data: {
       conversationId: conversation.id,
       message: serializeMessage(message, asset),
+      isGroup: contact.isGroup,
     },
   });
   publish(organizationId, {
@@ -626,7 +696,9 @@ export async function ingestInboundMessage(input: {
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
-  if (despachoActivo()) await despacharAlCerebro(conversation.id, organizationId, message.id);
+  if (canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+    await despacharAlCerebro(conversation.id, organizationId, message.id);
+  }
 }
 
 function toDate(timestamp: string): Date {
@@ -645,6 +717,7 @@ export function serializeMessage(
     direction: m.direction,
     type: m.type,
     text: m.text,
+    senderName: m.senderName,
     status: m.status,
     /** Motivo del fallo, ya traducido a algo accionable (`describeSendError`). */
     error: m.error,

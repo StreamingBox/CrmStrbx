@@ -36,6 +36,14 @@ completo del producto.**
 | `025-despacho-recuerda` | Ciclo completo | spec, plan, tasks (el despacho anota qué mensajes debe; puerto de Vocero Cloud #111, #116 y #117, migración aditiva `0017`; enmienda el contrato del 021) |
 | `038-contactos-secuenciales` | Ciclo completo | spec, plan, tasks (número estable por cliente, bandera por teléfono, tarjetas vCard guardadas y compartidas; ocultar la ventana Cloud API en el transporte QR; migración aditiva `0022`) |
 | `039-whatsapp-multisesion` | Ciclo completo | spec, plan, tasks (varias sesiones QR persistentes, hilo por línea y respuestas/multimedia por la cuenta de origen; migración aditiva `0023`) |
+| `040-banderas-contactos` | Ligero | spec (emoji de bandera según el país del teléfono en lugar del código `co`/`us`, oculto para identidades `@`) |
+| `041-respuestas-rapidas` | Ciclo completo | spec, plan, data-model, contrato y tasks (respuestas de texto locales por organización, CRUD persistido en MariaDB y selector `/` en el compositor; independiente de las plantillas oficiales de Meta) |
+| `042-etiquetas-conversaciones` | Ciclo completo | spec, plan, data-model, contrato y tasks (crear etiquetas de colores por organización, asignarlas por conversación y verlas en la bandeja) |
+| `043-grupos-whatsapp-web` | Ciclo completo | spec, plan, data-model, contrato, tasks y guion E2E (sincronizar y responder grupos por la misma sesión QR, sin cliente/lead/IA automática, y separarlos de chats en la bandeja) |
+| `044-exportar-contactos-google` | Ligero | spec (descarga CSV con encabezados reconocidos por Contactos de Google, por organización y sin grupos de WhatsApp) |
+| `045-proveedor-gemini` | Ligero | spec (conectar Gemini API por su endpoint compatible con OpenAI y guardar la clave cifrada desde Ajustes → IA) |
+| `046-sonido-chats-nuevos` | Ligero | spec (aviso sonoro de chats individuales entrantes, sin sonido para grupos) |
+| `047-sincronizacion-google-contacts` | Ciclo completo | spec, plan, research, data-model, contrato API, quickstart y tasks (OAuth People API; upsert deduplicado y sincronización CRM→Google con secretos cifrados) |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

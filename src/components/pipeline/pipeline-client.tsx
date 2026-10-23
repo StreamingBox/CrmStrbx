@@ -15,7 +15,7 @@ import {
 } from "@dnd-kit/core";
 import { MessageSquareText, Settings2, Trophy, XCircle } from "lucide-react";
 import type { LossReason, PriorityValue, StageDto } from "@/lib/types";
-import { formatContactNumber } from "@/lib/contact-label";
+import { ContactNumberLabel } from "@/components/contact-number-label";
 import { formatMoneyCents, sumable } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
@@ -441,9 +441,11 @@ function LeadCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-semibold">
-              {lead.contact.clientNumber !== null
-                ? `${lead.contact.countryFlag ? `${lead.contact.countryFlag} ` : ""}${formatContactNumber(lead.contact.clientNumber)}`
-                : lead.contact.name}
+              <ContactNumberLabel
+                clientNumber={lead.contact.clientNumber}
+                countryFlag={lead.contact.countryFlag}
+                name={lead.contact.name}
+              />
             </p>
             {lead.priority && <PriorityBadge value={lead.priority} />}
           </div>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isWindowOpen, WINDOW_MS, windowRemainingMs } from "@/server/inbox/window";
+import {
+  isWindowOpen,
+  WINDOW_MS,
+  windowExpiresAt,
+  windowRemainingMs,
+} from "@/server/inbox/window";
 
 describe("ventana de 24 horas (FR-005)", () => {
   const now = new Date("2026-07-09T12:00:00Z");
@@ -27,6 +32,12 @@ describe("ventana de 24 horas (FR-005)", () => {
   it("conversación sin ningún entrante (iniciada por plantilla) → cerrada", () => {
     expect(isWindowOpen(null, now)).toBe(false);
     expect(windowRemainingMs(null, now)).toBe(0);
+  });
+
+  it("una fecha entrante corrupta cierra la ventana y no crea una expiración inválida", () => {
+    const invalid = new Date(Number.NaN);
+    expect(isWindowOpen(invalid, now)).toBe(false);
+    expect(windowExpiresAt(invalid)).toBeNull();
   });
 
   it("remaining decrece y nunca es negativo", () => {

@@ -85,6 +85,7 @@ export const GET = withAuth(async (session, req: Request) => {
       scoped(
         schema.contact.organizationId,
         session.organizationId,
+        eq(schema.contact.isGroup, false),
         search,
         stageContactIds ? inArray(schema.contact.id, stageContactIds) : undefined
       )

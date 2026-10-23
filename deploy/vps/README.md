@@ -94,6 +94,18 @@ curl -fsS https://crm.tudominio.com/api/health
 Las migraciones de esquema MariaDB se aplican al arrancar el contenedor. La
 respuesta de `/api/health` debe indicar `"ok":true`.
 
+### Sincronizar los contactos con Google
+
+Después de desplegar la versión que incluye la migración 047, agrega
+`GOOGLE_CONTACTS_SYNC=on` al `.env` del CRM y recrea el contenedor. En
+Contactos, el propietario conecta una cuenta Google con un cliente OAuth de
+tipo Aplicación web. La URI autorizada exacta es
+`https://<dominio-del-crm>/api/google-contacts/callback`; debe coincidir con
+`APP_BASE_URL` y estar registrada en Google Cloud. Solo se sincronizan
+contactos individuales con teléfono internacional válido; grupos y números
+ambiguos se omiten. Los secretos OAuth quedan cifrados en MariaDB y
+desconectar no elimina los contactos ya creados en Google.
+
 ## Actualizar el CRM
 
 ```bash

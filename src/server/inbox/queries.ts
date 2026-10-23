@@ -1,11 +1,50 @@
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { replyWindow } from "@/server/inbox/window";
 import { conversationWindowPolicy } from "@/server/inbox/window-policy";
-import { phoneCountryFlag } from "@/lib/phone-country";
+import { contactCountryFlag } from "@/lib/phone-country";
+import { isoDateOrNull } from "@/lib/iso-date";
 import { capabilitiesFor } from "@/server/channels/capabilities";
 import type { ConversationDto } from "@/lib/types";
+
+async function tagsByConversation(
+  organizationId: string,
+  conversationIds: string[]
+): Promise<Map<string, ConversationDto["tags"]>> {
+  const grouped = new Map<string, ConversationDto["tags"]>();
+  if (conversationIds.length === 0) return grouped;
+
+  const rows = await getDb()
+    .select({
+      conversationId: schema.conversationTagAssignment.conversationId,
+      id: schema.conversationTag.id,
+      name: schema.conversationTag.name,
+      color: schema.conversationTag.color,
+    })
+    .from(schema.conversationTagAssignment)
+    .innerJoin(
+      schema.conversationTag,
+      and(
+        eq(schema.conversationTag.id, schema.conversationTagAssignment.tagId),
+        eq(schema.conversationTag.organizationId, schema.conversationTagAssignment.organizationId)
+      )
+    )
+    .where(
+      and(
+        eq(schema.conversationTagAssignment.organizationId, organizationId),
+        inArray(schema.conversationTagAssignment.conversationId, conversationIds)
+      )
+    )
+    .orderBy(asc(schema.conversationTag.name));
+
+  for (const row of rows) {
+    const tags = grouped.get(row.conversationId) ?? [];
+    tags.push({ id: row.id, name: row.name, color: row.color });
+    grouped.set(row.conversationId, tags);
+  }
+  return grouped;
+}
 
 /**
  * 018 — El anuncio de origen viaja con la conversación. La llave única
@@ -97,6 +136,11 @@ export async function listConversations(
     )
     .orderBy(desc(sql`coalesce(${schema.conversation.lastMessageAt}, ${schema.conversation.createdAt})`));
 
+  const tags = await tagsByConversation(
+    organizationId,
+    rows.map((row) => row.conversation.id)
+  );
+
   return rows.map((r) =>
     serializeConversation(
       r.conversation,
@@ -104,7 +148,8 @@ export async function listConversations(
       r.preview,
       r.stageName,
       aAnuncioDeLista(r.anuncio),
-      r.whatsappAccount?.id ? r.whatsappAccount : null
+      r.whatsappAccount?.id ? r.whatsappAccount : null,
+      tags.get(r.conversation.id) ?? []
     )
   );
 }
@@ -137,11 +182,14 @@ export async function getConversation(
     )
     .limit(1);
   const row = rows[0];
-  return row ? {
+  if (!row) return null;
+  const tags = await tagsByConversation(organizationId, [row.conversation.id]);
+  return {
     ...row,
     anuncio: aAnuncioDeLista(row.anuncio),
     whatsappAccount: row.whatsappAccount?.id ? row.whatsappAccount : null,
-  } : null;
+    tags: tags.get(row.conversation.id) ?? [],
+  };
 }
 
 export async function listMessages(
@@ -165,7 +213,15 @@ export async function listMessages(
         since ? gt(schema.message.createdAt, since) : undefined
       )
     )
-    .orderBy(schema.message.createdAt);
+    // La interfaz muestra `waTimestamp`; ordenar solo por createdAt separa
+    // mensajes sincronizados tarde y puede intercalar conversaciones a la vista.
+    .orderBy(
+      asc(
+        sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`
+      ),
+      asc(schema.message.createdAt),
+      asc(schema.message.id)
+    );
 }
 
 export function serializeConversation(
@@ -174,7 +230,8 @@ export function serializeConversation(
   preview: string | null = null,
   stageName: string | null = null,
   anuncio: ConversationDto["anuncio"] = null,
-  whatsappAccount: ConversationDto["whatsappAccount"] = null
+  whatsappAccount: ConversationDto["whatsappAccount"] = null,
+  tags: ConversationDto["tags"] = []
 ): ConversationDto {
   const caps = capabilitiesFor(c.channel);
   // 024: la extensión humana solo existe en los canales que la declaran.
@@ -190,16 +247,18 @@ export function serializeConversation(
       id: contact.id,
       name: contact.name,
       phone: contact.phone,
+      isGroup: contact.isGroup,
       clientNumber: contact.clientNumber,
-      countryFlag: phoneCountryFlag(contact.phone),
+      countryFlag: contactCountryFlag(contact.phone, contact.waIdentity),
     },
     whatsappAccount,
     stageName,
+    tags,
     aiEnabled: c.aiEnabled,
-    handoffAt: c.handoffAt?.toISOString() ?? null,
+    handoffAt: isoDateOrNull(c.handoffAt),
     handoffReason: c.handoffReason,
-    lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
-    lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+    lastInboundAt: isoDateOrNull(c.lastInboundAt),
+    lastMessageAt: isoDateOrNull(c.lastMessageAt),
     unreadCount: c.unreadCount,
     windowOpen: window.open,
     windowRemainingMs: window.remainingMs,
@@ -219,9 +278,25 @@ export async function updateConversation(
   patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean }
 ) {
   const db = getDb();
+  const rows = await db
+    .select({ isGroup: schema.contact.isGroup })
+    .from(schema.conversation)
+    .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
+    .where(
+      and(
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, conversationId)
+      )
+    )
+    .limit(1);
+  const isGroup = rows[0]?.isGroup ?? false;
   const set: Record<string, unknown> = { updatedAt: new Date() };
-  if (patch.aiEnabled !== undefined) set.aiEnabled = patch.aiEnabled;
-  if (patch.reactivate) {
+  if (isGroup) {
+    set.aiEnabled = false;
+  } else if (patch.aiEnabled !== undefined) {
+    set.aiEnabled = patch.aiEnabled;
+  }
+  if (patch.reactivate && !isGroup) {
     set.handoffAt = null;
     set.handoffReason = null;
     set.aiEnabled = patch.aiEnabled ?? true;

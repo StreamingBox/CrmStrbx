@@ -42,6 +42,12 @@ const largeTextColumns = new Set([
   "client_secret_cipher",
   "client_secret_iv",
   "client_secret_tag",
+  "google_contacts_client_secret_cipher",
+  "google_contacts_client_secret_iv",
+  "google_contacts_client_secret_tag",
+  "google_contacts_refresh_token_cipher",
+  "google_contacts_refresh_token_iv",
+  "google_contacts_refresh_token_tag",
   "refresh_token_cipher",
   "refresh_token_iv",
   "refresh_token_tag",
@@ -223,6 +229,8 @@ export const contact = mysqlTable(
     waIdentity: text("wa_identity").notNull(),
     /** Teléfono como ATRIBUTO opcional (003): falta en contactos BSUID. */
     phone: text("phone"),
+    /** 043: chat de grupo de WhatsApp; no es un cliente ni consume consecutivo. */
+    isGroup: boolean("is_group").notNull().default(false),
     /** Business-Scoped User ID si se conoce (003). */
     waUserId: text("wa_user_id"),
     name: text("name").notNull(),
@@ -496,6 +504,61 @@ export const conversation = mysqlTable(
   ]
 );
 
+/** 042 — Etiquetas internas reutilizables para ordenar conversaciones. */
+export const conversationTag = mysqlTable(
+  "conversation_tag",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 32 }).notNull(),
+    /** Clave normalizada para unicidad independiente de mayúsculas/espacios. */
+    nameKey: varchar("name_key", { length: 32 }).notNull(),
+    color: text("color", {
+      enum: ["blue", "green", "amber", "red", "violet", "gray"],
+    }).notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("conversation_tag_org_name_uq").on(t.organizationId, t.nameKey),
+    index("conversation_tag_org_created_idx").on(t.organizationId, t.createdAt),
+  ]
+);
+
+/** Relación N:M: una etiqueta por conversación, nunca heredada por contacto. */
+export const conversationTagAssignment = mysqlTable(
+  "conversation_tag_assignment",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => conversationTag.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("conversation_tag_assignment_org_conv_tag_uq").on(
+      t.organizationId,
+      t.conversationId,
+      t.tagId
+    ),
+    index("conversation_tag_assignment_org_conv_idx").on(
+      t.organizationId,
+      t.conversationId
+    ),
+    index("conversation_tag_assignment_org_tag_idx").on(
+      t.organizationId,
+      t.tagId
+    ),
+  ]
+);
+
 export const message = mysqlTable(
   "message",
   {
@@ -508,6 +571,8 @@ export const message = mysqlTable(
       .references(() => conversation.id, { onDelete: "cascade" }),
     /** ID de WhatsApp — UNIQUE (idempotencia). Nullable en salientes de prueba. */
     waMessageId: text("wa_message_id").unique(),
+    /** 043: participante que escribió en un grupo; no altera el cuerpo del mensaje. */
+    senderName: text("sender_name"),
     direction: text("direction", { enum: ["in", "out"] }).notNull(),
     type: text("type").notNull().default("text"),
     text: text("text"),
@@ -834,6 +899,28 @@ export const template = mysqlTable(
       t.name,
       t.language
     ),
+  ]
+);
+
+/** Respuestas rápidas locales: no son plantillas de WhatsApp/Meta. */
+export const quickReply = mysqlTable(
+  "quick_reply",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    shortcut: text("shortcut").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("quick_reply_org_shortcut_uq").on(
+      t.organizationId,
+      t.shortcut
+    ),
+    index("quick_reply_org_created_idx").on(t.organizationId, t.createdAt),
   ]
 );
 
@@ -1260,7 +1347,7 @@ export const aiCredentials = mysqlTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     /** Preset de la UI; `base_url` es lo que de verdad identifica al proveedor. */
-    provider: text("provider", { enum: ["openrouter", "openai_compatible"] })
+      provider: text("provider", { enum: ["openrouter", "gemini", "openai_compatible"] })
       .notNull()
       .default("openrouter"),
     baseUrl: text("base_url").notNull(),
@@ -1372,5 +1459,111 @@ export const dispatch = mysqlTable(
     ),
     // La consulta del worker: pendientes cuya ventana ya venció.
     index("dispatch_status_notbefore_idx").on(t.status, t.notBefore),
+  ]
+);
+
+/* ============================================================
+ * 047 — Sincronización unidireccional con Google Contacts
+ * ============================================================ */
+
+/**
+ * Conexión People API. Client secret y refresh token cifrados por separado;
+ * el client id y el correo vinculado no son secretos.
+ */
+export const googleContactsCredentials = mysqlTable(
+  "google_contacts_credentials",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    clientSecretCipher: text("google_contacts_client_secret_cipher").notNull(),
+    clientSecretIv: text("google_contacts_client_secret_iv").notNull(),
+    clientSecretTag: text("google_contacts_client_secret_tag").notNull(),
+    refreshTokenCipher: text("google_contacts_refresh_token_cipher").notNull(),
+    refreshTokenIv: text("google_contacts_refresh_token_iv").notNull(),
+    refreshTokenTag: text("google_contacts_refresh_token_tag").notNull(),
+    accountEmail: varchar("account_email", { length: 320 }).notNull(),
+    status: text("status", { enum: ["connected", "error"] })
+      .notNull()
+      .default("connected"),
+    lastSyncAt: timestamp("last_sync_at"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("google_contacts_credentials_org_uq").on(t.organizationId)]
+);
+
+/**
+ * Intento OAuth de vida corta y de un solo uso. `state_hash` nunca guarda el
+ * nonce que viaja a Google; el secreto del cliente también queda cifrado.
+ */
+export const googleContactsOauthAttempt = mysqlTable(
+  "google_contacts_oauth_attempt",
+  {
+    id: text("id").primaryKey(),
+    stateHash: text("state_hash").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    clientSecretCipher: text("google_contacts_client_secret_cipher").notNull(),
+    clientSecretIv: text("google_contacts_client_secret_iv").notNull(),
+    clientSecretTag: text("google_contacts_client_secret_tag").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("google_contacts_oauth_state_uq").on(t.stateHash),
+    index("google_contacts_oauth_expiry_idx").on(t.expiresAt),
+    index("google_contacts_oauth_owner_idx").on(t.organizationId, t.userId),
+  ]
+);
+
+/**
+ * Outbox/reconciliación por contacto. El hash convierte la revisión periódica
+ * de contactos locales en un trabajo idempotente sin llamar a Google si nada
+ * cambió; estado y reintento sobreviven al reinicio del proceso.
+ */
+export const googleContactsSync = mysqlTable(
+  "google_contacts_sync",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    googleResourceName: text("google_resource_name"),
+    googleEtag: text("google_etag"),
+    contentHash: text("content_hash"),
+    status: text("status", { enum: ["pending", "synced", "skipped", "error"] })
+      .notNull()
+      .default("pending"),
+    lastError: text("last_error"),
+    attempts: integer("attempts").notNull().default(0),
+    retryAt: timestamp("retry_at"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("google_contacts_sync_org_contact_uq").on(
+      t.organizationId,
+      t.contactId
+    ),
+    uniqueIndex("google_contacts_sync_org_resource_uq").on(
+      t.organizationId,
+      t.googleResourceName
+    ),
+    index("google_contacts_sync_pending_idx").on(
+      t.organizationId,
+      t.status,
+      t.retryAt
+    ),
   ]
 );

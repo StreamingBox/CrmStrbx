@@ -30,3 +30,12 @@ export function phoneCountryFlag(phone: string | null): string | null {
   if (!phone) return null;
   return parseInternationalContactPhone(phone)?.countryFlag ?? null;
 }
+
+/** No infiere país para identidades de WhatsApp con JID (`@c.us`, `@lid`). */
+export function contactCountryFlag(
+  phone: string | null,
+  identity: string | null
+): string | null {
+  if (identity?.includes("@")) return null;
+  return phoneCountryFlag(phone);
+}

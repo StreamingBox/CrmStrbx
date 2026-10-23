@@ -36,6 +36,8 @@ export type ResolvedIdentity = {
   phone: string | null;
   waUserId: string | null;
   profileName: string | null;
+  /** 043: identidad de grupo WhatsApp (`@g.us`), nunca un contacto individual. */
+  isGroup?: boolean;
   /** Nombre enviado explícitamente por un operador, que no pisa WhatsApp. */
   nameSource?: "perfil" | "manual";
 };
@@ -256,6 +258,7 @@ export async function getOrCreateContactByIdentity(
   const existing = await findWhatsappContact(organizationId, resolved);
   if (existing) {
     const patch: Partial<typeof schema.contact.$inferInsert> = {};
+    if (resolved.isGroup && !existing.isGroup) patch.isGroup = true;
     if (resolved.waUserId && !existing.waUserId)
       patch.waUserId = resolved.waUserId;
     if (resolved.phone && !existing.phone) patch.phone = resolved.phone;
@@ -292,7 +295,9 @@ export async function getOrCreateContactByIdentity(
     return { contact: existing, isNew: false };
   }
 
-  const clientNumber = await reserveContactNumbers(organizationId);
+  const clientNumber = resolved.isGroup
+    ? null
+    : await reserveContactNumbers(organizationId);
   const newContactId = newId("contact");
   await db
     .insert(schema.contact)
@@ -302,6 +307,7 @@ export async function getOrCreateContactByIdentity(
       organizationId,
       waIdentity: resolved.identity,
       phone: resolved.phone,
+      isGroup: resolved.isGroup ?? false,
       waUserId: resolved.waUserId,
       name: resolved.profileName?.trim() || displayFallback(resolved),
       nameSource: resolved.nameSource ?? "perfil",

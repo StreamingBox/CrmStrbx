@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   apiRoot,
   chatCompletionsUrl,
+  GEMINI_DEFAULT_MODEL,
+  GEMINI_OPENAI_BASE_URL,
   last4,
   modelsUrl,
   OPENROUTER_BASE_URL,
@@ -55,6 +57,12 @@ describe("URLs del proveedor", () => {
     expect(apiRoot("https://openrouter.ai/api/")).toBe("https://openrouter.ai/api/v1");
     expect(apiRoot("https://api.groq.com/openai/v1")).toBe("https://api.groq.com/openai/v1");
     expect(apiRoot("https://api.groq.com/openai/v1/")).toBe("https://api.groq.com/openai/v1");
+    expect(apiRoot(GEMINI_OPENAI_BASE_URL)).toBe(GEMINI_OPENAI_BASE_URL);
+    expect(apiRoot(`${GEMINI_OPENAI_BASE_URL}/`)).toBe(GEMINI_OPENAI_BASE_URL);
+    expect(chatCompletionsUrl(GEMINI_OPENAI_BASE_URL)).toBe(
+      `${GEMINI_OPENAI_BASE_URL}/chat/completions`
+    );
+    expect(modelsUrl(GEMINI_OPENAI_BASE_URL)).toBe(`${GEMINI_OPENAI_BASE_URL}/models`);
     expect(chatCompletionsUrl("http://localhost:3000/api/dev/ai-mock")).toBe(
       "http://localhost:3000/api/dev/ai-mock/v1/chat/completions"
     );
@@ -64,6 +72,7 @@ describe("URLs del proveedor", () => {
   it("reconoce el preset por la base URL", () => {
     expect(presetDeBaseUrl("https://openrouter.ai/api")).toBe("openrouter");
     expect(presetDeBaseUrl("https://openrouter.ai/api/v1/")).toBe("openrouter");
+    expect(presetDeBaseUrl(GEMINI_OPENAI_BASE_URL)).toBe("gemini");
     expect(presetDeBaseUrl("https://api.openai.com")).toBe("openai_compatible");
   });
 
@@ -162,6 +171,18 @@ describe("validación del PUT /api/settings/ai", () => {
     if (r.success) {
       expect(r.data.model).toBe("anthropic/claude-sonnet-4.5");
       expect(baseUrlEfectiva(r.data.provider, "https://otra.cosa")).toBe(OPENROUTER_BASE_URL);
+    }
+  });
+
+  it("Gemini usa su URL oficial y el modelo Flash sugerido, sin pedir base URL", () => {
+    const r = aiSettingsPutSchema.safeParse({
+      provider: "gemini",
+      model: GEMINI_DEFAULT_MODEL,
+      token: "AIza-test-key-long",
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(baseUrlEfectiva(r.data.provider, undefined)).toBe(GEMINI_OPENAI_BASE_URL);
     }
   });
 

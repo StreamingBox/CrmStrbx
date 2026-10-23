@@ -291,7 +291,11 @@ export function AiClient() {
                 id="ai-provider"
                 value={provider}
                 onChange={(e) => {
-                  setProvider(e.target.value as AiProviderId);
+                  const nextProvider = e.target.value as AiProviderId;
+                  setProvider(nextProvider);
+                  if (nextProvider === "gemini") {
+                    setModel(AI_PROVIDER_PRESETS.gemini.modelPlaceholder);
+                  }
                   setModelos(null);
                 }}
                 className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm"
@@ -303,9 +307,11 @@ export function AiClient() {
                 ))}
               </select>
               <p className="text-xs text-muted-foreground">
-                {preset.baseUrl
-                  ? `Habla con ${preset.baseUrl}. Una sola llave da acceso a los modelos de todos los laboratorios.`
-                  : "Cualquier API con la forma de la de OpenAI: OpenAI, Groq, Together, un servidor propio…"}
+                {provider === "gemini"
+                  ? `Usa la API oficial de Gemini (${preset.baseUrl}). El modelo sugerido se puede cambiar.`
+                  : preset.baseUrl
+                    ? `Habla con ${preset.baseUrl}. Una sola llave da acceso a los modelos de todos los laboratorios.`
+                    : "Cualquier API con la forma de la de OpenAI: OpenAI, Groq, Together, un servidor propio…"}
               </p>
             </div>
 
@@ -463,7 +469,22 @@ function AyudaLlave({ provider }: { provider: AiProviderId }) {
   return (
     <details className="rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-medium">¿Cómo consigo mi llave?</summary>
-      {provider === "openrouter" ? (
+      {provider === "gemini" ? (
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
+          <li>
+            Entra a{" "}
+            <a className="underline" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">
+              Google AI Studio
+            </a>{" "}
+            y crea una clave de Gemini API.
+          </li>
+          <li>
+            Deja el modelo sugerido o pulsa «Traer modelos» para elegir otro
+            disponible en tu proyecto.
+          </li>
+          <li>Pega la clave nueva, pulsa «Probar conexión» y luego «Guardar».</li>
+        </ol>
+      ) : provider === "openrouter" ? (
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
           <li>
             Crea una cuenta del negocio en{" "}

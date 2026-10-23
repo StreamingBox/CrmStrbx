@@ -10,6 +10,7 @@ import {
   Power,
   Trash2,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 import {
   externalAnswerLabel,
@@ -24,7 +25,7 @@ import type {
   FichaValue,
   StageDto,
 } from "@/lib/types";
-import { formatContactNumber } from "@/lib/contact-label";
+import { ContactNumberLabel } from "@/components/contact-number-label";
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
 import { ContactAvatar } from "@/components/avatar";
@@ -33,6 +34,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
+import { ConversationTags } from "./conversation-tags";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -47,6 +49,7 @@ export function ContactPanel({
   refreshKey = 0,
   onPatchConversation,
   onDeleteConversation,
+  onTagsChanged,
   onClose,
 }: {
   conversation: ConversationDto;
@@ -58,6 +61,7 @@ export function ContactPanel({
   }) => Promise<void>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
+  onTagsChanged: () => void;
   onClose: () => void;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -211,20 +215,36 @@ export function ContactPanel({
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold tracking-tight">
-                {conversation.contact.clientNumber !== null
-                  ? `${conversation.contact.countryFlag ? `${conversation.contact.countryFlag} ` : ""}${formatContactNumber(conversation.contact.clientNumber)}`
-                  : conversation.contact.name}
+                <ContactNumberLabel
+                  clientNumber={conversation.contact.clientNumber}
+                  countryFlag={conversation.contact.countryFlag}
+                  name={conversation.contact.name}
+                />
               </p>
               {conversation.contact.clientNumber !== null && (
                 <p className="truncate text-xs text-text-2">{conversation.contact.name}</p>
               )}
-              <p className="text-xs text-text-3">
-                {formatPhone(conversation.contact.phone)}
-              </p>
+              {conversation.contact.isGroup ? (
+                <p className="text-xs text-text-3">Grupo de WhatsApp</p>
+              ) : conversation.contact.phone ? (
+                <p className="text-xs text-text-3">
+                  {formatPhone(conversation.contact.phone)}
+                </p>
+              ) : null}
             </div>
           </div>
 
-          {conversation.handoffAt && (
+          {conversation.contact.isGroup && (
+            <div className="mt-3 flex items-start gap-2 rounded-md border border-info-soft bg-info-tint p-3 text-info-text">
+              <UsersRound className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.7} />
+              <p className="text-xs leading-relaxed">
+                Las respuestas automáticas están desactivadas en grupos. Puedes
+                responder manualmente desde aquí.
+              </p>
+            </div>
+          )}
+
+          {!conversation.contact.isGroup && conversation.handoffAt && (
             <div className="mt-3 rounded-md border border-warning-soft bg-warning-tint p-3">
               <p className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
                 <UserRound className="h-4 w-4" strokeWidth={1.7} /> Atención humana
@@ -244,7 +264,8 @@ export function ContactPanel({
             </div>
           )}
 
-          <div className="mt-3 rounded-md border bg-subtle px-3 py-2.5">
+          {!conversation.contact.isGroup && (
+            <div className="mt-3 rounded-md border bg-subtle px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[13px] font-medium">IA en esta conversación</p>
@@ -322,7 +343,8 @@ export function ContactPanel({
                 </span>
               </p>
             ) : null}
-          </div>
+            </div>
+          )}
 
           {anuncio && (
             <div className="mt-3">
@@ -330,6 +352,12 @@ export function ContactPanel({
             </div>
           )}
         </section>
+
+        <ConversationTags
+          conversationId={conversation.id}
+          tags={conversation.tags}
+          onChanged={onTagsChanged}
+        />
 
         {/* Stepper de etapa */}
         {stages.length > 0 && leadId && (

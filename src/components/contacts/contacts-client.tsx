@@ -7,6 +7,7 @@ import {
   Archive,
   ArchiveRestore,
   BotOff,
+  Download,
   MessageSquareText,
   Search,
   Send,
@@ -15,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
-import { formatContactNumber } from "@/lib/contact-label";
+import { ContactNumberLabel } from "@/components/contact-number-label";
 import { formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -29,8 +30,13 @@ import { PriorityBadge } from "@/components/pipeline/priority-picker";
 import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
+import { GoogleContactsSync } from "./google-contacts-sync";
 
-export function ContactsClient() {
+export function ContactsClient({
+  googleContactsRedirectUri,
+}: {
+  googleContactsRedirectUri: string | null;
+}) {
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [query, setQuery] = useState("");
@@ -104,6 +110,21 @@ export function ContactsClient() {
             <Upload className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
             Importar
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            title="Descargar un CSV listo para importar en Contactos de Google"
+            onClick={() => {
+              const params = new URLSearchParams();
+              if (showArchived) params.set("archived", "true");
+              window.location.assign(
+                `/api/contacts/export/google${params.size ? `?${params}` : ""}`
+              );
+            }}
+          >
+            <Download className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
+            Google CSV
+          </Button>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -145,6 +166,9 @@ export function ContactsClient() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {googleContactsRedirectUri && (
+          <GoogleContactsSync redirectUri={googleContactsRedirectUri} />
+        )}
         {contacts.length === 0 ? (
           query.trim() || stage !== "all" ? (
             <EmptyState
@@ -181,9 +205,11 @@ export function ContactsClient() {
                 <div className="min-w-[60%] flex-1 sm:min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-medium">
-                      {c.clientNumber !== null
-                        ? `${c.countryFlag ? `${c.countryFlag} ` : ""}${formatContactNumber(c.clientNumber)}`
-                        : c.name}
+                      <ContactNumberLabel
+                        clientNumber={c.clientNumber}
+                        countryFlag={c.countryFlag}
+                        name={c.name}
+                      />
                     </span>
                     {c.priority && <PriorityBadge value={c.priority} />}
                     {c.stageName && (

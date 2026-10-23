@@ -20,6 +20,7 @@ describe("Ajustes → IA", () => {
     expect(html).toContain("Probar conexión");
     expect(html).toContain("Traer modelos");
     expect(html).toContain("OpenRouter");
+    expect(html).toContain("Google Gemini");
     expect(html).toContain("Otro compatible con OpenAI");
     // El respaldo del entorno se explica sin mandar a editar el .env.
     expect(html).toContain("OPENROUTER_API_TOKEN");

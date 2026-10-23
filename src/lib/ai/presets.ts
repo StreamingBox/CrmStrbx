@@ -9,8 +9,11 @@
  */
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api";
+export const GEMINI_OPENAI_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+export const GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
 
-export const AI_PROVIDERS = ["openrouter", "openai_compatible"] as const;
+export const AI_PROVIDERS = ["openrouter", "gemini", "openai_compatible"] as const;
 export type AiProviderId = (typeof AI_PROVIDERS)[number];
 
 export const AI_STATUSES = [
@@ -37,6 +40,13 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderId, AiProviderPreset> = {
     modelPlaceholder: "openai/gpt-4o-mini",
     tokenPlaceholder: "sk-or-…",
   },
+  gemini: {
+    id: "gemini",
+    label: "Google Gemini",
+    baseUrl: GEMINI_OPENAI_BASE_URL,
+    modelPlaceholder: GEMINI_DEFAULT_MODEL,
+    tokenPlaceholder: "AIza…",
+  },
   openai_compatible: {
     id: "openai_compatible",
     label: "Otro compatible con OpenAI",
@@ -54,9 +64,10 @@ export const AI_STATUS_LABEL: Record<AiStatus, string> = {
 
 /** A qué preset corresponde una base URL (la del entorno o una guardada). */
 export function presetDeBaseUrl(baseUrl: string): AiProviderId {
-  return apiRoot(baseUrl) === apiRoot(OPENROUTER_BASE_URL)
-    ? "openrouter"
-    : "openai_compatible";
+  const root = apiRoot(baseUrl);
+  if (root === apiRoot(OPENROUTER_BASE_URL)) return "openrouter";
+  if (root === apiRoot(GEMINI_OPENAI_BASE_URL)) return "gemini";
+  return "openai_compatible";
 }
 
 /**
@@ -70,7 +81,9 @@ export function presetDeBaseUrl(baseUrl: string): AiProviderId {
  */
 export function apiRoot(baseUrl: string): string {
   const sinBarra = baseUrl.trim().replace(/\/+$/, "");
-  return /\/v1$/i.test(sinBarra) ? sinBarra : `${sinBarra}/v1`;
+  return /\/v1$/i.test(sinBarra) || /\/v\d+(?:alpha|beta)\/openai$/i.test(sinBarra)
+    ? sinBarra
+    : `${sinBarra}/v1`;
 }
 
 export function chatCompletionsUrl(baseUrl: string): string {

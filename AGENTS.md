@@ -72,6 +72,7 @@ Banderas de despliegue (apagadas por defecto; su código viaja siempre en `main`
 | `AGENDA=on` | Motor de citas: pantalla Citas, Ajustes → Agenda, `/api/bookings`, `/api/calendar/*`, `/api/bot/availability` y `/api/bot/bookings` (`src/server/agenda/flag.ts`) |
 | `CHANNELS=whatsapp,instagram,messenger,tiktok` | Canales extra: webhooks `/api/webhooks/ig`, `/api/webhooks/messenger` y `/api/webhooks/tiktok`, Ajustes → Estado, Instagram, Messenger y TikTok, credenciales por canal, distintivo en la bandeja (`src/server/channels/enabled.ts`) |
 | `ATRIBUCION=on` | Guardado del `ctwa_clid`, reporte a la Conversions API de Meta, Ajustes → Anuncios y `/api/settings/capi` (`src/server/attribution/flag.ts`). El anuncio de origen se ve siempre, con o sin bandera |
+| `GOOGLE_CONTACTS_SYNC=on` | Sincronización automática CRM → Google Contacts desde Contactos; autorización OAuth del dueño y escritura por People API (`src/server/google-contacts/flag.ts`) |
 
 Apagada, cada superficie responde 404 (no 403). La única guía operativa vigente para producción está en [`deploy/vps/README.md`](deploy/vps/README.md); no se mantienen manifiestos para otros proveedores.
 
@@ -101,7 +102,7 @@ Apagada, cada superficie responde 404 (no 403). La única guía operativa vigent
 | `tiktok/` | 022 — Adaptador del canal de TikTok (solo Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `onboarding/` | Guía de inicio: perfil, IA, WhatsApp, «Conecta tu agente» (opcional: despacho configurado y `/health` sano; sin él, bandeja manual) y, con `AGENDA`, agenda; los pasos que ve el dueño y si la guía es la primera pantalla (`guideFirst`: una bandeja manual no se queda atrapada) | `status.ts`, `guide.ts`, `calendar-verifiers.ts` |
 | `seed/` | Negocio demo idempotente «Ferretería El Martillo» | `demo.ts` |
-| `whatsapp/` y `whatsapp-web/` | Transporte Cloud API (credenciales, webhook, media, plantillas) y transporte QR experimental (sesión persistente, QR, ingesta y envío) | `src/server/whatsapp/` y `src/server/whatsapp-web/` |
+| `whatsapp/` y `whatsapp-web/` | Transporte Cloud API (credenciales, webhook, media, plantillas) y transporte QR experimental (sesiones persistentes, sincronización/ingesta de grupos, QR, media y envío por la sesión de origen) | `src/server/whatsapp/` y `src/server/whatsapp-web/` |
 | `zernio/` | Transporte y firma de la API unificada de Zernio; reparte cada evento al canal que toca. 023 — resuelve la cuenta contra `GET /accounts` al guardar, da de alta el webhook limitado a las cuentas de la organización, y verifica la firma contra los secretos guardados y los que Zernio tiene para esta instancia. 030 — el secreto de firma se guarda cifrado, como el token; el arranque cifra el que una versión anterior dejó en claro | `index.ts`, `dispatch.ts`, `cuentas.ts`, `webhooks.ts`, `conexiones.ts`, `guardar.ts`, `secreto-guardado.ts` |
 
 Sueltos: `contacts.ts` (serialización), `contact-source.ts` (fuente del prospecto), `branding.ts` (marca guardada en la organización), `health.ts` (lo que responde `/api/health`: BD, versión, banderas activas, `mediaWritable`), `media-dir.ts` (sondeo de escritura de donde se guardan los adjuntos —`MEDIA_DIR` o, con `MEDIA_STORE=bucket`, el bucket—, cacheado 60 s; lo comparten el arranque y el health).

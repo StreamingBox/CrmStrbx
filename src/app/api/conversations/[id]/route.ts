@@ -34,7 +34,8 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
       null,
       null,
       row.anuncio,
-      row.whatsappAccount
+      row.whatsappAccount,
+      row.tags
     );
     publish(session.organizationId, {
       type: "conversation.updated",

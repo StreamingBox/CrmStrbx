@@ -2,6 +2,14 @@
 
 import type { Channel } from "@/lib/channels";
 
+export type ConversationTagColor = "blue" | "green" | "amber" | "red" | "violet" | "gray";
+
+export type ConversationTagDto = {
+  id: string;
+  name: string;
+  color: ConversationTagColor;
+};
+
 export type ConversationDto = {
   id: string;
   /** 014: canal de la conversacion, para el distintivo de la bandeja. */
@@ -10,12 +18,14 @@ export type ConversationDto = {
     id: string;
     name: string;
     phone: string | null;
+    isGroup: boolean;
     clientNumber: number | null;
     countryFlag: string | null;
   };
   /** Línea del negocio asociada al hilo cuando usa WhatsApp Web. */
   whatsappAccount: { id: string; label: string; phone: string | null } | null;
   stageName: string | null;
+  tags: ConversationTagDto[];
   aiEnabled: boolean;
   handoffAt: string | null;
   handoffReason: string | null;
@@ -90,6 +100,7 @@ export type MessageDto = {
   direction: "in" | "out";
   type: string;
   text: string | null;
+  senderName: string | null;
   status: "pending" | "sent" | "delivered" | "read" | "failed";
   /** Motivo del fallo en lenguaje llano cuando status = "failed". */
   error: string | null;
@@ -134,6 +145,7 @@ export type ContactDto = {
   countryFlag: string | null;
   /** null en contactos que llegaron solo con BSUID (003). */
   phone: string | null;
+  isGroup: boolean;
   notes: string | null;
   /** Etapa del embudo del lead asociado; null si el contacto no tiene lead. */
   stageName: string | null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   AlertTriangle,
   Check,
@@ -16,6 +16,7 @@ import {
 import type { MessageDto, MessageMediaDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { formatBytes, mediaLabel } from "./helpers";
+import { WhatsAppText } from "./whatsapp-text";
 
 function StatusTicks({ status }: { status: MessageDto["status"] }) {
   const cls = "h-[13px] w-[13px]";
@@ -120,12 +121,15 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
 
   if (media.kind === "image" || media.kind === "sticker") {
     return (
-      <a href={src} target="_blank" rel="noreferrer noopener" title="Ver completa">
+      <a
+        href={src} target="_blank" rel="noreferrer noopener" title="Ver completa"
+        className={cn("block max-w-full overflow-hidden rounded-md", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={media.caption ?? mediaLabel(media.kind)}
-          className="max-h-72 max-w-full rounded-md object-contain"
+          className="block h-full w-full object-contain"
           loading="lazy"
         />
       </a>
@@ -133,7 +137,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
   }
   if (media.kind === "video") {
     return (
-      <video controls preload="metadata" className="max-h-72 max-w-full rounded-md">
+      <video controls preload="metadata" className="h-72 w-[420px] max-w-full rounded-md object-contain">
         <source src={src} type={media.mimeType ?? undefined} />
       </video>
     );
@@ -182,21 +186,67 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ messages }: { messages: MessageDto[] }) {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry }: {
+  conversationId: string;
+  messages: MessageDto[];
+  loading?: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const followingRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const visibleMessages = messages.filter((m) => m.conversationId === conversationId);
+  const lastMessageId = messages[messages.length - 1]?.id;
+
+  const scrollToLatest = useCallback(() => {
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (followingRef.current) scrollToLatest();
+  }, [messages.length, lastMessageId, scrollToLatest]);
 
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
+    const content = contentRef.current;
+    if (!content || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(() => {
+      if (followingRef.current) scrollToLatest();
+    });
+    observer.observe(content);
+    if (scrollRef.current) observer.observe(scrollRef.current);
+    return () => observer.disconnect();
+  }, [scrollToLatest]);
 
   return (
     <div
       ref={scrollRef}
-      className="thread-bg flex flex-1 flex-col gap-[3px] overflow-y-auto px-3 py-5 sm:px-[6%]"
+      aria-label="Mensajes de la conversación"
+      aria-busy={loading}
+      data-conversation-id={conversationId}
+      tabIndex={0}
+      onScroll={(event) => {
+        const el = event.currentTarget;
+        // Un cambio de alto por multimedia no significa que la persona subió.
+        if (el.scrollTop < lastScrollTopRef.current - 1) followingRef.current = false;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight <= 80) followingRef.current = true;
+        lastScrollTopRef.current = el.scrollTop;
+      }}
+      className="thread-bg conversation-viewport min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 sm:px-[6%]"
     >
-      {messages.map((m, i) => {
-        const prev = messages[i - 1];
+      <div ref={contentRef} className="flow-root min-h-full space-y-[3px]">
+        {loading && <p role="status" className="py-4 text-center text-sm text-text-3">Cargando mensajes…</p>}
+        {loadError && <div role="alert" className="py-4 text-center text-sm text-danger-text">
+          No se pudieron cargar los mensajes. <button className="underline" onClick={onRetry}>Reintentar</button>
+        </div>}
+        {visibleMessages.map((m, i) => {
+        const prev = visibleMessages[i - 1];
         const newDay =
           !prev ||
           new Date(prev.createdAt).toDateString() !==
@@ -206,7 +256,7 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
         const out = m.direction === "out";
 
         return (
-          <div key={m.id}>
+          <div key={m.id} data-message-id={m.id}>
             {newDay && (
               <div className="my-3 flex justify-center">
                 <span className="kicker rounded-full border border-border-strong bg-background px-3 py-1 text-text-2 shadow-sm">
@@ -234,24 +284,29 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
                   !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                 )}
               >
+                {!out && m.senderName && (
+                  <span className="mb-1 block text-[11px] font-semibold text-info-text">
+                    {m.senderName}
+                  </span>
+                )}
                 {m.media ? (
                   <span className="block">
                     <MediaBlock media={m.media} />
                     {m.media.caption && (
                       <span className="mt-1 block whitespace-pre-wrap break-words">
-                        {m.media.caption}
+                        <WhatsAppText text={m.media.caption} />
                       </span>
                     )}
                   </span>
                 ) : m.type === "text" || m.type === "template" ? (
                   <span className="whitespace-pre-wrap break-words">
-                    {m.text}
+                    {m.text && <WhatsAppText text={m.text} />}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-text-3">
                     <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />
                     {mediaLabel(m.type)}
-                    {m.text ? ` — ${m.text}` : ""}
+                    {m.text ? <> — <WhatsAppText text={m.text} /></> : ""}
                   </span>
                 )}
                 <span className="float-right ml-2 mt-1 flex items-center gap-1">
@@ -294,7 +349,8 @@ export function MessageThread({ messages }: { messages: MessageDto[] }) {
             </div>
           </div>
         );
-      })}
+        })}
+      </div>
     </div>
   );
 }

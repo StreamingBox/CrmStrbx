@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Inbox, Megaphone, Search, Sparkles, UserRound, X } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  Inbox,
+  Megaphone,
+  Search,
+  Sparkles,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
 import { formatContactNumber } from "@/lib/contact-label";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
@@ -10,9 +20,12 @@ import { ChannelBadge } from "@/components/channel-badge";
 import { matchesQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
+import { ContactNumberLabel } from "@/components/contact-number-label";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { emptyInboxDescription, formatTime, previewText } from "./helpers";
+import { CONVERSATION_TAG_STYLES } from "@/lib/conversation-tags";
+import { filterConversationsByKind } from "@/lib/whatsapp-groups";
 
 /* Puntos de etapa: los tokens del tema, no hex copiados del tema claro —
    así siguen al acento white-label y se recalculan en oscuro. */
@@ -82,18 +95,26 @@ export function ConversationList({
   conversations: conversationsProp,
   channels,
   selectedId,
+  loadError,
   onSelect,
+  onRetry,
   onSeeded,
+  soundReady,
+  onActivateSound,
 }: {
   conversations: ConversationDto[] | null;
   /** Canales encendidos en esta instancia (ADR-001). */
   channels: readonly Channel[];
   selectedId: string | null;
+  loadError: boolean;
   onSelect: (id: string) => void;
+  onRetry: () => void;
   onSeeded: () => void;
+  soundReady: boolean;
+  onActivateSound: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "unread" | "anuncios">("all");
+  const [filter, setFilter] = useState<"all" | "chats" | "groups" | "unread" | "anuncios">("all");
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,19 +151,25 @@ export function ConversationList({
   const inboxCount = (ch: Channel) =>
     searched.filter((c) => c.channel === ch).length;
   const unreadCount = inInbox.filter((c) => c.unreadCount > 0).length;
+  const chats = filterConversationsByKind(inInbox, "chats");
+  const groups = filterConversationsByKind(inInbox, "groups");
   // 018: las que abrió un anuncio (o una publicación con botón de WhatsApp).
   const deAnuncios = inInbox.filter((c) => c.anuncio !== null);
   const visible =
-    filter === "unread"
-      ? inInbox.filter((c) => c.unreadCount > 0)
-      : filter === "anuncios"
-        ? deAnuncios
-        : inInbox;
+    filter === "chats" || filter === "groups"
+      ? filterConversationsByKind(inInbox, filter)
+      : filter === "unread"
+        ? inInbox.filter((c) => c.unreadCount > 0)
+        : filter === "anuncios"
+          ? deAnuncios
+          : inInbox;
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
   // queda, para poder salir de él aunque el contador baje a cero.
   const filtros: { id: typeof filter; label: string; count: number }[] = [
     { id: "all", label: "Todas", count: inInbox.length },
+    { id: "chats", label: "Chats", count: chats.length },
+    { id: "groups", label: "Grupos", count: groups.length },
     { id: "unread", label: "No leídas", count: unreadCount },
   ];
   if (deAnuncios.length > 0 || filter === "anuncios") {
@@ -170,39 +197,60 @@ export function ConversationList({
         <div className="mb-3 flex items-center gap-2">
           <h2 className="text-[17px] font-bold tracking-tight">Bandeja</h2>
           <span className="font-mono text-[12px] text-text-3">{conversations.length}</span>
-          {multiChannel && (
-            <div className="ml-auto flex items-center gap-1">
-              {channels.map((ch) => {
-                const on = inbox === ch;
-                return (
-                  <button
-                    key={ch}
-                    onClick={() => setInbox(on ? "all" : ch)}
-                    aria-pressed={on}
-                    title={
-                      on
-                        ? "Ver todas las bandejas"
-                        : `Ver solo ${CHANNEL_LABEL[ch]}`
-                    }
-                    className={cn(
-                      "flex items-center gap-1 rounded-full border py-[3px] pl-[5px] pr-2 text-[11.5px] font-medium transition-colors",
-                      FOCO_SEPARADO,
-                      on
-                        ? "border-brand bg-brand-veil text-foreground"
-                        : "text-text-3 hover:bg-accent",
-                      inbox !== "all" && !on && "opacity-45"
-                    )}
-                  >
-                    <ChannelBadge
-                      channel={ch}
-                      className="h-[13px] w-[13px] rounded-[4px]"
-                    />
-                    {inboxCount(ch)}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onActivateSound}
+              aria-label={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              title={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              className={cn(
+                "rounded-full border p-1.5 transition-colors",
+                FOCO_SEPARADO,
+                soundReady
+                  ? "border-success-soft text-success-text hover:bg-success-tint"
+                  : "border-border-strong text-text-3 hover:bg-accent hover:text-foreground"
+              )}
+            >
+              {soundReady ? (
+                <BellRing className="h-4 w-4" strokeWidth={1.8} />
+              ) : (
+                <Bell className="h-4 w-4" strokeWidth={1.8} />
+              )}
+            </button>
+            {multiChannel && (
+              <div className="flex items-center gap-1">
+                {channels.map((ch) => {
+                  const on = inbox === ch;
+                  return (
+                    <button
+                      key={ch}
+                      onClick={() => setInbox(on ? "all" : ch)}
+                      aria-pressed={on}
+                      title={
+                        on
+                          ? "Ver todas las bandejas"
+                          : `Ver solo ${CHANNEL_LABEL[ch]}`
+                      }
+                      className={cn(
+                        "flex items-center gap-1 rounded-full border py-[3px] pl-[5px] pr-2 text-[11.5px] font-medium transition-colors",
+                        FOCO_SEPARADO,
+                        on
+                          ? "border-brand bg-brand-veil text-foreground"
+                          : "text-text-3 hover:bg-accent",
+                        inbox !== "all" && !on && "opacity-45"
+                      )}
+                    >
+                      <ChannelBadge
+                        channel={ch}
+                        className="h-[13px] w-[13px] rounded-[4px]"
+                      />
+                      {inboxCount(ch)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-border-strong bg-chip px-3.5 py-[7px] shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
           <Search className="h-4 w-4 shrink-0 text-text-3" strokeWidth={1.7} />
@@ -279,19 +327,34 @@ export function ConversationList({
 
       <div className="flex-1 overflow-y-auto">
         {loading ? (
-          <p className="p-6 text-center text-xs text-text-3">Cargando…</p>
+          loadError ? (
+            <div className="flex flex-col items-center gap-3 p-6 text-center">
+              <p className="text-xs text-danger-text" role="alert">
+                No se pudieron cargar las conversaciones.
+              </p>
+              <Button size="sm" variant="outline" onClick={onRetry}>
+                Reintentar
+              </Button>
+            </div>
+          ) : (
+            <p className="p-6 text-center text-xs text-text-3">Cargando…</p>
+          )
         ) : conversations.length === 0 ? (
           <InboxEmptyState onSeeded={onSeeded} channels={channels} />
         ) : visible.length === 0 ? (
           <p className="p-6 text-center text-xs text-text-3">
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
-            {inbox !== "all" &&
-            !query &&
-            filter === "all" &&
-            stage === "all" &&
-            !conversations.some((c) => c.channel === inbox)
-              ? `Nadie ha escrito por ${CHANNEL_LABEL[inbox]} todavía.`
-              : "Sin resultados para este filtro."}
+            {filter === "groups" && groups.length === 0
+              ? "No hay grupos sincronizados. Conecta o recarga la sesión QR para actualizar la lista."
+              : filter === "chats" && chats.length === 0
+                ? "No hay chats individuales para este filtro."
+                : inbox !== "all" &&
+                  !query &&
+                  filter === "all" &&
+                  stage === "all" &&
+                  !conversations.some((c) => c.channel === inbox)
+                ? `Nadie ha escrito por ${CHANNEL_LABEL[inbox]} todavía.`
+                : "Sin resultados para este filtro."}
           </p>
         ) : (
           <ul>
@@ -321,15 +384,31 @@ export function ConversationList({
                       <span className="flex items-center justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1.5">
                           {multiChannel && <ChannelBadge channel={c.channel} />}
+                          {c.contact.isGroup && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-info-soft bg-info-tint px-1.5 py-0.5 text-[10px] font-medium text-info-text">
+                              <UsersRound className="h-3 w-3" strokeWidth={1.7} />
+                              Grupo
+                            </span>
+                          )}
+                          {c.contact.isGroup && c.whatsappAccount && (
+                            <span
+                              className="max-w-[72px] shrink-0 truncate rounded-full border border-border-strong bg-chip px-1.5 py-0.5 text-[10px] font-medium text-text-3"
+                              title={`Línea: ${c.whatsappAccount.label}`}
+                            >
+                              {c.whatsappAccount.label}
+                            </span>
+                          )}
                           <span
                             className={cn(
                               "truncate text-sm",
                               unread ? "font-[680]" : "font-semibold"
                             )}
                           >
-                            {c.contact.clientNumber !== null
-                              ? `${c.contact.countryFlag ? `${c.contact.countryFlag} ` : ""}${formatContactNumber(c.contact.clientNumber)}`
-                              : c.contact.name}
+                            <ContactNumberLabel
+                              clientNumber={c.contact.clientNumber}
+                              countryFlag={c.contact.countryFlag}
+                              name={c.contact.name}
+                            />
                           </span>
                         </span>
                         <span
@@ -389,6 +468,22 @@ export function ConversationList({
                           </span>
                         )}
                       </span>
+                      {c.tags.length > 0 && (
+                        <span className="mt-1.5 flex flex-wrap gap-1">
+                          {c.tags.map((tag) => (
+                            <span
+                              key={tag.id}
+                              title={tag.name}
+                              className={cn(
+                                "max-w-full truncate rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-tight",
+                                CONVERSATION_TAG_STYLES[tag.color]
+                              )}
+                            >
+                              {tag.name}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>

@@ -56,6 +56,7 @@ import {
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
+import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
 import {
   saveMediaFile,
   uploadGraphMedia,
@@ -319,8 +320,14 @@ async function prepareSend(
   }
 
   if (usesWhatsappWeb()) {
-    const webRecipient = row.contact.phone ?? row.contact.waIdentity;
-    const recipient = normalizeRecipient(webRecipient);
+    const groupRecipient = whatsappWebGroupRecipient(
+      row.contact.isGroup,
+      row.contact.waIdentity
+    );
+    const webRecipient = groupRecipient ?? row.contact.phone ?? row.contact.waIdentity;
+    const recipient = row.contact.isGroup
+      ? groupRecipient
+      : normalizeRecipient(webRecipient);
     if (!recipient) {
       throw new SendError(
         "meta_error",
@@ -367,6 +374,13 @@ async function prepareSend(
       recipient,
       whatsappWebAccountId,
     };
+  }
+
+  if (row.contact.isGroup) {
+    throw new SendError(
+      "not_connected",
+      "Los grupos solo se pueden responder desde una sesión de WhatsApp Web"
+    );
   }
 
   const credentials = await getCredentialsByOrg(organizationId);

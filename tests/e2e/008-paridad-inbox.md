@@ -43,8 +43,22 @@ los pasos visuales de Playwright.
    ubicación con enlace, y el adjunto roto con "contenido no disponible".
 2. Composer: clip 📎 abre el picker; imagen seleccionada muestra preview con
    nombre/tamaño; el texto pasa a ser "pie del adjunto".
-3. Panel de contacto: la conversación pausada muestra "Respondiste desde el
+3. Copiar un recorte de pantalla, enfocar el campo de respuesta y pegarlo con
+   Ctrl+V: aparece la previsualización; se puede añadir un pie y enviar como
+   cualquier imagen adjunta. Pegar texto normal debe seguir insertándolo.
+4. Panel de contacto: la conversación pausada muestra "Respondiste desde el
    teléfono — IA en pausa" y el botón de reactivar funciona.
+
+## Regresión de aislamiento y desplazamiento (corrección, exenta de nueva spec)
+
+Ejecutar `node scripts/e2e-inbox-isolation.mjs`. Conduce el InboxClient real
+en un navegador con datos sintéticos: cambia entre tres chats, demora una
+respuesta anterior e imágenes y comprueba que solo se muestren mensajes del
+chat seleccionado. Verifica el scroll hasta el final al cargar, cambiar de
+chat y reducir la ventana; conserva la posición al leer mensajes anteriores.
+También verifica un evento SSE mal asociado y recupera una carga fallida con
+Reintentar. No requiere base ni credenciales; captura en
+`scratch/inbox-isolation.png`.
 
 ## En vivo (producción, reglas Evolution)
 

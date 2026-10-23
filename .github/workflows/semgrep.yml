@@ -1,0 +1,43 @@
+name: Semgrep
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: Semgrep · hallazgos nuevos
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Solo bloquea por hallazgos que introduce el cambio; la deuda previa
+      # queda visible en el análisis de la base sin bloquear cada PR nuevo.
+      - name: Scan changed code
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          baseline="$PR_BASE_SHA"
+          if [ -z "$baseline" ]; then
+            baseline="$PUSH_BASE_SHA"
+          fi
+
+          if [ -n "$baseline" ] && ! echo "$baseline" | grep -Eq '^0+$'; then
+            semgrep scan --config auto --baseline-commit "$baseline" --error --metrics off
+          else
+            semgrep scan --config auto --error --metrics off
+          fi

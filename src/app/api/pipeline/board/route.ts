@@ -3,7 +3,7 @@ import { withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { getBranding } from "@/server/branding";
-import { phoneCountryFlag } from "@/lib/phone-country";
+import { contactCountryFlag } from "@/lib/phone-country";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +60,10 @@ export const GET = withAuth(async (session) => {
         name: r.contact.name,
         phone: r.contact.phone,
         clientNumber: r.contact.clientNumber,
-        countryFlag: phoneCountryFlag(r.contact.phone),
+        countryFlag: contactCountryFlag(
+          r.contact.phone,
+          r.contact.waIdentity
+        ),
       },
       conversationId: r.conversationId,
     })),

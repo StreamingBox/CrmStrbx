@@ -3,7 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { effectiveSource } from "@/server/contact-source";
 import type { FichaDto, PriorityValue } from "@/lib/types";
-import { phoneCountryFlag } from "@/lib/phone-country";
+import { contactCountryFlag } from "@/lib/phone-country";
 
 export function serializeContact(
   c: typeof schema.contact.$inferSelect,
@@ -16,8 +16,9 @@ export function serializeContact(
     id: c.id,
     name: c.name,
     clientNumber: c.clientNumber,
-    countryFlag: phoneCountryFlag(c.phone),
+    countryFlag: contactCountryFlag(c.phone, c.waIdentity),
     phone: c.phone,
+    isGroup: c.isGroup,
     notes: c.notes,
     aiPaused: c.aiPaused,
     stageName,

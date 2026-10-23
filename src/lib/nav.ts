@@ -133,7 +133,7 @@ export function settingsSections({
 
   const negocio: SettingsLink[] = [
     { href: "/settings/branding", label: "Marca" },
-    { href: "/settings/templates", label: "Plantillas" },
+      { href: "/settings/templates", label: "Respuestas rápidas" },
     { href: "/settings/team", label: "Equipo" },
   ];
   if (atribucion) negocio.push({ href: "/settings/ads", label: "Anuncios" });

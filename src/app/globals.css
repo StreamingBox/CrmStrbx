@@ -313,6 +313,15 @@
       transparent 55%
     );
   }
+  /* Un viewport por hilo: recortar también las capas de imágenes al cambiar
+     de conversación. El anclaje lo controla el hilo, no el navegador. */
+  .conversation-viewport {
+    contain: strict;
+    isolation: isolate;
+    overflow-anchor: none;
+    scrollbar-gutter: stable;
+    scroll-behavior: auto;
+  }
   /* En oscuro el 7% no se percibe y el hilo vacío se ve como un hueco. */
   :root[data-theme="dark"] .thread-bg {
     background-image: radial-gradient(

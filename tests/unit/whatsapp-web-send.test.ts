@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendWhatsappWebMedia, sendWhatsappWebText } from "@/server/whatsapp-web/client";
 
 vi.mock("@/server/inbox/ingest", () => ({
+  ensureWhatsappWebGroupConversation: vi.fn(),
   ingestInboundMessage: vi.fn(),
   ingestManualOutboundMessage: vi.fn(),
 }));
@@ -55,5 +56,32 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     })).toBe("web:strbx-crm:true_27947973005491@lid_IMAGE1");
     expect(sendMessage).toHaveBeenCalledOnce();
     expect(evaluate).toHaveBeenCalledOnce();
+  });
+
+  it("envía al JID exacto del grupo de esta sesión", async () => {
+    const groupId = "120363012345678901@g.us";
+    getChats.mockResolvedValue([
+      { id: { _serialized: groupId }, isGroup: true },
+    ]);
+    sendMessage.mockResolvedValue({
+      id: { fromMe: true, remote: groupId, id: "GROUP1" },
+    });
+
+    await sendWhatsappWebText("strbx-crm", groupId, "Hola grupo");
+
+    expect(sendMessage).toHaveBeenCalledWith(groupId, "Hola grupo", {
+      waitUntilMsgSent: true,
+    });
+  });
+
+  it("no convierte ni envía el JID si el grupo no está en esa sesión", async () => {
+    const groupId = "120363012345678901@g.us";
+    getChats.mockResolvedValue([
+      { id: { _serialized: "573001234567@c.us" }, isGroup: false },
+    ]);
+
+    await expect(sendWhatsappWebText("strbx-crm", groupId, "Hola grupo"))
+      .rejects.toThrow("No se encontró este grupo en la sesión");
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });
