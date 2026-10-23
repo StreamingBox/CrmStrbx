@@ -1,25 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendWhatsappWebMedia, sendWhatsappWebText } from "@/server/whatsapp-web/client";
+import {
+  performWhatsappWebChatAction,
+  sendWhatsappWebMedia,
+  sendWhatsappWebText,
+} from "@/server/whatsapp-web/client";
 
 vi.mock("@/server/inbox/ingest", () => ({
   ensureWhatsappWebGroupConversation: vi.fn(),
   ingestInboundMessage: vi.fn(),
   ingestManualOutboundMessage: vi.fn(),
+  syncWhatsappWebUnreadCount: vi.fn(),
 }));
 
 const sendMessage = vi.fn();
 const evaluate = vi.fn();
 const getChats = vi.fn();
+const sendSeen = vi.fn();
+const getChatById = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
   evaluate.mockResolvedValue(undefined);
   getChats.mockResolvedValue([{ id: { _serialized: "27947973005491@lid" } }]);
+  sendSeen.mockResolvedValue(true);
+  getChatById.mockResolvedValue({ sendSeen, getContact: vi.fn().mockResolvedValue(null) });
   vi.stubGlobal("__strbxWhatsappWeb", new Map([["strbx-crm", {
     accountId: "strbx-crm",
     organizationId: "org_test",
     state: "ready",
-    client: { sendMessage, getChats, pupPage: { evaluate } },
+    client: { sendMessage, getChats, getChatById, pupPage: { evaluate } },
     crmOutboundIds: new Set(),
     pendingSends: new Set(),
     webChatIdsByPhone: new Map([["573152485340", "27947973005491@lid"]]),
@@ -83,5 +92,21 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     await expect(sendWhatsappWebText("strbx-crm", groupId, "Hola grupo"))
       .rejects.toThrow("No se encontró este grupo en la sesión");
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("marca el chat como visto en WhatsApp Web", async () => {
+    await performWhatsappWebChatAction({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      identity: "573152485340",
+      phone: "573152485340",
+      name: "Cliente",
+      isGroup: false,
+      action: "markRead",
+    });
+
+    expect(getChatById).toHaveBeenCalledWith("27947973005491@lid");
+    expect(getChatById).toHaveBeenCalledOnce();
+    expect(sendSeen).toHaveBeenCalledOnce();
   });
 });

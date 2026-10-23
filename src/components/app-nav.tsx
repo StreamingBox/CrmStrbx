@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, LogOut, X } from "lucide-react";
@@ -73,23 +73,35 @@ export function AppNav({
   const pathname = usePathname();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
+  const unreadRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  async function refetchUnread() {
+  const refetchUnread = useCallback(async () => {
     const res = await fetch("/api/conversations").catch(() => null);
     if (!res?.ok) return;
     const data = (await res.json()) as {
       conversations: { unreadCount: number }[];
     };
     setUnread(data.conversations.reduce((a, c) => a + c.unreadCount, 0));
-  }
+  }, []);
 
   useEffect(() => {
     void refetchUnread();
+  }, [refetchUnread]);
+
+  const scheduleUnreadRefetch = useCallback(() => {
+    if (unreadRefreshTimer.current) return;
+    unreadRefreshTimer.current = setTimeout(() => {
+      unreadRefreshTimer.current = null;
+      void refetchUnread();
+    }, 100);
+  }, [refetchUnread]);
+  useEffect(() => () => {
+    if (unreadRefreshTimer.current) clearTimeout(unreadRefreshTimer.current);
   }, []);
 
   useEvents({
-    onMessageNew: () => void refetchUnread(),
-    onConversationUpdated: () => void refetchUnread(),
+    onMessageNew: scheduleUnreadRefetch,
+    onConversationUpdated: scheduleUnreadRefetch,
   });
 
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };

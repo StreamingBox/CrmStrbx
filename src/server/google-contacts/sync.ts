@@ -239,6 +239,14 @@ function managedBiography(existing: string, notes: string | null): string {
     .join("\n\n");
 }
 
+export function googleContactBiography(
+  existing: string,
+  notes: string | null
+): NonNullable<GooglePerson["biographies"]>[number] | null {
+  const value = managedBiography(existing, notes);
+  return value ? { value, contentType: "TEXT_PLAIN" } : null;
+}
+
 function personForCRM(existing: GooglePerson | null, projection: Projection): GooglePerson {
   const phone = projection.phone!;
   const currentPhones = existing?.phoneNumbers ?? [];
@@ -258,7 +266,7 @@ function personForCRM(existing: GooglePerson | null, projection: Projection): Go
   userDefined.push(...fields.map(([key, value]) => ({ key: `${CRM_FIELD_PREFIX}${key}`, value })));
 
   const oldBiography = existing?.biographies?.[0]?.value ?? "";
-  const biography = managedBiography(oldBiography, projection.contact.notes);
+  const biography = googleContactBiography(oldBiography, projection.contact.notes);
   return {
     ...(existing ?? {}),
     ...(existing?.resourceName ? { resourceName: existing.resourceName } : {}),
@@ -266,7 +274,7 @@ function personForCRM(existing: GooglePerson | null, projection: Projection): Go
     // visible del nombre editable `givenName`.
     names: [{ givenName: projection.label }],
     phoneNumbers,
-    biographies: biography ? [{ value: biography, contentType: "TEXT" }] : [],
+    biographies: biography ? [biography] : [],
     userDefined,
   };
 }

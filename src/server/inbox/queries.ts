@@ -6,6 +6,8 @@ import { conversationWindowPolicy } from "@/server/inbox/window-policy";
 import { contactCountryFlag } from "@/lib/phone-country";
 import { isoDateOrNull } from "@/lib/iso-date";
 import { capabilitiesFor } from "@/server/channels/capabilities";
+import { publish } from "@/server/events/bus";
+import type { Channel } from "@/lib/channels";
 import type { ConversationDto } from "@/lib/types";
 
 async function tagsByConversation(
@@ -332,4 +334,82 @@ export async function updateConversation(
     )
     .limit(1);
   return updated[0] ?? null;
+}
+
+export type UnreadConversationReadTarget = {
+  id: string;
+  unreadCount: number;
+  channel: Channel;
+  whatsappWebAccountId: string | null;
+  identity: string;
+  phone: string | null;
+  name: string;
+  isGroup: boolean;
+};
+
+/** Obtiene solo conversaciones no leídas que pertenecen a esta organización. */
+export async function getUnreadConversationReadTargets(
+  organizationId: string,
+  conversationIds: string[]
+): Promise<UnreadConversationReadTarget[]> {
+  if (conversationIds.length === 0) return [];
+  return getDb()
+    .select({
+      id: schema.conversation.id,
+      unreadCount: schema.conversation.unreadCount,
+      channel: schema.conversation.channel,
+      whatsappWebAccountId: schema.conversation.whatsappWebAccountId,
+      identity: schema.contact.waIdentity,
+      phone: schema.contact.phone,
+      name: schema.contact.name,
+      isGroup: schema.contact.isGroup,
+    })
+    .from(schema.conversation)
+    .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
+    .where(and(
+      eq(schema.conversation.organizationId, organizationId),
+      eq(schema.conversation.isTest, false),
+      inArray(schema.conversation.id, conversationIds),
+      gt(schema.conversation.unreadCount, 0)
+    ));
+}
+
+/** Marca en bloque como leídos solo los contadores que no cambiaron mientras se procesaba WhatsApp. */
+export async function markConversationsRead(
+  organizationId: string,
+  targets: UnreadConversationReadTarget[]
+): Promise<string[]> {
+  if (targets.length === 0) return [];
+  const db = getDb();
+  for (let offset = 0; offset < targets.length; offset += 20) {
+    await Promise.all(targets.slice(offset, offset + 20).map((target) =>
+      db.update(schema.conversation)
+        .set({ unreadCount: 0, updatedAt: new Date() })
+        .where(and(
+          eq(schema.conversation.organizationId, organizationId),
+          eq(schema.conversation.id, target.id),
+          eq(schema.conversation.unreadCount, target.unreadCount)
+        ))
+    ));
+  }
+  const readRows = await db
+    .select({
+      id: schema.conversation.id,
+      unreadCount: schema.conversation.unreadCount,
+    })
+    .from(schema.conversation)
+    .where(and(
+      eq(schema.conversation.organizationId, organizationId),
+      inArray(schema.conversation.id, targets.map((target) => target.id))
+    ));
+  const markedIds = readRows
+    .filter((conversation) => conversation.unreadCount === 0)
+    .map((conversation) => conversation.id);
+  // Un solo SSE hace que todas las bandejas abiertas se refresquen sin
+  // disparar una petición por cada conversación de la selección.
+  publish(organizationId, {
+    type: "conversation.updated",
+    data: { conversation: { updatedIds: targets.map((target) => target.id) } },
+  });
+  return markedIds;
 }

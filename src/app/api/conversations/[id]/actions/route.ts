@@ -108,7 +108,7 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
     });
   };
 
-  let whatsapp = await stateForConversation(session.organizationId, row);
+  let whatsapp: Awaited<ReturnType<typeof stateForConversation>> | null = null;
   let warning: string | undefined;
 
   try {
@@ -123,12 +123,13 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
         break;
       }
       case "toggleArchive": {
-        if (!whatsapp.available) {
-          return apiError(409, "whatsapp_unavailable", whatsapp.reason ?? "WhatsApp Web no está conectado");
-        }
-        const wasArchived = whatsapp.archived ?? false;
         whatsapp = await whatsappAction("toggleArchive");
-        await setConversationSystemMarker(session.organizationId, id, "archived", !wasArchived);
+        await setConversationSystemMarker(
+          session.organizationId,
+          id,
+          "archived",
+          whatsapp.archived ?? !markerIsSet(row.tags, "Archivado")
+        );
         break;
       }
       case "mute8Hours":
@@ -138,9 +139,6 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
       case "togglePin":
       case "toggleBlock":
       case "addContact": {
-        if (!whatsapp.available) {
-          return apiError(409, "whatsapp_unavailable", whatsapp.reason ?? "WhatsApp Web no está conectado");
-        }
         if (row.contact.isGroup && (action === "toggleBlock" || action === "addContact")) {
           return apiError(422, "invalid_chat_action", "Esta opción solo aplica a chats individuales");
         }
@@ -149,19 +147,14 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
       }
       case "markUnread": {
         await updateConversation(session.organizationId, id, { markUnread: true });
-        if (whatsapp.available) {
-          try {
-            whatsapp = await whatsappAction("markUnread");
-          } catch {
-            warning = "Quedó como no leído en el CRM, pero WhatsApp Web no confirmó el cambio";
-          }
+        try {
+          whatsapp = await whatsappAction("markUnread");
+        } catch {
+          warning = "Quedó como no leído en el CRM, pero WhatsApp Web no confirmó el cambio";
         }
         break;
       }
       case "clear": {
-        if (!whatsapp.available) {
-          return apiError(409, "whatsapp_unavailable", whatsapp.reason ?? "WhatsApp Web no está conectado");
-        }
         whatsapp = await whatsappAction("clear");
         const cleared = await clearConversationHistory(session.organizationId, id);
         if (!cleared) return apiError(404, "not_found", "Conversación no encontrada");
@@ -181,7 +174,7 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
   const updated = await getConversation(session.organizationId, id);
   return Response.json({
     ok: true,
-    whatsapp,
+    ...(whatsapp ? { whatsapp } : {}),
     archived: updated ? markerIsSet(updated.tags, "Archivado") : false,
     favorite: updated ? markerIsSet(updated.tags, "Favoritos") : false,
     ...(warning ? { warning } : {}),

@@ -95,6 +95,7 @@ export function ConversationContextMenu({
   const [createOpen, setCreateOpen] = useState(false);
   const [newList, setNewList] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  const initialTagKey = conversation.tags.map((tag) => tag.id).join("|");
 
   const activeTags = useMemo(
     () => tags.filter((tag) => !TAG_MARKERS.has(tag.name.trim().toLowerCase())),
@@ -102,8 +103,8 @@ export function ConversationContextMenu({
   );
   const favorite = state?.favorite ?? conversation.tags.some((tag) => tag.name.toLowerCase() === "favoritos");
   const archived = state?.archived ?? conversation.tags.some((tag) => tag.name.toLowerCase() === "archivado");
-  const whatsappReady = state?.whatsapp.available === true;
-  const disabledTitle = state?.whatsapp.reason ?? "Consultando la sesión de WhatsApp Web…";
+  const whatsappUnavailable = state !== null && !state.whatsapp.available;
+  const disabledTitle = state?.whatsapp.reason ?? "La sesión de WhatsApp Web no está conectada";
 
   useEffect(() => {
     const closeOnPointer = (event: PointerEvent) => {
@@ -127,40 +128,46 @@ export function ConversationContextMenu({
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    void Promise.all([
-      fetch(`/api/conversations/${conversation.id}/actions`, {
-        signal: controller.signal,
-        cache: "no-store",
-      }).then(async (response) => {
+    setState(null);
+    void fetch(`/api/conversations/${conversation.id}/actions`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
         const payload = await response.json().catch(() => null);
         if (!response.ok) throw new Error(errorText(payload, "No se pudo consultar el chat"));
         return payload as State;
-      }),
-      fetch("/api/conversation-tags", {
-        signal: controller.signal,
-        cache: "no-store",
-      }).then(async (response) => {
-        const payload = await response.json().catch(() => null) as { tags?: ConversationTagDto[] } | null;
-        if (!response.ok || !Array.isArray(payload?.tags)) return [];
-        return payload.tags;
-      }),
-    ])
-      .then(([menuState, availableTags]) => {
-        if (controller.signal.aborted) return;
-        setState(menuState);
-        setTags(availableTags);
-        setAssignedTagIds(conversation.tags.map((tag) => tag.id));
+      })
+      .then((menuState) => {
+        if (!controller.signal.aborted) setState(menuState);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : "No se pudo cargar el menú");
+          setError(cause instanceof Error ? cause.message : "No se pudo consultar WhatsApp Web");
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
+    void fetch("/api/conversation-tags", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { tags?: ConversationTagDto[] } | null;
+        if (!response.ok || !Array.isArray(payload?.tags)) return [];
+        return payload.tags;
+      })
+      .then((availableTags) => {
+        if (!controller.signal.aborted) setTags(availableTags);
+      })
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [conversation.id, conversation.tags]);
+  }, [conversation.id]);
+
+  useEffect(() => {
+    setAssignedTagIds(initialTagKey ? initialTagKey.split("|") : []);
+  }, [conversation.id, initialTagKey]);
 
   async function run(action: ConversationMenuAction) {
     setBusy(true);
@@ -280,35 +287,42 @@ export function ConversationContextMenu({
         onPointerDown={(event) => event.stopPropagation()}
         onContextMenu={(event) => event.preventDefault()}
       >
-        {loading && <p className="px-3 py-2 text-xs text-text-3">Consultando WhatsApp Web…</p>}
-        {!loading && !whatsappReady && (
-          <p className="px-3 py-2 text-[11px] leading-snug text-warning-text" role="status">
-            {state?.whatsapp.reason ?? "Sesión de WhatsApp Web no disponible"}
-          </p>
-        )}
+        <p
+          className={cn(
+            "min-h-[30px] px-3 py-2 text-xs leading-snug",
+            whatsappUnavailable ? "text-warning-text" : "text-text-3"
+          )}
+          role="status"
+        >
+          {loading
+            ? "Consultando WhatsApp Web…"
+            : whatsappUnavailable
+              ? state?.whatsapp.reason ?? "Sesión de WhatsApp Web no disponible"
+              : "\u00a0"}
+        </p>
 
         {!conversation.contact.isGroup && (
           <MenuItem
             icon={ContactRound}
             label={state?.whatsapp.savedContact ? "Ya está en contactos" : "Añadir a contactos"}
-            disabled={busy || loading || !whatsappReady || state?.whatsapp.savedContact}
-            title={!whatsappReady ? disabledTitle : undefined}
+            disabled={busy || whatsappUnavailable || state?.whatsapp.savedContact}
+            title={whatsappUnavailable ? disabledTitle : undefined}
             onClick={() => void run("addContact")}
           />
         )}
         <MenuItem
           icon={Archive}
           label={archived ? "Desarchivar chat" : "Archivar chat"}
-          disabled={busy || loading || !whatsappReady}
-          title={!whatsappReady ? disabledTitle : undefined}
+          disabled={busy || whatsappUnavailable}
+          title={whatsappUnavailable ? disabledTitle : undefined}
           onClick={() => void run("toggleArchive")}
         />
         <MenuItem
           icon={state?.whatsapp.muted ? Volume2 : Bell}
           label={state?.whatsapp.muted ? "Activar notificaciones" : "Silenciar notificaciones"}
           arrow={!state?.whatsapp.muted}
-          disabled={busy || loading || !whatsappReady}
-          title={!whatsappReady ? disabledTitle : undefined}
+          disabled={busy || whatsappUnavailable}
+          title={whatsappUnavailable ? disabledTitle : undefined}
           onClick={() => {
             if (state?.whatsapp.muted) void run("unmute");
             else setMuteOpen((open) => !open);
@@ -324,8 +338,8 @@ export function ConversationContextMenu({
         <MenuItem
           icon={Pin}
           label={state?.whatsapp.pinned ? "Desfijar chat" : "Fijar chat"}
-          disabled={busy || loading || !whatsappReady}
-          title={!whatsappReady ? disabledTitle : undefined}
+          disabled={busy || whatsappUnavailable}
+          title={whatsappUnavailable ? disabledTitle : undefined}
           onClick={() => void run("togglePin")}
         />
         <MenuItem icon={MailOpen} label="Marcar como no leído" disabled={busy} onClick={() => void run("markUnread")} />
@@ -388,8 +402,8 @@ export function ConversationContextMenu({
             icon={Ban}
             label={state?.whatsapp.blocked ? "Desbloquear" : "Bloquear"}
             danger={!state?.whatsapp.blocked}
-            disabled={busy || loading || !whatsappReady}
-            title={!whatsappReady ? disabledTitle : undefined}
+            disabled={busy || whatsappUnavailable}
+            title={whatsappUnavailable ? disabledTitle : undefined}
             onClick={() => void run("toggleBlock")}
           />
         )}
@@ -399,8 +413,8 @@ export function ConversationContextMenu({
           icon={MessageSquareOff}
           label="Vaciar chat…"
           danger
-          disabled={busy || loading || !whatsappReady}
-          title={!whatsappReady ? disabledTitle : undefined}
+          disabled={busy || whatsappUnavailable}
+          title={whatsappUnavailable ? disabledTitle : undefined}
           onClick={() => setConfirmClear(true)}
         />
         {canDelete && (
@@ -408,8 +422,8 @@ export function ConversationContextMenu({
             icon={Trash2}
             label="Eliminar chat…"
             danger
-            disabled={busy || loading || !whatsappReady}
-            title={!whatsappReady ? disabledTitle : undefined}
+            disabled={busy || whatsappUnavailable}
+            title={whatsappUnavailable ? disabledTitle : undefined}
             onClick={() => {
               onClose();
               onDelete(conversation);

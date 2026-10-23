@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import {
   Bell,
   BellRing,
+  CheckCheck,
   Inbox,
   Megaphone,
   Search,
@@ -137,6 +138,8 @@ export function ConversationList({
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
+  const [markingRead, setMarkingRead] = useState(false);
+  const [markReadNotice, setMarkReadNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -190,6 +193,7 @@ export function ConversationList({
         : filter === "archived"
           ? archivedInbox
           : filterInboxConversations(normalInbox, kindFilter, unreadOnly);
+  const visibleUnreadCount = visible.filter((conversation) => conversation.unreadCount > 0).length;
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
   // queda, para poder salir de él aunque el contador baje a cero.
@@ -213,6 +217,7 @@ export function ConversationList({
   const multiChannel = channels.length > 1;
 
   function selectFilter(next: FilterChip) {
+    setMarkReadNotice(null);
     if (next === "all") {
       setFilter("all");
       setKindFilter("all");
@@ -227,6 +232,42 @@ export function ConversationList({
       setFilter(next);
       setKindFilter("all");
       setUnreadOnly(false);
+    }
+  }
+
+  async function markVisibleUnreadAsRead() {
+    const conversationIds = visible
+      .filter((conversation) => conversation.unreadCount > 0)
+      .map((conversation) => conversation.id);
+    if (conversationIds.length === 0 || markingRead) return;
+
+    setMarkingRead(true);
+    setMarkReadNotice(null);
+    try {
+      const response = await fetch("/api/conversations/mark-read", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ conversationIds }),
+      });
+      const data = await response.json().catch(() => null) as {
+        marked?: number;
+        whatsappFailures?: number;
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        setMarkReadNotice(data?.error?.message ?? "No se pudieron marcar como leídas.");
+        return;
+      }
+      const marked = typeof data?.marked === "number" ? data.marked : 0;
+      const failures = typeof data?.whatsappFailures === "number" ? data.whatsappFailures : 0;
+      setMarkReadNotice(failures > 0
+        ? `${marked} marcadas en el CRM; ${failures} no se pudieron marcar en WhatsApp.`
+        : `${marked} conversaciones marcadas como leídas.`);
+      onRetry();
+    } catch {
+      setMarkReadNotice("No se pudieron marcar como leídas. Inténtalo de nuevo.");
+    } finally {
+      setMarkingRead(false);
     }
   }
 
@@ -398,6 +439,26 @@ export function ConversationList({
           </select>
         )}
       </div>
+      {unreadOnly && visibleUnreadCount > 0 && (
+        <div className="flex flex-col items-end gap-1 border-b px-4 py-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={markingRead}
+            onClick={() => void markVisibleUnreadAsRead()}
+            title={`Marcar las ${visibleUnreadCount} conversaciones visibles como leídas`}
+            aria-label={`Marcar ${visibleUnreadCount} conversaciones no leídas como leídas`}
+          >
+            <CheckCheck className="h-4 w-4" strokeWidth={1.8} />
+            {markingRead ? "Marcando…" : `Marcar como leídas (${visibleUnreadCount})`}
+          </Button>
+          {markReadNotice && <span role="status" className="text-right text-[11px] text-text-3">{markReadNotice}</span>}
+        </div>
+      )}
+      {markReadNotice && (!unreadOnly || visibleUnreadCount === 0) && (
+        <p role="status" className="border-b px-4 py-2 text-right text-[11px] text-text-3">{markReadNotice}</p>
+      )}
 
       <div className="flex-1 overflow-y-auto">
         {loading ? (
@@ -581,6 +642,7 @@ export function ConversationList({
       </div>
       {contextMenu && conversations.find((conversation) => conversation.id === contextMenu.id) && (
         <ConversationContextMenu
+          key={contextMenu.id}
           conversation={conversations.find((conversation) => conversation.id === contextMenu.id)!}
           x={contextMenu.x}
           y={contextMenu.y}

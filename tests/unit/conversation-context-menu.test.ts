@@ -47,6 +47,19 @@ describe("menú contextual de conversaciones", () => {
     }
   });
 
+  it("permite elegir acciones mientras consulta el estado de WhatsApp", () => {
+    const html = renderMenu(false);
+
+    expect(html).toContain("Consultando WhatsApp Web");
+    for (const label of ["Archivar chat", "Añadir a Favoritos"]) {
+      const labelIndex = html.indexOf(label);
+      const buttonStart = html.lastIndexOf("<button", labelIndex);
+      const buttonEnd = html.indexOf("</button>", labelIndex);
+      expect(buttonStart).toBeGreaterThanOrEqual(0);
+      expect(html.slice(buttonStart, buttonEnd)).not.toMatch(/\sdisabled(?:=|\s|>)/u);
+    }
+  });
+
   it("no muestra acciones exclusivas de contactos individuales en grupos", () => {
     const html = renderMenu(true);
 

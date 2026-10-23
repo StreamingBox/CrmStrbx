@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
@@ -577,6 +577,71 @@ export async function ensureWhatsappWebGroupConversation(input: {
     });
   }
   return conversation.id;
+}
+
+/**
+ * Replica en la bandeja el contador de no leídos que mantiene WhatsApp Web.
+ * Se limita a la organización, línea QR y tipo de chat para no mezclar
+ * conversaciones de otras cuentas/canales.
+ */
+export async function syncWhatsappWebUnreadCount(input: {
+  organizationId: string;
+  whatsappWebAccountId: string;
+  identity: string;
+  phone: string | null;
+  isGroup: boolean;
+  unreadCount: number;
+}): Promise<void> {
+  const unreadCount = Math.max(0, Math.trunc(input.unreadCount));
+  if (!Number.isFinite(unreadCount)) return;
+
+  const db = getDb();
+  const scope = [
+    eq(schema.conversation.organizationId, input.organizationId),
+    eq(schema.conversation.whatsappWebAccountId, input.whatsappWebAccountId),
+    eq(schema.conversation.channel, "whatsapp"),
+    eq(schema.conversation.isTest, false),
+    eq(schema.contact.organizationId, input.organizationId),
+    eq(schema.contact.channel, "whatsapp"),
+    eq(schema.contact.isGroup, input.isGroup),
+  ];
+  const selectMatching = (identityMatcher: ReturnType<typeof eq>) => db
+    .select({
+      id: schema.conversation.id,
+      unreadCount: schema.conversation.unreadCount,
+    })
+    .from(schema.conversation)
+    .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
+    .where(and(...scope, identityMatcher))
+    .limit(2);
+
+  // Priorizar el LID/JID exacto. Solo se recurre al teléfono cuando aún no
+  // hay una coincidencia exacta, como en conversaciones creadas antes de que
+  // WhatsApp migrara la identidad de @c.us a @lid.
+  let matches = await selectMatching(eq(schema.contact.waIdentity, input.identity));
+  if (matches.length === 0 && input.phone && !input.isGroup) {
+    matches = await selectMatching(or(
+      eq(schema.contact.waIdentity, input.phone),
+      eq(schema.contact.phone, input.phone)
+    )!);
+  }
+  // Una coincidencia ambigua no debe modificar hilos ajenos por teléfono.
+  const match = matches[0];
+  if (matches.length !== 1 || !match || match.unreadCount === unreadCount) return;
+
+  const conversationId = match.id;
+  await db
+    .update(schema.conversation)
+    .set({ unreadCount, updatedAt: new Date() })
+    .where(and(
+      eq(schema.conversation.organizationId, input.organizationId),
+      eq(schema.conversation.id, conversationId),
+      eq(schema.conversation.whatsappWebAccountId, input.whatsappWebAccountId)
+    ));
+  publish(input.organizationId, {
+    type: "conversation.updated",
+    data: { conversation: { id: conversationId } },
+  });
 }
 
 export async function ingestInboundMessage(input: {

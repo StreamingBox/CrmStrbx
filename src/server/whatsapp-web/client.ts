@@ -21,6 +21,7 @@ import {
   ensureWhatsappWebGroupConversation,
   ingestInboundMessage,
   ingestManualOutboundMessage,
+  syncWhatsappWebUnreadCount,
   type MediaInput,
 } from "@/server/inbox/ingest";
 import {
@@ -80,6 +81,7 @@ export type WhatsappWebChatAction =
   | "muteForever"
   | "unmute"
   | "togglePin"
+  | "markRead"
   | "markUnread"
   | "toggleBlock"
   | "addContact"
@@ -214,45 +216,70 @@ export async function performWhatsappWebChatAction(input: {
   }
 
   const client = current.client;
-  const chatId = await resolveWebChatId(
-    current,
-    client,
-    whatsappWebRecipient(input.identity, input.phone, input.isGroup)
-  );
+  // El ID del grupo ya se obtuvo de una conversación asociada a esta cuenta;
+  // para marcar vistos no hace falta volver a descargar toda la lista de chats.
+  const chatId = input.action === "markRead" && input.isGroup
+    ? input.identity
+    : await resolveWebChatId(
+        current,
+        client,
+        whatsappWebRecipient(input.identity, input.phone, input.isGroup)
+      );
   const chat = await client.getChatById(chatId);
   const contact = input.isGroup ? null : await chat.getContact().catch(() => null);
+  const result: WhatsappWebChatState = {
+    available: true,
+    archived: chat.archived,
+    muted: chat.isMuted,
+    pinned: chat.pinned,
+    blocked: contact?.isBlocked ?? false,
+    savedContact: contact?.isMyContact ?? false,
+  };
 
   switch (input.action) {
-    case "toggleArchive":
-      if (chat.archived) await chat.unarchive();
-      else await chat.archive();
+    case "toggleArchive": {
+      result.archived = !chat.archived;
+      if (result.archived) await chat.archive();
+      else await chat.unarchive();
       break;
+    }
     case "mute8Hours":
       await chat.mute(new Date(Date.now() + 8 * 60 * 60 * 1000));
+      result.muted = true;
       break;
     case "muteOneWeek":
       await chat.mute(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+      result.muted = true;
       break;
     case "muteForever":
       await chat.mute();
+      result.muted = true;
       break;
     case "unmute":
       await chat.unmute();
+      result.muted = false;
       break;
     case "togglePin":
       if (chat.pinned) {
         await chat.unpin();
+        result.pinned = false;
       } else if (!(await chat.pin())) {
         throw new Error("WhatsApp no permitió fijar el chat; puede que ya tengas el máximo de chats fijados");
+      } else {
+        result.pinned = true;
       }
+      break;
+    case "markRead":
+      await chat.sendSeen();
       break;
     case "markUnread":
       await chat.markUnread();
       break;
     case "toggleBlock":
       if (!contact) throw new Error("No se puede bloquear un grupo");
-      if (contact.isBlocked) await contact.unblock();
-      else await contact.block();
+      result.blocked = !contact.isBlocked;
+      if (result.blocked) await contact.block();
+      else await contact.unblock();
       break;
     case "addContact": {
       if (!contact || input.isGroup) throw new Error("Solo se pueden guardar contactos individuales");
@@ -264,6 +291,7 @@ export async function performWhatsappWebChatAction(input: {
         parts[0] ?? "Contacto",
         parts.slice(1).join(" ")
       );
+      result.savedContact = true;
       break;
     }
     case "clear":
@@ -274,7 +302,7 @@ export async function performWhatsappWebChatAction(input: {
       return { available: true };
   }
 
-  return whatsappWebChatState(input);
+  return result;
 }
 
 function whatsappWebRecipient(
@@ -414,12 +442,20 @@ export async function startWhatsappWeb(
       }).then(() => {
         if (current.client !== client) return;
         current.state = "ready";
-        void syncWhatsappWebGroups(current, client).catch((error: unknown) => {
-          console.warn(
-            `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
-            error instanceof Error ? error.message : error
-          );
-        });
+        void (async () => {
+          await syncWhatsappWebGroups(current, client).catch((error: unknown) => {
+            console.warn(
+              `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
+              error instanceof Error ? error.message : error
+            );
+          });
+          await syncWhatsappWebUnreadCounts(current, client).catch((error: unknown) => {
+            console.warn(
+              `[whatsapp-web] no se pudieron sincronizar los no leídos de ${accountId}:`,
+              error instanceof Error ? error.message : error
+            );
+          });
+        })();
         void syncWhatsappWebProfilePictures(current, client).catch(() => {
           console.warn(`[whatsapp-web] no se pudieron sincronizar algunas fotos de ${accountId}`);
         });
@@ -459,6 +495,15 @@ export async function startWhatsappWeb(
     }
     void ingestWebMessage(current, message, receivedAt).catch((error: unknown) => {
       console.error("[whatsapp-web] no se pudo ingresar el mensaje:", error);
+    });
+  });
+  client.on("unread_count", (chat) => {
+    if (current.client !== client || current.state !== "ready") return;
+    void syncWhatsappWebChatUnreadCount(current, client, chat).catch((error: unknown) => {
+      console.warn(
+        `[whatsapp-web] no se pudo sincronizar el estado leído de ${chat.id._serialized}:`,
+        error instanceof Error ? error.message : error
+      );
     });
   });
   client.on("message_create", (message) => {
@@ -751,6 +796,49 @@ async function syncWhatsappWebGroups(
     synced += results.filter(Boolean).length;
   }
   console.info(`[whatsapp-web] ${synced} grupos sincronizados en ${current.accountId}`);
+}
+
+async function syncWhatsappWebUnreadCounts(
+  current: Runtime,
+  client: Client
+): Promise<void> {
+  if (!current.organizationId || current.client !== client) return;
+  const chats = await client.getChats();
+  // Lotes limitados para evitar consultas simultáneas masivas al reconectar.
+  for (let offset = 0; offset < chats.length; offset += 10) {
+    if (current.client !== client) return;
+    await Promise.all(chats.slice(offset, offset + 10).map(async (chat) => {
+      try {
+        await syncWhatsappWebChatUnreadCount(current, client, chat);
+      } catch (error) {
+        console.warn(
+          `[whatsapp-web] no se pudo sincronizar el contador de ${chat.id._serialized}:`,
+          error instanceof Error ? error.message : error
+        );
+      }
+    }));
+  }
+}
+
+async function syncWhatsappWebChatUnreadCount(
+  current: Runtime,
+  client: Client,
+  chat: Awaited<ReturnType<Client["getChats"]>>[number]
+): Promise<void> {
+  if (!current.organizationId || current.client !== client) return;
+  const chatId = chat.id._serialized;
+  const resolved = chat.isGroup
+    ? { identity: chatId, phone: null }
+    : await webIdentityFromMessage(client, chatId, null);
+  if (!resolved || current.client !== client) return;
+  await syncWhatsappWebUnreadCount({
+    organizationId: current.organizationId,
+    whatsappWebAccountId: current.accountId,
+    identity: resolved.identity,
+    phone: resolved.phone,
+    isGroup: chat.isGroup,
+    unreadCount: chat.unreadCount,
+  });
 }
 
 async function resolveWebChatId(

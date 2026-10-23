@@ -28,7 +28,7 @@ export type GooglePerson = {
   };
   names?: { givenName?: string; displayName?: string; [key: string]: unknown }[];
   phoneNumbers?: GooglePhone[];
-  biographies?: { value?: string; contentType?: string; [key: string]: unknown }[];
+  biographies?: { value?: string; contentType?: "TEXT_PLAIN" | "TEXT_HTML"; [key: string]: unknown }[];
   userDefined?: { key?: string; value?: string; [key: string]: unknown }[];
 };
 

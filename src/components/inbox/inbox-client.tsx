@@ -153,6 +153,7 @@ export function InboxClient({
     }
   }, [playIncomingChatSound]);
   const lastFetchRef = useRef<string | null>(null);
+  const conversationRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tmpSeq = useRef(0);
   // Los envíos salen en fila: el compositor ya no espera, pero WhatsApp debe
   // recibir "hola" antes que el renglón siguiente. Sin esta cadena, dos POST
@@ -179,6 +180,17 @@ export function InboxClient({
     } catch {
       setConversationLoadError(true);
     }
+  }, []);
+
+  const scheduleConversationRefetch = useCallback(() => {
+    if (conversationRefreshTimer.current) return;
+    conversationRefreshTimer.current = setTimeout(() => {
+      conversationRefreshTimer.current = null;
+      void refetchConversations();
+    }, 100);
+  }, [refetchConversations]);
+  useEffect(() => () => {
+    if (conversationRefreshTimer.current) clearTimeout(conversationRefreshTimer.current);
   }, []);
 
   const refetchMessages = useCallback(async (conversationId: string, replace = false) => {
@@ -290,7 +302,7 @@ export function InboxClient({
       }));
     },
     onConversationUpdated: ({ conversation }) => {
-      void refetchConversations();
+      scheduleConversationRefetch();
       const updatedId = (conversation as { id?: string } | null)?.id;
       // Los eventos de otros chats/grupos no deben cancelar la carga actual.
       if (updatedId && updatedId === selectedIdRef.current) {
