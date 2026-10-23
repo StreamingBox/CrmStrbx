@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { filterInboxConversations } from "@/lib/inbox-filters";
 
 const conversations = [
-  { id: "chat-read", contact: { isGroup: false }, unreadCount: 0 },
-  { id: "chat-unread", contact: { isGroup: false }, unreadCount: 2 },
-  { id: "group-read", contact: { isGroup: true }, unreadCount: 0 },
-  { id: "group-unread", contact: { isGroup: true }, unreadCount: 1 },
+  { id: "chat-read", contact: { isGroup: false }, unreadCount: 0, tags: [{ id: "vip" }] },
+  { id: "chat-unread", contact: { isGroup: false }, unreadCount: 2, tags: [{ id: "reseller" }] },
+  { id: "group-read", contact: { isGroup: true }, unreadCount: 0, tags: [{ id: "vip" }] },
+  { id: "group-unread", contact: { isGroup: true }, unreadCount: 1, tags: [] },
 ];
 
 describe("filtros combinables de la bandeja", () => {
@@ -30,6 +30,21 @@ describe("filtros combinables de la bandeja", () => {
 
   it("sin activar No leídas conserva leídas y no leídas del tipo elegido", () => {
     expect(filterInboxConversations(conversations, "groups", false).map((item) => item.id)).toEqual([
+      "group-read",
+      "group-unread",
+    ]);
+  });
+
+  it("combina etiqueta, tipo y no leídas; con varias etiquetas acepta cualquiera", () => {
+    expect(filterInboxConversations(conversations, "chats", true, ["vip", "reseller"]).map((item) => item.id)).toEqual([
+      "chat-unread",
+    ]);
+  });
+
+  it("no altera los resultados cuando no hay etiquetas seleccionadas", () => {
+    expect(filterInboxConversations(conversations, "all", false, []).map((item) => item.id)).toEqual([
+      "chat-read",
+      "chat-unread",
       "group-read",
       "group-unread",
     ]);
