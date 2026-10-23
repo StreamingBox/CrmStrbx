@@ -26,7 +26,9 @@ export default function LoginPage() {
       setError(
         err.status === 429
           ? "Demasiados intentos. Espera unos minutos."
-          : "Correo o contraseña incorrectos."
+          : err.status >= 500
+            ? "El servicio de inicio de sesión tuvo un error. Intenta de nuevo."
+            : "Correo o contraseña incorrectos."
       );
       return;
     }

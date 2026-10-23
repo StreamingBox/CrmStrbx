@@ -46,7 +46,9 @@ function createAuth() {
     baseURL: env.APP_BASE_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(), {
-      provider: "pg",
+      // La app usa el driver MariaDB/MySQL; "pg" hacía que Better Auth
+      // llamara .returning() sobre consultas MySQL y devolviera HTTP 500.
+      provider: "mysql",
       schema: {
         user: schema.user,
         session: schema.session,
