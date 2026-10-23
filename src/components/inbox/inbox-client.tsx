@@ -647,8 +647,8 @@ export function InboxClient({
                   className="shrink-0 px-2.5 md:px-3"
                   aria-label={`Vender una cuenta a ${selected.contact.name || "este contacto"}`}
                   title={
-                    !selected.contact.phone
-                      ? "Abrir venta; no se podrá confirmar sin un teléfono de destino"
+                    !(selected.contact.whatsappAddressAvailable ?? Boolean(selected.contact.phone))
+                      ? "Abrir venta; este chat no tiene un destino de WhatsApp utilizable"
                       : selected.windowPolicyApplies && !selected.windowOpen
                         ? "Abrir venta; no se podrá confirmar mientras la ventana de WhatsApp esté cerrada"
                       : "Vender una cuenta y enviar los datos a este chat"

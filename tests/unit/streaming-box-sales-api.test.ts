@@ -4,6 +4,7 @@ import {
   currentUser,
   getAvailableInventory,
   getAvailableInventoryCount,
+  inventoryUsesFallback,
   login,
   sellInventoryAccount,
   StreamingBoxApiError,
@@ -91,6 +92,26 @@ describe("conector de ventas a Streaming Box", () => {
 
     const [url] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("https://strbx.com.co/api/admin/sales/inventory?platformId=42&page=1&limit=20");
+  });
+
+  it("normaliza los indicadores de equivalencia y prioridad sin tratar 'false' como verdadero", async () => {
+    fetchMock.mockResolvedValueOnce(json({
+      items: [
+        { id: 1, platform_id: 42, platform_name: "Netflix", status: "available", sale_priority: "0", used_fallback: "false" },
+        { id: 2, platform_id: 43, platform_name: "Netflix Internacional", status: "available", sale_priority: "1", used_fallback: "1" },
+      ],
+      total: 2,
+      page: 1,
+      totalPages: 1,
+    }));
+
+    const result = await getAvailableInventory(42);
+    expect(result.items.map(({ sale_priority, used_fallback }) => ({ sale_priority, used_fallback }))).toEqual([
+      { sale_priority: false, used_fallback: false },
+      { sale_priority: true, used_fallback: true },
+    ]);
+    expect(inventoryUsesFallback(result.items[0]!, 42)).toBe(false);
+    expect(inventoryUsesFallback(result.items[1]!, 42)).toBe(true);
   });
 
   it("no reintenta una venta tras un error 5xx", async () => {

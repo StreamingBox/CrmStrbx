@@ -32,6 +32,7 @@ import {
   type StreamingBoxPrice,
   type StreamingBoxSession,
   type StreamingBoxSaleResult,
+  inventoryUsesFallback,
 } from "@/lib/streaming-box-sales/api";
 import { isAuthorizedSalesOperator } from "@/lib/streaming-box-sales/operator";
 
@@ -358,10 +359,11 @@ export function ConversationSaleDialog({
   if (!open) return null;
 
   const title = conversation.contact.name || "este contacto";
-  const canDeliver = Boolean(conversation.contact.phone) &&
+  const whatsappAddressAvailable = conversation.contact.whatsappAddressAvailable ?? Boolean(conversation.contact.phone);
+  const canDeliver = whatsappAddressAvailable &&
     (!conversation.windowPolicyApplies || conversation.windowOpen);
   const selectedAccountUsesFallback = Boolean(
-    selectedAccount && selectedPlatform && selectedAccount.platform_id !== selectedPlatform.id
+    selectedAccount && selectedPlatform && inventoryUsesFallback(selectedAccount, selectedPlatform.id)
   );
 
   return (
@@ -588,8 +590,12 @@ export function ConversationSaleDialog({
                         >
                           <span>
                             Cuenta #{account.id}
-                            {account.used_fallback ? <span className="ml-2 text-xs text-muted-foreground">Equivalencia: {account.platform_name}</span> : null}
-                            {!account.used_fallback && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
+                            {inventoryUsesFallback(account, selectedPlatform?.id ?? Number(platformId)) ? (
+                              <span className="ml-2 text-xs text-amber-700">
+                                Equivalencia: {account.platform_name || `plataforma #${account.platform_id}`}
+                              </span>
+                            ) : null}
+                            {!inventoryUsesFallback(account, selectedPlatform?.id ?? Number(platformId)) && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
                           </span>
                           {accountId === String(account.id) && <CheckCircle2 className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
                         </button>
@@ -607,7 +613,7 @@ export function ConversationSaleDialog({
                   )}
                   {selectedAccountUsesFallback && selectedAccount && (
                     <p className="mt-2 text-xs text-amber-700">
-                      No hay stock directo de {selectedPlatform?.name}; se entregará {selectedAccount.platform_name}, configurada como equivalencia para este producto.
+                      No hay stock directo de {selectedPlatform?.name}. Se entregará {selectedAccount.platform_name || `plataforma #${selectedAccount.platform_id}`} como equivalencia y se cobrará el plan de {selectedPlatform?.name} ({selectedPrice?.duration_name} · {selectedPrice ? money(selectedPrice.price, selectedPrice.currency) : ""}).
                     </p>
                   )}
                 </div>
@@ -616,9 +622,10 @@ export function ConversationSaleDialog({
 
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               <p className="font-medium">Destino</p>
-              <p className="mt-1">{title} · {conversation.contact.phone ? formatPhone(conversation.contact.phone) : "sin número"}</p>
-              {!conversation.contact.phone && <p className="mt-2 text-xs text-destructive">Este chat no tiene un teléfono asociado, así que no se puede completar una entrega.</p>}
-              {conversation.contact.phone && conversation.windowPolicyApplies && !conversation.windowOpen && <p className="mt-2 text-xs text-destructive">La ventana de WhatsApp está cerrada. Puedes preparar la venta, pero no se confirma ni se cobra hasta que se pueda enviar la entrega por este chat.</p>}
+              <p className="mt-1">{title} · {conversation.contact.phone ? formatPhone(conversation.contact.phone) : whatsappAddressAvailable ? "chat de WhatsApp" : "sin destino de WhatsApp"}</p>
+              {!conversation.contact.phone && whatsappAddressAvailable && <p className="mt-2 text-xs text-muted-foreground">El número no está visible en el CRM; la entrega se enviará a la identidad segura de esta conversación.</p>}
+              {!whatsappAddressAvailable && <p className="mt-2 text-xs text-destructive">Este chat no tiene un teléfono ni una identidad de WhatsApp utilizable, así que no se cobrará la venta.</p>}
+              {whatsappAddressAvailable && conversation.windowPolicyApplies && !conversation.windowOpen && <p className="mt-2 text-xs text-destructive">La ventana de WhatsApp está cerrada. Puedes preparar la venta, pero no se confirma ni se cobra hasta que se pueda enviar la entrega por este chat.</p>}
             </div>
 
             <div className="flex justify-end gap-2 border-t pt-3">
@@ -659,7 +666,12 @@ export function ConversationSaleDialog({
               <div>
                 <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
                 <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
-                {saleResult.usedFallback && saleResult.deliveredPlatformName && <p className="mt-1">Equivalencia entregada: {saleResult.deliveredPlatformName}.</p>}
+                {(saleResult.usedFallback || selectedAccountUsesFallback) && (
+                  <p className="mt-1">
+                    Equivalencia entregada: {saleResult.deliveredPlatformName || selectedAccount?.platform_name || `plataforma #${saleResult.deliveredPlatformId ?? selectedAccount?.platform_id}`}.
+                    {selectedPlatform && selectedPrice && <> Se cobró {selectedPlatform.name} · {selectedPrice.duration_name} · {money(selectedPrice.price, selectedPrice.currency)}.</>}
+                  </p>
+                )}
               </div>
             </div>
             {deliverySent ? (

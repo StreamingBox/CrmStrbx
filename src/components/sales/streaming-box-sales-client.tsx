@@ -26,6 +26,7 @@ import {
   searchUsers,
   sellInventoryAccount,
   StreamingBoxApiError,
+  inventoryUsesFallback,
   type StreamingBoxInventoryAccount,
   type StreamingBoxPlatform,
   type StreamingBoxPrice,
@@ -168,6 +169,9 @@ export function StreamingBoxSalesClient() {
     );
   }, [prices, selectedPlatformId, selectedUser]);
   const selectedAccount = inventory.find((item) => String(item.id) === selectedAccountId) ?? null;
+  const selectedAccountUsesFallback = Boolean(
+    selectedAccount && inventoryUsesFallback(selectedAccount, Number(selectedPlatformId))
+  );
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -523,8 +527,8 @@ export function StreamingBoxSalesClient() {
                         >
                           <span>
                             <strong>Inventario #{account.id}</strong>
-                            {account.used_fallback ? <span className="ml-2 text-xs text-muted-foreground">Equivalencia: {account.platform_name}</span> : null}
-                            {!account.used_fallback && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
+                            {inventoryUsesFallback(account, Number(selectedPlatformId)) ? <span className="ml-2 text-xs text-amber-700">Equivalencia: {account.platform_name || `plataforma #${account.platform_id}`}</span> : null}
+                            {!inventoryUsesFallback(account, Number(selectedPlatformId)) && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
                           </span>
                           {selectedAccountId === String(account.id) && <Check className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
                         </button>
@@ -558,6 +562,12 @@ export function StreamingBoxSalesClient() {
             </CardHeader>
             <CardContent>
               <p className="text-sm">La API confirmó la venta. Nuevo saldo reportado: {money(saleResult.newBalance, selectedUser?.currency || "COP")}.</p>
+              {(saleResult.usedFallback || selectedAccountUsesFallback) && (
+                <p className="mt-2 text-sm text-amber-700">
+                  Equivalencia entregada: {saleResult.deliveredPlatformName || selectedAccount?.platform_name || `plataforma #${saleResult.deliveredPlatformId ?? selectedAccount?.platform_id}`}.
+                  {selectedPrice && <> Se cobró {selectedPrice.platform_name} · {selectedPrice.duration_name} · {money(selectedPrice.price, selectedPrice.currency)}.</>}
+                </p>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => setDeliveryVisible((visible) => !visible)}>
                   {deliveryVisible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
@@ -596,7 +606,7 @@ export function StreamingBoxSalesClient() {
             </div>
             <dl className="mt-5 space-y-2 rounded-lg bg-muted/50 p-4 text-sm">
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cliente</dt><dd className="text-right font-medium">{selectedUser.name || selectedUser.email} · #{selectedUser.id}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cuenta</dt><dd className="text-right font-medium">Inventario #{selectedAccount.id}{selectedAccount.maskedEmail ? ` · ${selectedAccount.maskedEmail}` : ""}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cuenta</dt><dd className="text-right font-medium">Inventario #{selectedAccount.id}{selectedAccountUsesFallback ? ` · equivalencia: ${selectedAccount.platform_name || `plataforma #${selectedAccount.platform_id}`}` : selectedAccount.maskedEmail ? ` · ${selectedAccount.maskedEmail}` : ""}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Plataforma y plan</dt><dd className="text-right font-medium">{selectedPrice.platform_name} · {selectedPrice.duration_name} ({selectedPrice.days} días)</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cobro</dt><dd className="text-right font-bold">{money(selectedPrice.price, selectedPrice.currency)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Saldo antes</dt><dd className="text-right">{money(selectedUser.balance, selectedUser.currency)}</dd></div>
