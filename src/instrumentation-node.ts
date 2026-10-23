@@ -7,7 +7,7 @@ import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
 import { googleContactsEnabled } from "@/server/google-contacts/flag";
 import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync";
 
-let googleContactsTimer: ReturnType<typeof setInterval> | null = null;
+let googleContactsTimer: ReturnType<typeof setTimeout> | null = null;
 let googleContactsWorkerBusy = false;
 
 /**
@@ -127,15 +127,20 @@ export function startGoogleContactsSyncWorker(): void {
   const run = async () => {
     if (googleContactsWorkerBusy) return;
     googleContactsWorkerBusy = true;
+    let nextDelay = 60_000;
     try {
-      await reconcileConnectedGoogleContacts();
+      nextDelay = await reconcileConnectedGoogleContacts();
     } catch {
       console.error("[google-contacts] no se pudo completar la revisión periódica");
     } finally {
       googleContactsWorkerBusy = false;
+      googleContactsTimer = setTimeout(() => {
+        googleContactsTimer = null;
+        void run();
+      }, nextDelay);
+      googleContactsTimer.unref?.();
     }
   };
   void run();
-  googleContactsTimer = setInterval(() => void run(), 60 * 60 * 1000);
-  console.log("[boot] sincronización automática CRM → Google Contacts activa (cada hora)");
+  console.log("[boot] sincronización automática CRM → Google Contacts activa");
 }
