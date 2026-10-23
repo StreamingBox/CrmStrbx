@@ -1,0 +1,238 @@
+const API_BASE = "https://strbx.com.co/api";
+
+type ApiOptions = RequestInit & { headers?: HeadersInit };
+
+export class StreamingBoxApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null = null
+  ) {
+    super(message);
+    this.name = "StreamingBoxApiError";
+  }
+}
+
+export type StreamingBoxUser = {
+  id: number | string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  balance: number | string;
+  currency: string;
+};
+
+export type StreamingBoxSession = {
+  user: Pick<StreamingBoxUser, "id" | "name" | "email" | "role" | "currency">;
+};
+
+export type StreamingBoxPlatform = {
+  id: number;
+  name: string;
+  is_active?: boolean | number | string;
+  status?: string;
+};
+
+export type StreamingBoxPrice = {
+  id: number;
+  platform_id: number;
+  platform_name: string;
+  duration_id: number;
+  duration_name: string;
+  days: number;
+  price: number | string;
+  currency: string;
+  is_active: boolean | number | string;
+};
+
+export type StreamingBoxInventoryAccount = {
+  id: number;
+  platform_id: number;
+  platform_name: string;
+  status: string;
+  sale_priority: boolean;
+  maskedEmail: string | null;
+};
+
+export type StreamingBoxSaleResult = {
+  ok: boolean;
+  orderId: number;
+  orderCode: string;
+  subscriptionId: number;
+  deliveryMessage: string;
+  newBalance: number | string;
+};
+
+type Page<T> = { items: T[]; total: number; page: number; totalPages: number };
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API_BASE}/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiOptions = {},
+  retryAfterRefresh = true
+): Promise<T> {
+  let response: Response;
+  try {
+    const headers = new Headers(options.headers);
+    if (options.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      credentials: "include",
+      cache: "no-store",
+      headers,
+    });
+  } catch {
+    throw new StreamingBoxApiError(
+      "No se pudo conectar con Streaming Box. Revisa que la API esté disponible y permita el origen https://crm.strbx.com.co (CORS)."
+    );
+  }
+
+  const canRefresh =
+    response.status === 401 &&
+    retryAfterRefresh &&
+    path !== "/auth/login" &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/logout" &&
+    options.method !== "POST";
+  if (canRefresh && (await refreshSession())) {
+    return apiRequest<T>(path, options, false);
+  }
+
+  const data = (await response.json().catch(() => ({}))) as {
+    message?: unknown;
+  };
+  if (!response.ok) {
+    const message =
+      typeof data.message === "string" && data.message.trim()
+        ? data.message
+        : `La API respondió ${response.status}.`;
+    throw new StreamingBoxApiError(message, response.status);
+  }
+  return data as T;
+}
+
+export function login(email: string, password: string) {
+  return apiRequest<{ ok: boolean; user: StreamingBoxSession["user"] }>(
+    "/auth/login",
+    { method: "POST", body: JSON.stringify({ email, password }) },
+    false
+  );
+}
+
+export function currentUser() {
+  return apiRequest<StreamingBoxSession>("/auth/me");
+}
+
+export function logout() {
+  return apiRequest<{ ok: boolean }>("/auth/logout", { method: "POST" }, false);
+}
+
+export async function searchUsers(query: string) {
+  const params = new URLSearchParams({ q: query, status: "active", page: "1", limit: "20" });
+  const page = await apiRequest<Page<StreamingBoxUser>>(`/admin/users?${params}`);
+  return page.items
+    .filter((user) => user.status === "active")
+    .map((user) => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      balance: user.balance,
+      currency: user.currency,
+    }));
+}
+
+export async function getPlatforms() {
+  const platforms = await apiRequest<Record<string, unknown>[]>("/admin/platforms");
+  return platforms.map((platform) => ({
+    id: Number(platform.id),
+    name: String(platform.name || ""),
+    is_active: platform.is_active as StreamingBoxPlatform["is_active"],
+    status: typeof platform.status === "string" ? platform.status : undefined,
+  } satisfies StreamingBoxPlatform));
+}
+
+export async function getPrices() {
+  const prices = await apiRequest<Record<string, unknown>[]>("/admin/prices");
+  return prices.map((price) => ({
+    id: Number(price.id),
+    platform_id: Number(price.platform_id),
+    platform_name: String(price.platform_name || ""),
+    duration_id: Number(price.duration_id),
+    duration_name: String(price.duration_name || ""),
+    days: Number(price.days),
+    price: price.price as number | string,
+    currency: String(price.currency || "COP"),
+    is_active: price.is_active as StreamingBoxPrice["is_active"],
+  } satisfies StreamingBoxPrice));
+}
+
+function maskEmail(value: unknown): string | null {
+  if (typeof value !== "string" || !value.includes("@")) return null;
+  const [local = "", domain = ""] = value.split("@", 2);
+  const visible = local.length <= 2 ? `${local.slice(0, 1)}…` : `${local.slice(0, 1)}•••${local.slice(-1)}`;
+  return `${visible}@${domain}`;
+}
+
+export async function getAvailableInventory(platformId: number, pageNumber = 1) {
+  const params = new URLSearchParams({
+    status: "available",
+    platformId: String(platformId),
+    page: String(pageNumber),
+    limit: "20",
+  });
+  const page = await apiRequest<Page<Record<string, unknown>>>(`/admin/inventory?${params}`);
+  // El endpoint también devuelve contraseña, PIN y secreto 2FA. Nunca los
+  // guardamos en el estado React: solo conservamos campos necesarios para
+  // seleccionar la fila y una etiqueta de email enmascarada.
+  return {
+    total: page.total,
+    page: page.page,
+    totalPages: page.totalPages,
+    items: page.items.map((item) => ({
+      id: Number(item.id),
+      platform_id: Number(item.platform_id),
+      platform_name: String(item.platform_name || ""),
+      status: String(item.status || ""),
+      sale_priority: Boolean(item.sale_priority),
+      maskedEmail: maskEmail(item.email),
+    } satisfies StreamingBoxInventoryAccount)),
+  };
+}
+
+export function sellInventoryAccount(
+  accountId: number,
+  userId: number | string,
+  platformPriceId: number
+) {
+  // No reintentar ventas automáticamente, ni siquiera tras un 401: si hay un
+  // resultado ambiguo, el operador debe verificar Pedidos antes de repetir.
+  return apiRequest<StreamingBoxSaleResult>(
+    `/admin/inventory/${accountId}/sell`,
+    {
+      method: "POST",
+      body: JSON.stringify({ userId, platformPriceId }),
+    },
+    false
+  );
+}

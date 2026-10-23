@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  apiRequest,
+  currentUser,
+  login,
+  sellInventoryAccount,
+  StreamingBoxApiError,
+} from "@/lib/streaming-box-sales/api";
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("conector de ventas a Streaming Box", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("usa cookies del navegador para login y nunca guarda credenciales", async () => {
+    fetchMock.mockResolvedValueOnce(json({ ok: true, user: { role: "admin" } }));
+    await login("admin@example.com", "secret-value");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://strbx.com.co/api/auth/login");
+    expect(init?.credentials).toBe("include");
+    expect(init?.cache).toBe("no-store");
+    expect(init?.body).toBe(JSON.stringify({ email: "admin@example.com", password: "secret-value" }));
+  });
+
+  it("refresca una sola vez la sesión y repite una lectura protegida", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ message: "No autorizado" }, 401))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ user: { role: "admin" } }));
+
+    const result = await currentUser();
+    expect(result.user.role).toBe("admin");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://strbx.com.co/api/auth/me",
+      "https://strbx.com.co/api/auth/refresh",
+      "https://strbx.com.co/api/auth/me",
+    ]);
+    expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === "include")).toBe(true);
+  });
+
+  it("no reintenta una venta ante un 401; exige validación del operador", async () => {
+    fetchMock.mockResolvedValueOnce(json({ message: "No autorizado" }, 401));
+
+    await expect(sellInventoryAccount(19, 57, 8)).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://strbx.com.co/api/admin/inventory/19/sell");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ userId: 57, platformPriceId: 8 }));
+  });
+
+  it("no reintenta una venta tras un error 5xx", async () => {
+    fetchMock.mockResolvedValueOnce(json({ message: "Error interno." }, 500));
+    await expect(sellInventoryAccount(19, 57, 8)).rejects.toBeInstanceOf(StreamingBoxApiError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("traduce una falla de CORS/red sin exponer detalles técnicos", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(apiRequest("/admin/platforms")).rejects.toMatchObject({
+      status: null,
+      message: expect.stringContaining("CORS"),
+    });
+  });
+});

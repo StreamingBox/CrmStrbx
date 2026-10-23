@@ -28,6 +28,7 @@ export function AppShell({
   theme,
   commit,
   agenda = false,
+  streamingBoxSales = false,
   kicker,
   aviso = null,
   children,
@@ -40,6 +41,8 @@ export function AppShell({
   commit?: ResolvedCommit;
   /** 015 — ¿esta instancia tiene agenda? Lo decide el servidor. */
   agenda?: boolean;
+  /** 049 — integración de ventas opcional. */
+  streamingBoxSales?: boolean;
   /** 028 — La etiqueta bajo el logo (`navKicker`). */
   kicker?: string;
   /**
@@ -89,6 +92,7 @@ export function AppShell({
         role={role}
         theme={theme}
         agenda={agenda}
+        streamingBoxSales={streamingBoxSales}
         kicker={kicker}
         open={navOpen}
         onClose={() => setNavOpen(false)}

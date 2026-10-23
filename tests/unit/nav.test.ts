@@ -37,6 +37,12 @@ describe("barra lateral agrupada", () => {
     expect(trabajo!.items.at(-1)!.href).toBe("/bookings");
   });
 
+  it("Ventas solo aparece con bandera activa y rol de configuración", () => {
+    expect(appNavGroups({ streamingBoxSales: true, role: "owner" })[0]!.items.map((i) => i.href)).toContain("/sales");
+    expect(appNavGroups({ streamingBoxSales: false, role: "owner" })[0]!.items.map((i) => i.href)).not.toContain("/sales");
+    expect(appNavGroups({ streamingBoxSales: true, role: "member" })[0]!.items.map((i) => i.href)).not.toContain("/sales");
+  });
+
   it("la guía de inicio abre el grupo Agente solo para quien configura", () => {
     for (const role of ["owner", "admin"]) {
       const agente = appNavGroups({ role })[1]!;

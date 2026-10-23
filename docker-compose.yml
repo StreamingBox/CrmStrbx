@@ -55,6 +55,7 @@ services:
       AGENDA: ${AGENDA:-}
       ATRIBUCION: ${ATRIBUCION:-}
       GOOGLE_CONTACTS_SYNC: ${GOOGLE_CONTACTS_SYNC:-}
+      STREAMING_BOX_SALES: ${STREAMING_BOX_SALES:-}
       BOT_API_KEY: ${BOT_API_KEY:-}
       BRAIN_HEALTH_URL: ${BRAIN_HEALTH_URL:-}
       # A dónde enviar los turnos si se integra un agente externo.
