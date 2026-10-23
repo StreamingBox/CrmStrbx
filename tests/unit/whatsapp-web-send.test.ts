@@ -77,6 +77,24 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     expect(evaluate).toHaveBeenCalledOnce();
   });
 
+  it("envía un sticker WebP con la opción nativa de WhatsApp Web", async () => {
+    sendMessage.mockResolvedValue({
+      id: { fromMe: true, remote: "27947973005491@lid", id: "STICKER1" },
+    });
+    await sendWhatsappWebMedia({
+      accountId: "strbx-crm",
+      recipient: "573152485340",
+      data: Buffer.from("sticker"),
+      mimeType: "image/webp",
+      fileName: "sticker.webp",
+      sendAsSticker: true,
+    });
+    expect(sendMessage.mock.calls[0]?.[2]).toEqual({
+      sendMediaAsSticker: true,
+      waitUntilMsgSent: true,
+    });
+  });
+
   it("envía al JID exacto del grupo de esta sesión", async () => {
     const groupId = "120363012345678901@g.us";
     getChats.mockResolvedValue([
@@ -139,11 +157,19 @@ describe("envío QR sin duplicados ni falsos errores", () => {
       accountId: "strbx-crm",
       waMessageId: "web:strbx-crm:true_chat_MESSAGE1",
       emoji: "❤️",
-    })).resolves.toEqual([
-      { emoji: "👍", count: 2, hasReactionByMe: true },
-    ]);
+    })).resolves.toBeUndefined();
 
     expect(react).toHaveBeenCalledWith("❤️");
+    expect(getReactions).not.toHaveBeenCalled();
+  });
+
+  it("trata una lista de reacciones ausente como vacía", async () => {
+    getReactions.mockResolvedValueOnce(undefined);
+    await expect(getWhatsappWebMessageReactions({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_chat_MESSAGE1",
+    })).resolves.toEqual([]);
   });
 
   it("no permite consultar mensajes con la sesión de otra organización", async () => {

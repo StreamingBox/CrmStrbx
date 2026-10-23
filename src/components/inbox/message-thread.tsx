@@ -24,6 +24,10 @@ import { cn } from "@/lib/utils";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
 
+const reactionOptions = Array.isArray(WHATSAPP_REACTION_OPTIONS)
+  ? WHATSAPP_REACTION_OPTIONS
+  : [];
+
 function StatusTicks({ status }: { status: MessageDto["status"] }) {
   const cls = "h-[13px] w-[13px]";
   if (status === "pending") return <Clock3 className={cn(cls, "text-text-4")} strokeWidth={1.7} />;
@@ -226,10 +230,14 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         | { reactions?: WhatsappMessageReactionDto[]; error?: { message?: string } }
         | null;
       if (!response.ok) throw new Error(body?.error?.message ?? "No se pudieron cargar las reacciones");
-      setReactionsByMessage((current) => ({ ...current, [reactionMessageId]: body?.reactions ?? [] }));
+      setReactionsByMessage((current) => ({
+        ...current,
+        [reactionMessageId]: Array.isArray(body?.reactions) ? body.reactions : [],
+      }));
     }).catch((error: unknown) => {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      setReactionError(error instanceof Error ? error.message : "No se pudieron cargar las reacciones");
+      // Leer reacciones ajenas es complementario: el selector y el envío no
+      // deben quedar bloqueados si WhatsApp tarda o devuelve un error.
     }).finally(() => {
       if (!controller.signal.aborted) setReactionLoading(false);
     });
@@ -250,10 +258,28 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         body: JSON.stringify({ emoji: remove ? "" : emoji }),
       });
       const body = await response.json().catch(() => null) as
-        | { reactions?: WhatsappMessageReactionDto[]; error?: { message?: string } }
+        | { error?: { message?: string } }
         | null;
       if (!response.ok) throw new Error(body?.error?.message ?? "No se pudo enviar la reacción");
-      setReactionsByMessage((current) => ({ ...current, [messageId]: body?.reactions ?? [] }));
+      setReactionsByMessage((current) => {
+        const next = [...(current[messageId] ?? [])];
+        const ownIndex = next.findIndex((reaction) => reaction.hasReactionByMe);
+        if (ownIndex >= 0) {
+          const previous = next[ownIndex]!;
+          if (previous.count <= 1) next.splice(ownIndex, 1);
+          else next[ownIndex] = { ...previous, count: previous.count - 1, hasReactionByMe: false };
+        }
+        if (!remove) {
+          const sameEmojiIndex = next.findIndex((reaction) => reaction.emoji === emoji);
+          if (sameEmojiIndex >= 0) {
+            const sameEmoji = next[sameEmojiIndex]!;
+            next[sameEmojiIndex] = { ...sameEmoji, count: sameEmoji.count + 1, hasReactionByMe: true };
+          } else {
+            next.push({ emoji, count: 1, hasReactionByMe: true });
+          }
+        }
+        return { ...current, [messageId]: next };
+      });
       setReactionMessageId(null);
       setReactionQuery("");
     } catch (error) {
@@ -451,12 +477,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                         autoComplete="off"
                         className="mb-2 w-full rounded-full border border-border-strong bg-subtle px-3 py-2 text-sm outline-none placeholder:text-text-3 focus:border-brand"
                       />
-                      {reactionLoading ? (
-                        <p role="status" className="flex items-center justify-center gap-2 py-4 text-xs text-text-3">
-                          <LoaderCircle className="h-4 w-4 animate-spin" /> Consultando WhatsApp…
-                        </p>
-                      ) : (
-                        <>
+                      <>
                           {reactionsByMessage[m.id]?.length ? (
                             <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Reacciones existentes">
                               {reactionsByMessage[m.id]!.map((reaction) => (
@@ -480,7 +501,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                             <p className="mb-2 text-[11px] font-medium text-text-3">Reacciones frecuentes</p>
                           )}
                           <div className="grid grid-cols-8 gap-1">
-                            {WHATSAPP_REACTION_OPTIONS
+                            {reactionOptions
                               .filter(({ emoji, label }) => {
                                 const query = reactionQuery.trim().toLocaleLowerCase();
                                 return !query || emoji.includes(query) || label.toLocaleLowerCase().includes(query);
@@ -492,19 +513,27 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                                   title={label}
                                   aria-label={label}
                                   disabled={reactionBusy}
-                                  onClick={() => void submitReaction(m.id, emoji)}
+                                  onClick={() => void submitReaction(
+                                    m.id,
+                                    emoji,
+                                    Boolean(reactionsByMessage[m.id]?.some((reaction) => reaction.emoji === emoji && reaction.hasReactionByMe))
+                                  )}
                                   className="rounded-lg p-1.5 text-xl leading-none transition-transform hover:scale-125 hover:bg-accent disabled:opacity-50"
                                 >
                                   {emoji}
                                 </button>
                               ))}
                           </div>
-                          {!WHATSAPP_REACTION_OPTIONS.some(({ emoji, label }) => {
+                          {!reactionOptions.some(({ emoji, label }) => {
                             const query = reactionQuery.trim().toLocaleLowerCase();
                             return !query || emoji.includes(query) || label.toLocaleLowerCase().includes(query);
                           }) && <p className="py-3 text-center text-xs text-text-3">No hay reacciones con ese nombre.</p>}
                           {reactionBusy && <p role="status" className="mt-2 text-center text-xs text-text-3">Enviando reacción…</p>}
-                        </>
+                      </>
+                      {reactionLoading && (
+                        <p role="status" className="mt-1 text-center text-[10px] text-text-3">
+                          <LoaderCircle className="mr-1 inline h-3 w-3 animate-spin" /> Actualizando reacciones…
+                        </p>
                       )}
                       {reactionError && <p role="alert" className="mt-2 text-xs text-danger-text">{reactionError}</p>}
                     </div>

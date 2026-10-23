@@ -81,7 +81,7 @@ export class MediaValidationError extends Error {
  * documento (#78): el navegador de quien los abra los trataría como una
  * página, y se servirían desde el origen del CRM.
  */
-export function validateOutgoing(mime: string, sizeBytes: number) {
+export function validateOutgoing(mime: string, sizeBytes: number, sendAsSticker = false) {
   if (!/^[\w.-]+\/[\w.+-]+$/.test(mime)) {
     throw new MediaValidationError("unsupported_type", "Tipo de archivo no reconocido");
   }
@@ -91,7 +91,10 @@ export function validateOutgoing(mime: string, sizeBytes: number) {
       "Los archivos HTML y SVG no se pueden enviar como adjunto: un navegador los abriría como página. Conviértelo a PDF o a imagen"
     );
   }
-  const kind = kindFromMime(mime);
+  if (sendAsSticker && mime.toLowerCase() !== "image/webp") {
+    throw new MediaValidationError("unsupported_type", "Los stickers deben ser imágenes WebP");
+  }
+  const kind = sendAsSticker ? "sticker" : kindFromMime(mime);
   const limit = MEDIA_LIMITS[kind];
   if (sizeBytes > limit.maxBytes) {
     throw new MediaValidationError(

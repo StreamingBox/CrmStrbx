@@ -43,6 +43,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
     typeof captionRaw === "string" && captionRaw.trim()
       ? captionRaw.trim().slice(0, 1024)
       : undefined;
+  const sendAsSticker = form.get("asSticker") === "true";
 
   const data = Buffer.from(await file.arrayBuffer());
 
@@ -52,10 +53,13 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
       organizationId: session.organizationId,
       file: {
         data,
-        mimeType: file.type || "application/octet-stream",
+        mimeType:
+          file.type ||
+          (/\.webp$/i.test(file.name) ? "image/webp" : "application/octet-stream"),
         fileName: file.name || undefined,
       },
-      caption,
+      caption: sendAsSticker ? undefined : caption,
+      sendAsSticker,
     });
     return Response.json({ messageId: result.messageId }, { status: 201 });
   } catch (err) {

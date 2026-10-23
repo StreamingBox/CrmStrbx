@@ -6,6 +6,7 @@ import {
   FileText,
   Paperclip,
   Send,
+  Sticker,
   X,
 } from "lucide-react";
 import type { ConversationDto, TemplateDto } from "@/lib/types";
@@ -41,9 +42,11 @@ export function Composer({
   const [activeCommand, setActiveCommand] = useState<ActiveCommand>(null);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [file, setFile] = useState<File | null>(null);
+  const [sendAsSticker, setSendAsSticker] = useState(false);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const stickerRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -123,10 +126,13 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }
 
-  function pickFile(f: File | null) {
+  function pickFile(f: File | null, asSticker = false) {
     if (filePreview) URL.revokeObjectURL(filePreview);
     setFile(f);
-    setFilePreview(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
+    setSendAsSticker(Boolean(f && asSticker));
+    setFilePreview(f && (f.type.startsWith("image/") || /\.webp$/i.test(f.name)) ? URL.createObjectURL(f) : null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (stickerRef.current) stickerRef.current.value = "";
     setError(null);
   }
 
@@ -150,8 +156,10 @@ export function Composer({
       setSending(true);
       const form = new FormData();
       form.set("file", file);
+      const sendingSticker = sendAsSticker;
+      if (sendingSticker) form.set("asSticker", "true");
       const caption = text.trim();
-      if (caption) form.set("caption", caption);
+      if (caption && !sendingSticker) form.set("caption", caption);
       const err = await apiSend(
         `/api/conversations/${conversation.id}/messages/media`,
         { method: "POST", body: form }
@@ -162,8 +170,8 @@ export function Composer({
         return;
       }
       pickFile(null);
-      setText("");
-      if (taRef.current) taRef.current.style.height = "auto";
+      if (!sendingSticker) setText("");
+      if (taRef.current && !sendingSticker) taRef.current.style.height = "auto";
       onSent();
       return;
     }
@@ -306,7 +314,7 @@ export function Composer({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{file.name}</p>
             <p className="text-xs text-text-3">
-              {formatBytes(file.size)} · el texto de abajo va como pie del adjunto
+              {formatBytes(file.size)} · {sendAsSticker ? "se enviará como sticker" : "el texto de abajo va como pie del adjunto"}
             </p>
           </div>
           <button
@@ -327,6 +335,13 @@ export function Composer({
           className="hidden"
           onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
         />
+        <input
+          ref={stickerRef}
+          type="file"
+          accept="image/webp,.webp"
+          className="hidden"
+          onChange={(e) => pickFile(e.target.files?.[0] ?? null, true)}
+        />
         {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola. */}
         {conversation.composer.media && (
           <div className="flex shrink-0 items-center gap-0.5">
@@ -338,6 +353,16 @@ export function Composer({
             >
               <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
             </button>
+            {conversation.channel === "whatsapp" && (
+              <button
+                onClick={() => stickerRef.current?.click()}
+                aria-label="Elegir sticker"
+                title="Enviar sticker WebP (máximo 100 KB)"
+                className="rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <Sticker className="h-[18px] w-[18px]" strokeWidth={1.7} />
+              </button>
+            )}
           </div>
         )}
         {activeCommand && !file && (
@@ -377,7 +402,7 @@ export function Composer({
         )}
         <textarea
           ref={taRef}
-          placeholder={file ? "Pie del adjunto (opcional)…" : "Escribe una respuesta…"}
+          placeholder={file ? (sendAsSticker ? "Sticker listo para enviar…" : "Pie del adjunto (opcional)…") : "Escribe una respuesta…"}
           value={text}
           rows={1}
           onChange={(e) => {
@@ -429,6 +454,7 @@ export function Composer({
             }
           }}
           className="max-h-[120px] w-full resize-none self-center bg-transparent py-1 text-sm leading-relaxed outline-none placeholder:text-text-3"
+          readOnly={sendAsSticker}
         />
         <button
           onClick={() => void submit()}

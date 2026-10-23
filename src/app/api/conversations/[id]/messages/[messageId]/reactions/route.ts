@@ -88,12 +88,12 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
   const target = await targetFor(session.organizationId, id, messageId);
   if (!target.ok) return target.response;
   try {
-    const reactions = await reactToWhatsappWebMessage({
+    await reactToWhatsappWebMessage({
       organizationId: session.organizationId,
       ...target,
       emoji: parsed.data.emoji,
     });
-    return Response.json({ reactions });
+    return Response.json({ ok: true });
   } catch (error) {
     return apiError(
       502,

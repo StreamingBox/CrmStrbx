@@ -623,6 +623,7 @@ export async function sendWhatsappWebMedia(input: {
   mimeType: string;
   fileName?: string;
   caption?: string;
+  sendAsSticker?: boolean;
 }): Promise<string> {
   const current = runtime(input.accountId);
   const client = readyClient(input.accountId);
@@ -634,7 +635,7 @@ export async function sendWhatsappWebMedia(input: {
   );
   const chatId = await resolveWebChatId(current, client, input.recipient);
   return sendWebMessage(current, client, chatId, media, {
-    caption: input.caption,
+    ...(input.sendAsSticker ? { sendMediaAsSticker: true } : { caption: input.caption }),
     waitUntilMsgSent: true,
   });
 }
@@ -754,11 +755,11 @@ export async function getWhatsappWebMessageReactions(input: {
 }): Promise<WhatsappWebMessageReaction[]> {
   const message = await whatsappWebMessageForReaction(input);
   const reactions = await message.getReactions();
-  return reactions
+  return (Array.isArray(reactions) ? reactions : [])
     .filter((reaction) => reaction.aggregateEmoji)
     .map((reaction) => ({
       emoji: reaction.aggregateEmoji,
-      count: reaction.senders.length,
+      count: Array.isArray(reaction.senders) ? reaction.senders.length : 0,
       hasReactionByMe: reaction.hasReactionByMe,
     }));
 }
@@ -769,10 +770,9 @@ export async function reactToWhatsappWebMessage(input: {
   accountId: string;
   waMessageId: string;
   emoji: string;
-}): Promise<WhatsappWebMessageReaction[]> {
+}): Promise<void> {
   const message = await whatsappWebMessageForReaction(input);
   await message.react(input.emoji);
-  return getWhatsappWebMessageReactions(input);
 }
 
 async function whatsappWebMessageForReaction(input: {

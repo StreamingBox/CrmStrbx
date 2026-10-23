@@ -63,6 +63,16 @@ describe("validateOutgoing (límites de la Cloud API)", () => {
     expect(kindFromMime("video/mp4")).toBe("video");
     expect(kindFromMime("application/zip")).toBe("document");
   });
+
+  it("valida WebP como sticker independiente y aplica el límite de 100 KB", () => {
+    expect(validateOutgoing("image/webp", 100 * 1024, true)).toBe("sticker");
+    expect(() => validateOutgoing("image/webp", 100 * 1024 + 1, true)).toThrowError(
+      expect.objectContaining({ code: "too_large" })
+    );
+    expect(() => validateOutgoing("image/png", 1024, true)).toThrowError(
+      expect.objectContaining({ code: "unsupported_type" })
+    );
+  });
 });
 
 /* ---------- Sandbox del Laboratorio en el envío de adjuntos ---------- */

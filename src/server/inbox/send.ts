@@ -558,7 +558,7 @@ export async function sendText(input: {
 }
 
 /**
- * 008 — Envía un adjunto de archivo (imagen/video/audio/documento).
+ * 008 — Envía un adjunto de archivo (imagen/video/audio/documento/sticker).
  * El archivo queda ANTES en el volumen local (fuente durable de la preview);
  * si Graph falla tras eso, el mensaje se persiste `failed` (visible en el
  * hilo, nunca se pierde en silencio) y el SendError lleva `messageId`.
@@ -568,13 +568,21 @@ export async function sendMediaMessage(input: {
   organizationId: string;
   file: { data: Buffer; mimeType: string; fileName?: string };
   caption?: string;
+  sendAsSticker?: boolean;
 }): Promise<SendResult> {
   // Validación previa (FR-007): tipo y tamaño antes de tocar disco o red.
-  const kind = validateOutgoing(input.file.mimeType, input.file.data.byteLength);
+  const kind = validateOutgoing(
+    input.file.mimeType,
+    input.file.data.byteLength,
+    input.sendAsSticker
+  );
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
   const sendCaps = capabilitiesFor(target.conversation.channel);
+  if (input.sendAsSticker && target.conversation.channel !== "whatsapp") {
+    throw new SendError("meta_error", "Los stickers solo se pueden enviar por WhatsApp");
+  }
   if (!sendCaps.outboundMedia) {
     throw new SendError(
       "meta_error",
@@ -620,6 +628,7 @@ export async function sendMediaMessage(input: {
         mimeType: input.file.mimeType,
         fileName: input.file.fileName,
         caption: input.caption,
+        sendAsSticker: input.sendAsSticker,
       });
     } else {
       const waMediaId = await uploadGraphMedia(credentials!, input.file);
