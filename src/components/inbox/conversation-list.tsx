@@ -26,12 +26,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { emptyInboxDescription, formatTime, previewText } from "./helpers";
 import { CONVERSATION_TAG_STYLES } from "@/lib/conversation-tags";
 import { filterConversationsByKind } from "@/lib/whatsapp-groups";
+import { filterInboxConversations } from "@/lib/inbox-filters";
 import {
   ConversationContextMenu,
   type ConversationMenuAction,
 } from "./conversation-context-menu";
 
-type InboxFilter = "all" | "chats" | "groups" | "unread" | "anuncios" | "favorites" | "archived";
+type InboxFilter = "all" | "anuncios" | "favorites" | "archived";
+type FilterChip = InboxFilter | "chats" | "groups" | "unread";
 type ContextMenuPosition = { id: string; x: number; y: number };
 
 /* Puntos de etapa: los tokens del tema, no hex copiados del tema claro —
@@ -130,6 +132,8 @@ export function ConversationList({
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
+  const [kindFilter, setKindFilter] = useState<"all" | "chats" | "groups">("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
@@ -179,21 +183,17 @@ export function ConversationList({
   // 018: las que abrió un anuncio (o una publicación con botón de WhatsApp).
   const deAnuncios = normalInbox.filter((c) => c.anuncio !== null);
   const visible =
-    filter === "chats" || filter === "groups"
-      ? filterConversationsByKind(normalInbox, filter)
-      : filter === "unread"
-        ? normalInbox.filter((c) => c.unreadCount > 0)
-        : filter === "anuncios"
-          ? deAnuncios
-          : filter === "favorites"
-            ? favoriteInbox
-            : filter === "archived"
-              ? archivedInbox
-              : normalInbox;
+    filter === "anuncios"
+      ? deAnuncios
+      : filter === "favorites"
+        ? favoriteInbox
+        : filter === "archived"
+          ? archivedInbox
+          : filterInboxConversations(normalInbox, kindFilter, unreadOnly);
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
   // queda, para poder salir de él aunque el contador baje a cero.
-  const filtros: { id: typeof filter; label: string; count: number }[] = [
+  const filtros: { id: FilterChip; label: string; count: number }[] = [
     { id: "all", label: "Todas", count: normalInbox.length },
     { id: "chats", label: "Chats", count: chats.length },
     { id: "groups", label: "Grupos", count: groups.length },
@@ -211,6 +211,33 @@ export function ConversationList({
   // Con un solo canal encendido no hay bandejas que distinguir: ni marca en
   // los renglones ni filtro. La pantalla queda exactamente como antes de 014.
   const multiChannel = channels.length > 1;
+
+  function selectFilter(next: FilterChip) {
+    if (next === "all") {
+      setFilter("all");
+      setKindFilter("all");
+      setUnreadOnly(false);
+    } else if (next === "chats" || next === "groups") {
+      setFilter("all");
+      setKindFilter(next);
+    } else if (next === "unread") {
+      setFilter("all");
+      setUnreadOnly((current) => !current);
+    } else {
+      setFilter(next);
+      setKindFilter("all");
+      setUnreadOnly(false);
+    }
+  }
+
+  function isFilterSelected(id: FilterChip): boolean {
+    if (id === "all") return filter === "all" && kindFilter === "all" && !unreadOnly;
+    if (id === "chats" || id === "groups") {
+      return filter === "all" && kindFilter === id;
+    }
+    if (id === "unread") return filter === "all" && unreadOnly;
+    return filter === id;
+  }
 
   // Etapas presentes en la bandeja, en el orden en que llegan del pipeline.
   const stages: string[] = [];
@@ -326,11 +353,13 @@ export function ConversationList({
         {filtros.map((f) => (
           <button
             key={f.id}
-            onClick={() => setFilter(f.id)}
+            type="button"
+            onClick={() => selectFilter(f.id)}
+            aria-pressed={isFilterSelected(f.id)}
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[5px] text-[12.5px] font-semibold transition-colors",
               FOCO_SEPARADO,
-              filter === f.id
+              isFilterSelected(f.id)
                 ? "border-brand bg-brand text-brand-fg"
                 : "border-border-strong bg-chip text-text-2 hover:border-text-3"
             )}
@@ -339,7 +368,7 @@ export function ConversationList({
             <span
               className={cn(
                 "rounded-full px-1.5 text-[11px]",
-                filter === f.id ? "bg-brand-veil" : "bg-secondary text-text-3"
+                isFilterSelected(f.id) ? "bg-brand-veil" : "bg-secondary text-text-3"
               )}
             >
               {f.count}
@@ -389,9 +418,9 @@ export function ConversationList({
         ) : visible.length === 0 ? (
           <p className="p-6 text-center text-xs text-text-3">
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
-            {filter === "groups" && groups.length === 0
+            {kindFilter === "groups" && groups.length === 0 && filter === "all"
               ? "No hay grupos sincronizados. Conecta o recarga la sesión QR para actualizar la lista."
-              : filter === "chats" && chats.length === 0
+              : kindFilter === "chats" && chats.length === 0 && filter === "all"
                 ? "No hay chats individuales para este filtro."
                 : filter === "favorites"
                   ? "Todavía no hay chats en Favoritos."
