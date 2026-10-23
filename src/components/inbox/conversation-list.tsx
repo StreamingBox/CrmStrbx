@@ -162,6 +162,7 @@ export function ConversationList({
   const [syncingWhatsapp, setSyncingWhatsapp] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const tagsFilterRef = useRef<HTMLDivElement>(null);
+  const tagsPopoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -178,7 +179,13 @@ export function ConversationList({
   useEffect(() => {
     if (!tagsOpen) return;
     const closeOnPointer = (event: PointerEvent) => {
-      if (!tagsFilterRef.current?.contains(event.target as Node)) setTagsOpen(false);
+      const target = event.target as Node;
+      if (
+        !tagsFilterRef.current?.contains(target) &&
+        !tagsPopoverRef.current?.contains(target)
+      ) {
+        setTagsOpen(false);
+      }
     };
     const closeOnKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setTagsOpen(false);
@@ -528,7 +535,7 @@ export function ConversationList({
       {/* Envuelve: con el filtro de anuncios, los tres botones y el selector de
           etapa no caben en una columna de 300-360 px, y el selector se
           aplastaba hasta dejar solo la flecha. */}
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-4 py-2.5">
+      <div className="relative flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-4 py-2.5">
         {filtros.map((f) => (
           <button
             key={f.id}
@@ -556,7 +563,7 @@ export function ConversationList({
         ))}
 
         {availableTags.length > 0 && (
-          <div ref={tagsFilterRef} className="relative shrink-0">
+          <div ref={tagsFilterRef} className="shrink-0">
             <button
               type="button"
               onClick={() => setTagsOpen((open) => !open)}
@@ -582,9 +589,10 @@ export function ConversationList({
             </button>
             {tagsOpen && (
               <div
+                ref={tagsPopoverRef}
                 role="dialog"
                 aria-label="Filtrar por etiquetas"
-                className="absolute left-0 top-[calc(100%+8px)] z-40 w-[min(280px,calc(100vw-32px))] rounded-xl border border-border-strong bg-popover p-2 text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,.42)]"
+                className="absolute right-2 top-[calc(100%+8px)] z-40 w-[min(280px,calc(100%-16px))] rounded-xl border border-border-strong bg-popover p-2 text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,.42)]"
               >
                 <div className="mb-1 flex items-center justify-between px-1.5 py-1">
                   <span className="text-xs font-semibold">Filtrar por etiquetas</span>
