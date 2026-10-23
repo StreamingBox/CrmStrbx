@@ -33,6 +33,8 @@ import {
 
 const BATCH_SIZE = 25;
 const GOOGLE_WRITE_INTERVAL_MS = 1_250;
+const ACTIVE_SYNC_POLL_MS = 15_000;
+const IDLE_SYNC_POLL_MS = 60 * 60 * 1_000;
 const CRM_FIELD_PREFIX = "Strbx CRM · ";
 const NOTES_MARKER = "--- Notas Strbx CRM ---";
 const RETRY_MINUTES = [1, 5, 15, 60, 360] as const;
@@ -55,6 +57,37 @@ export type SyncBatchResult = {
   skipped: number;
   errors: number;
 };
+
+type SyncPollState = { status: SyncRow["status"]; retryAt: Date | null };
+
+/** Calcula cuándo volver a revisar: pronto si hay cola, al retryAt si hay errores, por hora si está al día. */
+export function googleContactsNextPollDelay(
+  rows: readonly SyncPollState[],
+  now = Date.now()
+): number {
+  if (rows.some((row) => row.status === "pending")) return ACTIVE_SYNC_POLL_MS;
+
+  const retryTimes = rows
+    .filter((row) => row.status === "error")
+    .map((row) => row.retryAt?.getTime() ?? now);
+  if (retryTimes.length === 0) return IDLE_SYNC_POLL_MS;
+
+  const earliestRetryAt = Math.min(...retryTimes);
+  return Math.min(
+    IDLE_SYNC_POLL_MS,
+    Math.max(1_000, earliestRetryAt - now)
+  );
+}
+
+async function googleContactsOrganizationPollDelay(
+  organizationId: string
+): Promise<number> {
+  const rows = await getDb()
+    .select({ status: schema.googleContactsSync.status, retryAt: schema.googleContactsSync.retryAt })
+    .from(schema.googleContactsSync)
+    .where(scoped(schema.googleContactsSync.organizationId, organizationId));
+  return googleContactsNextPollDelay(rows);
+}
 
 const runningOrganizations = new Set<string>();
 const lastGoogleWriteAt = new Map<string, number>();
@@ -779,12 +812,14 @@ async function processAllPendingGoogleContacts(organizationId: string): Promise<
   }
 }
 
-export async function reconcileConnectedGoogleContacts(): Promise<void> {
+export async function reconcileConnectedGoogleContacts(): Promise<number> {
+  let nextPollDelay = IDLE_SYNC_POLL_MS;
   const connections = await getDb()
     .select({ organizationId: schema.googleContactsCredentials.organizationId })
     .from(schema.googleContactsCredentials)
     .where(eq(schema.googleContactsCredentials.status, "connected"));
   for (const connection of connections) {
+    let stillConnected = true;
     try {
       await releaseNumbersForUnmigratedContacts(connection.organizationId);
       for (let pass = 0; pass < 5; pass++) {
@@ -797,6 +832,7 @@ export async function reconcileConnectedGoogleContacts(): Promise<void> {
           .limit(1);
         if (latestConnection?.status !== "connected") {
           await releaseNumbersForUnmigratedContacts(connection.organizationId);
+          stillConnected = false;
           break;
         }
         const summary = await googleContactsSyncSummary(connection.organizationId);
@@ -818,6 +854,18 @@ export async function reconcileConnectedGoogleContacts(): Promise<void> {
         "[google-contacts] tanda fallida:",
         error instanceof GooglePeopleError ? error.reason : "fallo interno"
       );
+      nextPollDelay = Math.min(nextPollDelay, 60_000);
+    }
+    if (stillConnected) {
+      try {
+        nextPollDelay = Math.min(
+          nextPollDelay,
+          await googleContactsOrganizationPollDelay(connection.organizationId)
+        );
+      } catch {
+        nextPollDelay = Math.min(nextPollDelay, 60_000);
+      }
     }
   }
+  return nextPollDelay;
 }
