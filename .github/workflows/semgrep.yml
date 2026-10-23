@@ -26,6 +26,8 @@ jobs:
 
       # Solo bloquea por hallazgos que introduce el cambio; la deuda previa
       # queda visible en el análisis de la base sin bloquear cada PR nuevo.
+      # Usamos el ruleset explícito p/default porque `--config auto` necesita
+      # métricas habilitadas; aquí se mantienen desactivadas deliberadamente.
       - name: Scan changed code
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -37,7 +39,7 @@ jobs:
           fi
 
           if [ -n "$baseline" ] && ! echo "$baseline" | grep -Eq '^0+$'; then
-            semgrep scan --config auto --baseline-commit "$baseline" --error --metrics off
+            semgrep scan --config p/default --baseline-commit "$baseline" --error --metrics off
           else
-            semgrep scan --config auto --error --metrics off
+            semgrep scan --config p/default --error --metrics off
           fi
