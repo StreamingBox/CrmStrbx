@@ -9,6 +9,7 @@ import {
   Megaphone,
   Search,
   Sparkles,
+  RefreshCw,
   UserRound,
   UsersRound,
   X,
@@ -36,6 +37,13 @@ import {
 type InboxFilter = "all" | "anuncios" | "favorites" | "archived";
 type FilterChip = InboxFilter | "chats" | "groups" | "unread";
 type ContextMenuPosition = { id: string; x: number; y: number };
+type WhatsappSyncStatus = {
+  state: "idle" | "running" | "completed" | "failed";
+  chatsFound: number;
+  chatsProcessed: number;
+  messagesChecked: number;
+  errors: number;
+};
 
 /* Puntos de etapa: los tokens del tema, no hex copiados del tema claro —
    así siguen al acento white-label y se recalculan en oscuro. */
@@ -108,6 +116,7 @@ export function ConversationList({
   loadError,
   onSelect,
   onRetry,
+  onWhatsappSyncFinished,
   onSeeded,
   soundReady,
   onActivateSound,
@@ -123,6 +132,7 @@ export function ConversationList({
   loadError: boolean;
   onSelect: (id: string) => void;
   onRetry: () => void;
+  onWhatsappSyncFinished: () => void;
   onSeeded: () => void;
   soundReady: boolean;
   onActivateSound: () => void;
@@ -140,7 +150,61 @@ export function ConversationList({
   const [inbox, setInbox] = useState<Channel | "all">("all");
   const [markingRead, setMarkingRead] = useState(false);
   const [markReadNotice, setMarkReadNotice] = useState<string | null>(null);
+  const [whatsappSync, setWhatsappSync] = useState<WhatsappSyncStatus | null>(null);
+  const [whatsappSyncNotice, setWhatsappSyncNotice] = useState<string | null>(null);
+  const [syncingWhatsapp, setSyncingWhatsapp] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  async function syncWhatsapp() {
+    if (syncingWhatsapp) return;
+    setSyncingWhatsapp(true);
+    setWhatsappSyncNotice(null);
+    try {
+      const startResponse = await fetch("/api/whatsapp-web/sync", { method: "POST" });
+      const startBody = await startResponse.json().catch(() => null) as {
+        sync?: WhatsappSyncStatus;
+        error?: { message?: string };
+      } | null;
+      if (!startResponse.ok || !startBody?.sync) {
+        throw new Error(startBody?.error?.message || "No se pudo iniciar la sincronización.");
+      }
+
+      let status = startBody.sync;
+      setWhatsappSync(status);
+      // El proceso corre en el servidor para que la petición no expire cuando
+      // WhatsApp tenga cientos de chats que revisar.
+      for (let attempt = 0; status.state === "running" && attempt < 300; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        const progressResponse = await fetch("/api/whatsapp-web/sync", { cache: "no-store" });
+        const progressBody = await progressResponse.json().catch(() => null) as {
+          sync?: WhatsappSyncStatus;
+          error?: { message?: string };
+        } | null;
+        if (!progressResponse.ok || !progressBody?.sync) {
+          throw new Error(progressBody?.error?.message || "No se pudo consultar el avance.");
+        }
+        status = progressBody.sync;
+        setWhatsappSync(status);
+      }
+
+      if (status.state === "running") {
+        setWhatsappSyncNotice("La sincronización sigue en curso en el servidor; puedes continuar usando la Bandeja.");
+      } else if (status.state === "failed") {
+        setWhatsappSyncNotice("No se pudo completar la sincronización. Revisa que WhatsApp siga conectado e inténtalo de nuevo.");
+      } else {
+        setWhatsappSyncNotice(
+          status.errors > 0
+            ? `Sincronización parcial: ${status.chatsProcessed} chats y ${status.messagesChecked} mensajes revisados; ${status.errors} incidencias.`
+            : `Sincronización lista: ${status.chatsProcessed} chats y ${status.messagesChecked} mensajes revisados.`
+        );
+      }
+      if (status.state !== "running") onWhatsappSyncFinished();
+    } catch (error) {
+      setWhatsappSyncNotice(error instanceof Error ? error.message : "No se pudo sincronizar WhatsApp.");
+    } finally {
+      setSyncingWhatsapp(false);
+    }
+  }
 
   /**
    * Rescate de lo tecleado ANTES de que hidratara el JS. La caja se pinta en
@@ -313,6 +377,26 @@ export function ConversationList({
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
+              onClick={() => void syncWhatsapp()}
+              disabled={syncingWhatsapp}
+              aria-label={syncingWhatsapp ? "Sincronizando WhatsApp" : "Revisar los últimos mensajes de WhatsApp"}
+              title={
+                syncingWhatsapp
+                  ? `Sincronizando WhatsApp${whatsappSync ? ` · ${whatsappSync.chatsProcessed}/${whatsappSync.chatsFound} chats` : ""}`
+                  : "Revisar los últimos 20 mensajes de cada chat y traer al CRM los que falten"
+              }
+              className={cn(
+                "rounded-full border p-1.5 transition-colors disabled:cursor-wait",
+                FOCO_SEPARADO,
+                syncingWhatsapp
+                  ? "border-brand text-brand"
+                  : "border-border-strong text-text-3 hover:bg-accent hover:text-foreground"
+              )}
+            >
+              <RefreshCw className={cn("h-4 w-4", syncingWhatsapp && "animate-spin")} strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
               onClick={onActivateSound}
               aria-label={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
               title={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
@@ -385,6 +469,13 @@ export function ConversationList({
             </button>
           )}
         </div>
+        {(syncingWhatsapp || whatsappSyncNotice) && (
+          <p role="status" aria-live="polite" className="mt-2 text-[11px] leading-relaxed text-text-3">
+            {syncingWhatsapp
+              ? `Sincronizando WhatsApp: ${whatsappSync?.chatsProcessed ?? 0}/${whatsappSync?.chatsFound || "…"} chats · ${whatsappSync?.messagesChecked ?? 0} mensajes revisados`
+              : whatsappSyncNotice}
+          </p>
+        )}
       </header>
 
       {/* Envuelve: con el filtro de anuncios, los tres botones y el selector de

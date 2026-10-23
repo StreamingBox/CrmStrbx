@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.7.0 — Sincronización manual del historial de WhatsApp
+
+- Añade un control en la Bandeja para revisar los últimos 20 mensajes de cada
+  chat de las sesiones QR conectadas y mostrar el avance.
+- Importa mensajes faltantes de forma idempotente, sin reproducir sonidos,
+  disparar el agente ni cambiar el estado de leído de WhatsApp.
+- Actualiza la Bandeja y el hilo abierto al finalizar.
+
 ## 1.6.3 — Ritmo seguro para Google Contacts
 
 - Limita el ritmo de escrituras a Google y detiene la tanda ante límites
