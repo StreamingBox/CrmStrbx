@@ -1,0 +1,547 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  LoaderCircle,
+  PackageCheck,
+  Send,
+  ShoppingCart,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { ConversationDto } from "@/lib/types";
+import { formatPhone } from "@/lib/utils";
+import {
+  currentUser,
+  getAvailableInventory,
+  getPlatforms,
+  getPrices,
+  sellInventoryAccount,
+  StreamingBoxApiError,
+  type StreamingBoxInventoryAccount,
+  type StreamingBoxPlatform,
+  type StreamingBoxPrice,
+  type StreamingBoxSession,
+  type StreamingBoxSaleResult,
+} from "@/lib/streaming-box-sales/api";
+import { isAuthorizedSalesOperator } from "@/lib/streaming-box-sales/operator";
+
+type Phase = "idle" | "loading" | "ready" | "signed-out" | "forbidden" | "wrong-account" | "error";
+
+function active(value: unknown, status?: string) {
+  if (value !== undefined) return value === true || value === 1 || value === "1" || value === "active";
+  return status === undefined || status === "active";
+}
+
+function money(value: number | string, currency: string) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return `${value} ${currency}`;
+  try {
+    return new Intl.NumberFormat("es-CO", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${amount.toLocaleString("es-CO")} ${currency}`;
+  }
+}
+
+function errorMessage(error: unknown) {
+  if (error instanceof StreamingBoxApiError) return error.message;
+  return "No se pudo conectar con Streaming Box. Revisa la conexión e inténtalo de nuevo.";
+}
+
+export function ConversationSaleDialog({
+  conversation,
+  open,
+  onOpenChange,
+}: {
+  conversation: ConversationDto;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [phaseError, setPhaseError] = useState("");
+  const [operator, setOperator] = useState<StreamingBoxSession["user"] | null>(null);
+  const [platforms, setPlatforms] = useState<StreamingBoxPlatform[]>([]);
+  const [prices, setPrices] = useState<StreamingBoxPrice[]>([]);
+  const [platformId, setPlatformId] = useState("");
+  const [priceId, setPriceId] = useState("");
+  const [inventory, setInventory] = useState<StreamingBoxInventoryAccount[]>([]);
+  const [inventoryCount, setInventoryCount] = useState(0);
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [inventoryPages, setInventoryPages] = useState(1);
+  const [inventoryBusy, setInventoryBusy] = useState(false);
+  const [inventoryError, setInventoryError] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [saleBusy, setSaleBusy] = useState(false);
+  const [saleError, setSaleError] = useState("");
+  const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
+  const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState("");
+  const [deliveryMayHaveBeenSent, setDeliveryMayHaveBeenSent] = useState(false);
+  const [deliverySent, setDeliverySent] = useState(false);
+  const [deliveryUnavailable, setDeliveryUnavailable] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const loadRevision = useRef(0);
+  const inventoryRevision = useRef(0);
+
+  const selectedPrice = useMemo(
+    () => prices.find((price) => String(price.id) === priceId) ?? null,
+    [priceId, prices]
+  );
+  const selectedAccount = useMemo(
+    () => inventory.find((item) => String(item.id) === accountId) ?? null,
+    [accountId, inventory]
+  );
+  const pricesForPlatform = useMemo(
+    () => prices.filter((price) =>
+      price.platform_id === Number(platformId) &&
+      (!operator?.currency || price.currency.toUpperCase() === operator.currency.toUpperCase())
+    ),
+    [operator?.currency, platformId, prices]
+  );
+
+  useEffect(() => {
+    if (pricesForPlatform.length === 1) {
+      setPriceId(String(pricesForPlatform[0]!.id));
+    }
+  }, [pricesForPlatform]);
+
+  const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
+    setPhase("loading");
+    setPhaseError("");
+    setOperator(null);
+    try {
+      const session = await currentUser();
+      if (revision !== loadRevision.current) return;
+      if (session.user.role.trim().toLowerCase() !== "admin") {
+        setPhase("forbidden");
+        return;
+      }
+      if (!isAuthorizedSalesOperator(session.user)) {
+        setPhase("wrong-account");
+        return;
+      }
+      const [platformRows, priceRows] = await Promise.all([getPlatforms(), getPrices()]);
+      if (revision !== loadRevision.current) return;
+      setOperator(session.user);
+      setPlatforms(platformRows.filter((platform) => active(platform.is_active, platform.status)));
+      setPrices(priceRows.filter((price) => active(price.is_active)));
+      setPhase("ready");
+    } catch (error) {
+      if (revision !== loadRevision.current) return;
+      if (error instanceof StreamingBoxApiError && error.status === 401) {
+        setPhase("signed-out");
+      } else {
+        setPhaseError(errorMessage(error));
+        setPhase("error");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      loadRevision.current += 1;
+      inventoryRevision.current += 1;
+      return;
+    }
+    inventoryRevision.current += 1;
+    setPhaseError("");
+    setOperator(null);
+    setPlatforms([]);
+    setPrices([]);
+    setPlatformId("");
+    setPriceId("");
+    setInventory([]);
+    setInventoryCount(0);
+    setInventoryPage(1);
+    setInventoryPages(1);
+    setInventoryError("");
+    setAccountId("");
+    setSaleBusy(false);
+    setSaleError("");
+    setSaleOutcomeUnknown(false);
+    setSaleResult(null);
+    setDeliveryBusy(false);
+    setDeliveryError("");
+    setDeliveryMayHaveBeenSent(false);
+    setDeliverySent(false);
+    setDeliveryUnavailable(false);
+    setCopied(false);
+    void load();
+  }, [conversation.id, load, open]);
+
+  const loadInventoryFor = useCallback(async (id: number, nextPage = 1) => {
+    if (!id) return;
+    const revision = ++inventoryRevision.current;
+    setInventoryBusy(true);
+    setInventoryError("");
+    setInventory([]);
+    setInventoryCount(0);
+    setAccountId("");
+    try {
+      const result = await getAvailableInventory(id, nextPage);
+      if (revision !== inventoryRevision.current) return;
+      setInventory(result.items);
+      setInventoryCount(result.total);
+      setInventoryPage(result.page);
+      setInventoryPages(Math.max(result.totalPages, 1));
+      const suggested = result.items.find((item) => item.sale_priority) ??
+        (result.items.length === 1 ? result.items[0] : undefined);
+      if (suggested) setAccountId(String(suggested.id));
+    } catch (error) {
+      if (revision !== inventoryRevision.current) return;
+      setInventoryError(errorMessage(error));
+    } finally {
+      if (revision === inventoryRevision.current) setInventoryBusy(false);
+    }
+  }, []);
+
+  const loadInventory = useCallback(async (nextPage = 1) => {
+    await loadInventoryFor(Number(platformId), nextPage);
+  }, [loadInventoryFor, platformId]);
+
+  async function sendDelivery(text: string, allowAmbiguousRetry = false) {
+    if (allowAmbiguousRetry && deliveryMayHaveBeenSent) {
+      const confirmed = window.confirm(
+        "No se pudo confirmar el envío anterior. Revisa primero el chat; si ya ves los datos, cancela para no duplicarlos. ¿Quieres intentar enviarlos otra vez?"
+      );
+      if (!confirmed) return;
+    }
+    setDeliveryBusy(true);
+    setDeliveryError("");
+    setDeliveryMayHaveBeenSent(false);
+    try {
+      const response = await fetch(`/api/conversations/${conversation.id}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as {
+          error?: { message?: string };
+        } | null;
+        setDeliveryError(data?.error?.message ?? "El CRM no confirmó el envío al chat.");
+        setDeliveryMayHaveBeenSent(response.status >= 500);
+        return;
+      }
+      setDeliverySent(true);
+      setDeliveryError("");
+    } catch {
+      setDeliveryError("Se perdió la conexión antes de confirmar el envío. Revisa el chat antes de reintentar.");
+      setDeliveryMayHaveBeenSent(true);
+    } finally {
+      setDeliveryBusy(false);
+    }
+  }
+
+  async function confirmSale() {
+    if (!operator || !selectedPrice || !selectedAccount || saleBusy || saleOutcomeUnknown) return;
+    setSaleBusy(true);
+    setSaleError("");
+    setDeliveryError("");
+    try {
+      const result = await sellInventoryAccount(selectedAccount.id, operator.id, selectedPrice.id);
+      setSaleResult(result);
+      if (!result.deliveryMessage?.trim()) {
+        setDeliveryUnavailable(true);
+        setDeliveryError("La venta sí se registró, pero Streaming Box no devolvió el texto de entrega. No repitas la venta; consulta el pedido en Streaming Box.");
+        return;
+      }
+      await sendDelivery(result.deliveryMessage);
+    } catch (error) {
+      const status = error instanceof StreamingBoxApiError ? error.status : null;
+      const uncertain = status === null || status >= 500;
+      setSaleError(
+        uncertain
+          ? `${errorMessage(error)} No repitas la venta todavía: el resultado puede ser incierto. Verifica primero el pedido en Streaming Box.`
+          : errorMessage(error)
+      );
+      setSaleOutcomeUnknown(uncertain);
+      if (status === 401) setPhase("signed-out");
+    } finally {
+      setSaleBusy(false);
+    }
+  }
+
+  async function copyDelivery() {
+    if (!saleResult?.deliveryMessage) return;
+    try {
+      await navigator.clipboard.writeText(saleResult.deliveryMessage);
+      setCopied(true);
+    } catch {
+      setDeliveryError("El navegador no permitió copiar los datos; puedes seleccionar el texto desde la entrega.");
+    }
+  }
+
+  function close() {
+    if (saleBusy || deliveryBusy || saleOutcomeUnknown || (saleResult && !deliverySent && !deliveryUnavailable)) return;
+    onOpenChange(false);
+  }
+
+  if (!open) return null;
+
+  const title = conversation.contact.name || "este contacto";
+  const canDeliver = !conversation.windowPolicyApplies || conversation.windowOpen;
+
+  return (
+    <div
+      className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-black/65 p-3 sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="conversation-sale-title"
+        className="my-auto max-h-[94vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border-strong bg-card p-4 text-card-foreground shadow-pop sm:p-5"
+      >
+        <header className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
+              <ShoppingCart className="h-5 w-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <h2 id="conversation-sale-title" className="font-semibold">Vender y enviar al chat</h2>
+              <p className="mt-1 truncate text-sm text-muted-foreground">
+                {title}{conversation.contact.phone ? ` · ${formatPhone(conversation.contact.phone)}` : ""}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="rounded-full p-1.5 text-text-3 hover:bg-accent hover:text-foreground disabled:opacity-40"
+            onClick={close}
+            disabled={saleBusy || deliveryBusy || saleOutcomeUnknown || Boolean(saleResult && !deliverySent && !deliveryUnavailable)}
+            aria-label="Cerrar venta"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </header>
+
+        <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+          <p>
+            La venta queda en la cuenta admin de Streaming Box ({operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.
+          </p>
+        </div>
+
+        {phase === "loading" && (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
+            <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
+            Verificando cuenta y cargando plataformas…
+          </div>
+        )}
+        {phase === "signed-out" && (
+          <div className="mt-4 rounded-lg border p-4 text-sm">
+            <p>Inicia sesión una vez en Streaming Box con la cuenta admin para activar las ventas.</p>
+            <Link href="/sales" target="_blank" rel="noreferrer" className="mt-3 inline-block font-semibold text-brand-ink underline">
+              Abrir conexión de Ventas en otra pestaña
+            </Link>
+          </div>
+        )}
+        {phase === "forbidden" && (
+          <p role="alert" className="mt-4 rounded-lg border border-destructive/40 p-4 text-sm">
+            La sesión conectada no tiene rol admin en Streaming Box. Inicia la sesión admin en la página de Ventas.
+          </p>
+        )}
+        {phase === "wrong-account" && (
+          <p role="alert" className="mt-4 rounded-lg border border-destructive/40 p-4 text-sm">
+            Solo se permiten ventas desde la cuenta admin autorizada cuentastrbx@gmail.com. Cierra la otra sesión e inicia con esa cuenta en Ventas.
+            <Link href="/sales" target="_blank" rel="noreferrer" className="ml-1 font-semibold text-brand-ink underline">Abrir Ventas</Link>
+          </p>
+        )}
+        {phase === "error" && (
+          <div role="alert" className="mt-4 rounded-lg border border-destructive/40 p-4 text-sm">
+            <p>{phaseError}</p>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
+              Reintentar conexión
+            </Button>
+          </div>
+        )}
+
+        {phase === "ready" && !saleResult && !saleOutcomeUnknown && (
+          <div className="mt-4 space-y-4">
+            <label className="block space-y-1.5 text-sm font-medium">
+              Plataforma
+              <select
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={platformId}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setPlatformId(value);
+                  setPriceId("");
+                  setInventory([]);
+                  setInventoryCount(0);
+                  setAccountId("");
+                  setInventoryError("");
+                  if (value) void loadInventoryFor(Number(value), 1);
+                }}
+                disabled={saleBusy || platforms.length === 0}
+              >
+                <option value="">Selecciona una plataforma</option>
+                {platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}
+              </select>
+            </label>
+
+            {platformId && (
+              <>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Plan y duración ({operator?.currency})
+                  <select
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={priceId}
+                    onChange={(event) => setPriceId(event.target.value)}
+                    disabled={saleBusy || pricesForPlatform.length === 0}
+                  >
+                    <option value="">Selecciona el plan</option>
+                    {pricesForPlatform.map((price) => (
+                      <option key={price.id} value={price.id}>
+                        {price.duration_name} · {price.days} días · {money(price.price, price.currency)}
+                      </option>
+                    ))}
+                  </select>
+                  {!pricesForPlatform.length && <span className="block text-xs text-amber-700">No hay planes activos en la moneda de la cuenta admin.</span>}
+                </label>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium">Inventario</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void loadInventory()} disabled={inventoryBusy || saleBusy}>
+                      {inventoryBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <PackageCheck className="h-4 w-4" aria-hidden />}
+                      Actualizar
+                    </Button>
+                  </div>
+                  {inventoryError && <p role="alert" className="mt-2 text-sm text-destructive">{inventoryError}</p>}
+                  {inventoryBusy && <p className="mt-3 text-sm text-muted-foreground">Buscando cuentas disponibles…</p>}
+                  {!inventoryBusy && inventoryCount === 0 && !inventoryError && <p className="mt-3 text-sm text-muted-foreground">No hay cuentas disponibles para esta plataforma.</p>}
+                  {!inventoryBusy && inventoryCount > 0 && (
+                    <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
+                      <p className="text-xs text-muted-foreground">{inventoryCount} cuenta(s) disponibles. Las credenciales se revelan solo después de vender.</p>
+                      {inventory.map((account) => (
+                        <button
+                          key={account.id}
+                          type="button"
+                          onClick={() => setAccountId(String(account.id))}
+                          aria-pressed={accountId === String(account.id)}
+                          disabled={saleBusy}
+                          className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left text-sm ${accountId === String(account.id) ? "border-brand bg-brand-soft" : "border-border hover:bg-accent"}`}
+                        >
+                          <span>Cuenta #{account.id}{account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}</span>
+                          {accountId === String(account.id) && <CheckCircle2 className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
+                        </button>
+                      ))}
+                      {inventoryPages > 1 && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span>Página {inventoryPage} de {inventoryPages}</span>
+                          <span className="flex gap-1">
+                            <Button type="button" variant="outline" size="sm" aria-label="Inventario anterior" disabled={inventoryPage <= 1 || inventoryBusy} onClick={() => void loadInventory(inventoryPage - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+                            <Button type="button" variant="outline" size="sm" aria-label="Más inventario" disabled={inventoryPage >= inventoryPages || inventoryBusy} onClick={() => void loadInventory(inventoryPage + 1)}><ChevronRight className="h-4 w-4" /></Button>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Destino</p>
+              <p className="mt-1">{title} · {conversation.contact.phone ? formatPhone(conversation.contact.phone) : "sin número"}</p>
+              {!canDeliver && <p className="mt-2 text-xs text-destructive">La ventana de WhatsApp está cerrada; no se puede vender desde aquí porque no sería posible mandar la entrega.</p>}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <Button type="button" variant="outline" onClick={close} disabled={saleBusy}>Cancelar</Button>
+              <Button type="button" disabled={!selectedAccount || !selectedPrice || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
+                {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+                {saleBusy ? "Vendiendo y enviando…" : "Vender y enviar al chat"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {saleOutcomeUnknown && (
+          <div role="alert" className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+            <p className="font-semibold">No repitas esta venta todavía</p>
+            <p className="mt-1">{saleError} La pantalla quedó bloqueada para evitar cobrar dos veces.</p>
+            <a href="https://strbx.com.co/admin/orders" target="_blank" rel="noreferrer" className="mt-3 inline-block font-semibold text-brand-ink underline">Revisar Historial de Compras</a>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-3"
+              onClick={() => {
+                if (window.confirm("Confirma solo después de revisar Historial de Compras. Si el pedido aparece, no debes hacer otra venta. ¿Verificaste que este pedido no se creó?")) {
+                  setSaleOutcomeUnknown(false);
+                  onOpenChange(false);
+                }
+              }}
+            >
+              Confirmé que el pedido no se creó
+            </Button>
+          </div>
+        )}
+
+        {saleResult && (
+          <div className="mt-4 space-y-3">
+            <div className="flex gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600/5 p-3 text-sm">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+              <div>
+                <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
+                <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
+              </div>
+            </div>
+            {deliverySent ? (
+              <div role="status" className="rounded-lg border border-emerald-600/40 p-3 text-sm">
+                <p className="font-semibold">Datos enviados a {title}</p>
+                <p className="mt-1 text-muted-foreground">El CRM aceptó el envío de la entrega a esta conversación.</p>
+                <Button type="button" className="mt-3" onClick={close}>Listo</Button>
+              </div>
+            ) : deliveryUnavailable ? (
+              <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
+                <p>{deliveryError}</p>
+                <Button type="button" variant="outline" className="mt-3" onClick={close}>Cerrar y revisar el pedido</Button>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p className="font-semibold">La venta se hizo, pero falta confirmar el envío al chat</p>
+                <p className="mt-1">No vuelvas a vender. Puedes reintentar el envío de estos mismos datos o copiarlos.</p>
+                {deliveryError && <p role="alert" className="mt-2 text-destructive">{deliveryError}</p>}
+                {deliveryMayHaveBeenSent && <p className="mt-2 text-xs">Revisa primero el chat para evitar enviar dos veces la entrega.</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => void sendDelivery(saleResult.deliveryMessage, true)} disabled={deliveryBusy}>
+                    {deliveryBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+                    Reintentar envío
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => void copyDelivery()}>
+                    <Copy className="h-4 w-4" aria-hidden />
+                    {copied ? "Copiado" : "Copiar entrega"}
+                  </Button>
+                </div>
+                {copied && <p className="mt-2 text-xs">Entrega copiada. Pégala en este chat de WhatsApp para completarla manualmente.</p>}
+                {copied && <Button type="button" variant="outline" className="mt-3" onClick={() => onOpenChange(false)}>Cerrar; la envío manualmente</Button>}
+              </div>
+            )}
+          </div>
+        )}
+
+        {saleError && !saleOutcomeUnknown && (
+          <p role="alert" className="mt-3 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{saleError}</p>
+        )}
+      </section>
+    </div>
+  );
+
+}

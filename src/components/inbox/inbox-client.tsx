@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, PanelRight } from "lucide-react";
+import { ChevronLeft, PanelRight, ShoppingCart } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
 import type { ConversationDto, MessageDto } from "@/lib/types";
 import { ContactNumberLabel } from "@/components/contact-number-label";
@@ -16,6 +17,7 @@ import type { ConversationMenuAction } from "./conversation-context-menu";
 import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
+import { ConversationSaleDialog } from "./conversation-sale-dialog";
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 
 /**
@@ -49,10 +51,13 @@ const isWideEnoughForPanel = () =>
 export function InboxClient({
   channels,
   canDelete = false,
+  canSellAccounts = false,
 }: {
   channels: readonly Channel[];
   /** 026 — Eliminar es irreversible: solo quien administra ve la opción. */
   canDelete?: boolean;
+  /** La venta también requiere una sesión admin activa de Streaming Box. */
+  canSellAccounts?: boolean;
 }) {
   const multiChannel = channels.length > 1;
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
@@ -60,6 +65,8 @@ export function InboxClient({
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
+  const [saleDialogOpen, setSaleDialogOpen] = useState(false);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
     conversationId: null, messages: [], loading: false, error: false,
@@ -632,6 +639,28 @@ export function InboxClient({
                   </p>
                 </div>
               </button>
+              {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 px-2.5 md:px-3"
+                  aria-label={`Vender una cuenta a ${selected.contact.name || "este contacto"}`}
+                  title={
+                    selected.windowPolicyApplies && !selected.windowOpen
+                      ? "La ventana de WhatsApp está cerrada; no se puede enviar la entrega ahora"
+                      : "Vender una cuenta y enviar los datos a este chat"
+                  }
+                  disabled={!selected.contact.phone || (selected.windowPolicyApplies && !selected.windowOpen)}
+                  onClick={() => {
+                    setSaleConversation(selected);
+                    setSaleDialogOpen(true);
+                  }}
+                >
+                  <ShoppingCart className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">Venta</span>
+                </Button>
+              )}
               {!panelOpen && (
                 <button
                   onClick={() => togglePanel(true)}
@@ -725,6 +754,13 @@ export function InboxClient({
           allowContactDelete={!deleteTarget.contact.isGroup}
           onCancel={() => setDeleteTarget(null)}
           onConfirm={confirmContextDelete}
+        />
+      )}
+      {canSellAccounts && saleConversation && (
+        <ConversationSaleDialog
+          conversation={saleConversation}
+          open={saleDialogOpen}
+          onOpenChange={setSaleDialogOpen}
         />
       )}
     </div>
