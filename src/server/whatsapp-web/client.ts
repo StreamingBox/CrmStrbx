@@ -740,6 +740,64 @@ export async function downloadWhatsappWebFile(
   return downloadWebFileWithRetries(() => client.getMessageById(messageId));
 }
 
+export type WhatsappWebMessageReaction = {
+  emoji: string;
+  count: number;
+  hasReactionByMe: boolean;
+};
+
+/** Lee las reacciones desde WhatsApp Web sin exponer IDs de remitentes. */
+export async function getWhatsappWebMessageReactions(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageId: string;
+}): Promise<WhatsappWebMessageReaction[]> {
+  const message = await whatsappWebMessageForReaction(input);
+  const reactions = await message.getReactions();
+  return reactions
+    .filter((reaction) => reaction.aggregateEmoji)
+    .map((reaction) => ({
+      emoji: reaction.aggregateEmoji,
+      count: reaction.senders.length,
+      hasReactionByMe: reaction.hasReactionByMe,
+    }));
+}
+
+/** Envía, cambia o quita la reacción propia (emoji vacío) en WhatsApp Web. */
+export async function reactToWhatsappWebMessage(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageId: string;
+  emoji: string;
+}): Promise<WhatsappWebMessageReaction[]> {
+  const message = await whatsappWebMessageForReaction(input);
+  await message.react(input.emoji);
+  return getWhatsappWebMessageReactions(input);
+}
+
+async function whatsappWebMessageForReaction(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageId: string;
+}) {
+  const current = runtime(input.accountId);
+  if (current.organizationId !== input.organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const prefix = `web:${input.accountId}:`;
+  if (!input.waMessageId.startsWith(prefix)) {
+    throw new Error("Este mensaje no tiene un identificador de WhatsApp Web válido");
+  }
+  const serializedId = input.waMessageId.slice(prefix.length);
+  if (!serializedId) throw new Error("El mensaje ya no está disponible en WhatsApp Web");
+
+  const client = readyClient(input.accountId);
+  await installWebCompatibility(client);
+  const message = await client.getMessageById(serializedId);
+  if (!message) throw new Error("WhatsApp Web no encontró ese mensaje; actualiza el chat e inténtalo de nuevo");
+  return message;
+}
+
 function sentWebMessageId(sent: Message | undefined): string {
   if (!sent) {
     throw new Error(

@@ -1,19 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
   CheckCheck,
   Clock3,
   FileText,
+  LoaderCircle,
   MapPin,
   Paperclip,
+  SmilePlus,
   Smartphone,
   Sparkles,
   UserRound,
 } from "lucide-react";
 import type { MessageDto, MessageMediaDto } from "@/lib/types";
+import {
+  WHATSAPP_REACTION_OPTIONS,
+  type WhatsappMessageReactionDto,
+} from "@/lib/whatsapp-reactions";
 import { cn } from "@/lib/utils";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
@@ -186,19 +192,76 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
   loadError?: boolean;
   onRetry?: () => void;
+  reactionsEnabled?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const [reactionMessageId, setReactionMessageId] = useState<string | null>(null);
+  const [reactionQuery, setReactionQuery] = useState("");
+  const [reactionLoading, setReactionLoading] = useState(false);
+  const [reactionBusy, setReactionBusy] = useState(false);
+  const [reactionError, setReactionError] = useState<string | null>(null);
+  const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
   const visibleMessages = messages.filter((m) => m.conversationId === conversationId);
   const lastMessageId = messages[messages.length - 1]?.id;
+
+  useEffect(() => {
+    if (!reactionMessageId || !reactionsEnabled) return;
+    const controller = new AbortController();
+    setReactionLoading(true);
+    setReactionError(null);
+    void fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(reactionMessageId)}/reactions`, {
+      signal: controller.signal,
+      cache: "no-store",
+    }).then(async (response) => {
+      const body = await response.json().catch(() => null) as
+        | { reactions?: WhatsappMessageReactionDto[]; error?: { message?: string } }
+        | null;
+      if (!response.ok) throw new Error(body?.error?.message ?? "No se pudieron cargar las reacciones");
+      setReactionsByMessage((current) => ({ ...current, [reactionMessageId]: body?.reactions ?? [] }));
+    }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setReactionError(error instanceof Error ? error.message : "No se pudieron cargar las reacciones");
+    }).finally(() => {
+      if (!controller.signal.aborted) setReactionLoading(false);
+    });
+    return () => controller.abort();
+  }, [conversationId, reactionMessageId, reactionsEnabled]);
+
+  const submitReaction = useCallback(async (
+    messageId: string,
+    emoji: string,
+    remove = false
+  ) => {
+    setReactionBusy(true);
+    setReactionError(null);
+    try {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/reactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emoji: remove ? "" : emoji }),
+      });
+      const body = await response.json().catch(() => null) as
+        | { reactions?: WhatsappMessageReactionDto[]; error?: { message?: string } }
+        | null;
+      if (!response.ok) throw new Error(body?.error?.message ?? "No se pudo enviar la reacción");
+      setReactionsByMessage((current) => ({ ...current, [messageId]: body?.reactions ?? [] }));
+      setReactionMessageId(null);
+      setReactionQuery("");
+    } catch (error) {
+      setReactionError(error instanceof Error ? error.message : "No se pudo enviar la reacción");
+    } finally {
+      setReactionBusy(false);
+    }
+  }, [conversationId]);
 
   const scrollToLatest = useCallback(() => {
     const el = scrollRef.current;
@@ -266,24 +329,25 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
             )}
             <div
               className={cn(
-                "flex",
-                out ? "justify-end" : "justify-start",
+                "group/message relative flex flex-col",
+                out ? "items-end" : "items-start",
                 grouped ? "mt-[3px]" : "mt-2.5"
               )}
             >
-              <div
-                className={cn(
-                  // En el teléfono la burbuja necesita casi todo el renglón:
-                  // con 64% cada mensaje se parte en tres líneas.
-                  // Burbujas del mockup de la landing: el cliente entra en
-                  // verde WhatsApp, el CRM contesta con el lavado del acento.
-                  "max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
-                  out
-                    ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
-                    : "border-bubble-in-border bg-bubble-in",
-                  !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
-                )}
-              >
+              <div className={cn("flex w-full", out ? "justify-end" : "justify-start")}>
+                <div
+                  className={cn(
+                    // En el teléfono la burbuja necesita casi todo el renglón:
+                    // con 64% cada mensaje se parte en tres líneas.
+                    // Burbujas del mockup de la landing: el cliente entra en
+                    // verde WhatsApp, el CRM contesta con el lavado del acento.
+                    "max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
+                    out
+                      ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
+                      : "border-bubble-in-border bg-bubble-in",
+                    !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
+                  )}
+                >
                 {!out && m.senderName && (
                   <span className="mb-1 block text-[11px] font-semibold text-info-text">
                     {m.senderName}
@@ -345,7 +409,128 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     </span>
                   </p>
                 )}
+                </div>
               </div>
+              {reactionsEnabled && m.status !== "pending" && m.status !== "failed" && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={`Reaccionar al mensaje de las ${bubbleTime(m.createdAt)}`}
+                    aria-expanded={reactionMessageId === m.id}
+                    onClick={() => {
+                      setReactionError(null);
+                      setReactionQuery("");
+                      setReactionMessageId((current) => current === m.id ? null : m.id);
+                    }}
+                    className={cn(
+                      "absolute top-0 z-20 rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      out ? "right-2" : "left-2",
+                      reactionMessageId === m.id ? "opacity-100" : "opacity-0 group-hover/message:opacity-100 max-sm:opacity-100"
+                    )}
+                  >
+                    <SmilePlus className="h-4 w-4" strokeWidth={1.8} />
+                  </button>
+                  {reactionMessageId === m.id && (
+                    <div
+                      role="dialog"
+                      aria-label="Reaccionar al mensaje"
+                      className={cn(
+                        "absolute bottom-full z-40 mb-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-border-strong bg-background p-3 shadow-xl",
+                        out ? "right-0" : "left-0"
+                      )}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") setReactionMessageId(null);
+                      }}
+                    >
+                      <label className="sr-only" htmlFor={`reaction-search-${m.id}`}>Buscar emoji</label>
+                      <input
+                        id={`reaction-search-${m.id}`}
+                        value={reactionQuery}
+                        onChange={(event) => setReactionQuery(event.target.value)}
+                        placeholder="Buscar reacción"
+                        autoComplete="off"
+                        className="mb-2 w-full rounded-full border border-border-strong bg-subtle px-3 py-2 text-sm outline-none placeholder:text-text-3 focus:border-brand"
+                      />
+                      {reactionLoading ? (
+                        <p role="status" className="flex items-center justify-center gap-2 py-4 text-xs text-text-3">
+                          <LoaderCircle className="h-4 w-4 animate-spin" /> Consultando WhatsApp…
+                        </p>
+                      ) : (
+                        <>
+                          {reactionsByMessage[m.id]?.length ? (
+                            <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Reacciones existentes">
+                              {reactionsByMessage[m.id]!.map((reaction) => (
+                                <button
+                                  key={reaction.emoji}
+                                  type="button"
+                                  title={reaction.hasReactionByMe ? "Quitar tu reacción" : "Añadir esta reacción"}
+                                  aria-pressed={reaction.hasReactionByMe}
+                                  disabled={reactionBusy}
+                                  onClick={() => void submitReaction(m.id, reaction.emoji, reaction.hasReactionByMe)}
+                                  className={cn(
+                                    "rounded-full border px-2 py-1 text-sm hover:bg-accent disabled:opacity-50",
+                                    reaction.hasReactionByMe ? "border-brand bg-brand/10" : "border-border-strong"
+                                  )}
+                                >
+                                  {reaction.emoji} <span className="text-[11px] text-text-2">{reaction.count}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mb-2 text-[11px] font-medium text-text-3">Reacciones frecuentes</p>
+                          )}
+                          <div className="grid grid-cols-8 gap-1">
+                            {WHATSAPP_REACTION_OPTIONS
+                              .filter(({ emoji, label }) => {
+                                const query = reactionQuery.trim().toLocaleLowerCase();
+                                return !query || emoji.includes(query) || label.toLocaleLowerCase().includes(query);
+                              })
+                              .map(({ emoji, label }) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  title={label}
+                                  aria-label={label}
+                                  disabled={reactionBusy}
+                                  onClick={() => void submitReaction(m.id, emoji)}
+                                  className="rounded-lg p-1.5 text-xl leading-none transition-transform hover:scale-125 hover:bg-accent disabled:opacity-50"
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                          </div>
+                          {!WHATSAPP_REACTION_OPTIONS.some(({ emoji, label }) => {
+                            const query = reactionQuery.trim().toLocaleLowerCase();
+                            return !query || emoji.includes(query) || label.toLocaleLowerCase().includes(query);
+                          }) && <p className="py-3 text-center text-xs text-text-3">No hay reacciones con ese nombre.</p>}
+                          {reactionBusy && <p role="status" className="mt-2 text-center text-xs text-text-3">Enviando reacción…</p>}
+                        </>
+                      )}
+                      {reactionError && <p role="alert" className="mt-2 text-xs text-danger-text">{reactionError}</p>}
+                    </div>
+                  )}
+                  {!!reactionsByMessage[m.id]?.length && (
+                    <div className={cn("mt-0.5 flex max-w-[85%] flex-wrap gap-1 sm:max-w-[64%]", out ? "justify-end" : "justify-start")}>
+                      {reactionsByMessage[m.id]!.map((reaction) => (
+                        <button
+                          key={reaction.emoji}
+                          type="button"
+                          aria-label={`${reaction.emoji}, ${reaction.count} reacción(es)${reaction.hasReactionByMe ? ", incluida la tuya" : ""}`}
+                          aria-pressed={reaction.hasReactionByMe}
+                          disabled={reactionBusy}
+                          onClick={() => void submitReaction(m.id, reaction.emoji, reaction.hasReactionByMe)}
+                          className={cn(
+                            "rounded-full border bg-background px-1.5 py-0.5 text-xs shadow-sm hover:bg-accent",
+                            reaction.hasReactionByMe ? "border-brand" : "border-border-strong"
+                          )}
+                        >
+                          {reaction.emoji} {reaction.count > 1 && <span className="text-[10px]">{reaction.count}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         );

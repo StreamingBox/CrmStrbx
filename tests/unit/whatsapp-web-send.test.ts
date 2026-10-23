@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getWhatsappWebMessageReactions,
   performWhatsappWebChatAction,
+  reactToWhatsappWebMessage,
   sendWhatsappWebMedia,
   sendWhatsappWebText,
 } from "@/server/whatsapp-web/client";
@@ -17,18 +19,26 @@ const evaluate = vi.fn();
 const getChats = vi.fn();
 const sendSeen = vi.fn();
 const getChatById = vi.fn();
+const getMessageById = vi.fn();
+const react = vi.fn();
+const getReactions = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
   evaluate.mockResolvedValue(undefined);
   getChats.mockResolvedValue([{ id: { _serialized: "27947973005491@lid" } }]);
   sendSeen.mockResolvedValue(true);
+  react.mockResolvedValue(undefined);
+  getReactions.mockResolvedValue([
+    { aggregateEmoji: "👍", senders: [{}, {}], hasReactionByMe: true },
+  ]);
+  getMessageById.mockResolvedValue({ react, getReactions });
   getChatById.mockResolvedValue({ sendSeen, getContact: vi.fn().mockResolvedValue(null) });
   vi.stubGlobal("__strbxWhatsappWeb", new Map([["strbx-crm", {
     accountId: "strbx-crm",
     organizationId: "org_test",
     state: "ready",
-    client: { sendMessage, getChats, getChatById, pupPage: { evaluate } },
+    client: { sendMessage, getChats, getChatById, getMessageById, pupPage: { evaluate } },
     crmOutboundIds: new Set(),
     pendingSends: new Set(),
     webChatIdsByPhone: new Map([["573152485340", "27947973005491@lid"]]),
@@ -108,5 +118,40 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     expect(getChatById).toHaveBeenCalledWith("27947973005491@lid");
     expect(getChatById).toHaveBeenCalledOnce();
     expect(sendSeen).toHaveBeenCalledOnce();
+  });
+
+  it("consulta las reacciones sin exponer los remitentes", async () => {
+    await expect(getWhatsappWebMessageReactions({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_chat_MESSAGE1",
+    })).resolves.toEqual([
+      { emoji: "👍", count: 2, hasReactionByMe: true },
+    ]);
+
+    expect(getMessageById).toHaveBeenCalledWith("true_chat_MESSAGE1");
+    expect(evaluate).toHaveBeenCalledOnce();
+  });
+
+  it("envía una reacción al mensaje de la sesión correcta", async () => {
+    await expect(reactToWhatsappWebMessage({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_chat_MESSAGE1",
+      emoji: "❤️",
+    })).resolves.toEqual([
+      { emoji: "👍", count: 2, hasReactionByMe: true },
+    ]);
+
+    expect(react).toHaveBeenCalledWith("❤️");
+  });
+
+  it("no permite consultar mensajes con la sesión de otra organización", async () => {
+    await expect(getWhatsappWebMessageReactions({
+      organizationId: "org_otra",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_chat_MESSAGE1",
+    })).rejects.toThrow("no pertenece a esta organización");
+    expect(getMessageById).not.toHaveBeenCalled();
   });
 });
