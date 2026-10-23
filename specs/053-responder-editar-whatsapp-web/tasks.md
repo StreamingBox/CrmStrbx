@@ -33,7 +33,7 @@
 - [x] Añadir guardas del self-test para rechazar citas no compatibles antes del envío.
 - [x] Pasar typecheck, lint, test (1.279 pruebas) y build.
 - [x] Actualizar CHANGELOG y versión de acuerdo con la guía del repo.
-- [ ] Actualizar PR de la rama; desplegar solo tras pasar preflight de producción.
+- [x] Actualizar PR de la rama; desplegar solo tras pasar preflight de producción.
 - [x] Dejar cualquier prueba con línea real marcada para verificación humana si no
   hay un destinatario allowlist disponible.
 - [ ] Ejecutar self-test E2E en un entorno local migrado y CI tras subir la rama.
