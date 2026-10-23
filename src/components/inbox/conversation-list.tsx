@@ -4,17 +4,19 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import {
   Bell,
   BellRing,
+  Check,
   CheckCheck,
   Inbox,
   Megaphone,
   Search,
   Sparkles,
   RefreshCw,
+  Tag,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react";
-import type { ConversationDto } from "@/lib/types";
+import type { ConversationDto, ConversationTagDto } from "@/lib/types";
 import { formatContactNumber } from "@/lib/contact-label";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
@@ -55,6 +57,7 @@ const STAGE_DOT: Record<string, string> = {
   Perdido: "var(--danger)",
 };
 const STAGE_DOT_FALLBACK = "var(--text-3)";
+const SYSTEM_TAG_NAMES = new Set(["archivado", "favoritos"]);
 
 /**
  * Foco por teclado de chips y selector: el anillo de `ui/button`, acento
@@ -148,12 +151,45 @@ export function ConversationList({
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
+  const [availableTags, setAvailableTags] = useState<ConversationTagDto[]>([]);
+  const [tagRefreshKey, setTagRefreshKey] = useState(0);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const [markReadNotice, setMarkReadNotice] = useState<string | null>(null);
   const [whatsappSync, setWhatsappSync] = useState<WhatsappSyncStatus | null>(null);
   const [whatsappSyncNotice, setWhatsappSyncNotice] = useState<string | null>(null);
   const [syncingWhatsapp, setSyncingWhatsapp] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const tagsFilterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/conversation-tags", { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { tags?: ConversationTagDto[] } | null;
+        if (!response.ok || !Array.isArray(payload?.tags)) return;
+        setAvailableTags(payload.tags.filter((tag) => !SYSTEM_TAG_NAMES.has(tag.name.trim().toLowerCase())));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [tagRefreshKey]);
+
+  useEffect(() => {
+    if (!tagsOpen) return;
+    const closeOnPointer = (event: PointerEvent) => {
+      if (!tagsFilterRef.current?.contains(event.target as Node)) setTagsOpen(false);
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTagsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnPointer, true);
+    document.addEventListener("keydown", closeOnKey);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnPointer, true);
+      document.removeEventListener("keydown", closeOnKey);
+    };
+  }, [tagsOpen]);
 
   async function syncWhatsapp() {
     if (syncingWhatsapp) return;
@@ -249,7 +285,7 @@ export function ConversationList({
   const groups = filterConversationsByKind(normalInbox, "groups");
   // 018: las que abrió un anuncio (o una publicación con botón de WhatsApp).
   const deAnuncios = normalInbox.filter((c) => c.anuncio !== null);
-  const visible =
+  const visibleWithoutTagFilter =
     filter === "anuncios"
       ? deAnuncios
       : filter === "favorites"
@@ -257,6 +293,12 @@ export function ConversationList({
         : filter === "archived"
           ? archivedInbox
           : filterInboxConversations(normalInbox, kindFilter, unreadOnly);
+  const visible = filterInboxConversations(
+    visibleWithoutTagFilter,
+    "all",
+    false,
+    selectedTagIds,
+  );
   const visibleUnreadCount = visible.filter((conversation) => conversation.unreadCount > 0).length;
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
@@ -354,6 +396,11 @@ export function ConversationList({
     if (inputRef.current) inputRef.current.value = "";
     setQuery("");
     inputRef.current?.focus();
+  }
+
+  function refreshTagsAndConversations() {
+    setTagRefreshKey((current) => current + 1);
+    onTagsChanged();
   }
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -507,6 +554,88 @@ export function ConversationList({
             </span>
           </button>
         ))}
+
+        {availableTags.length > 0 && (
+          <div ref={tagsFilterRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setTagsOpen((open) => !open)}
+              aria-expanded={tagsOpen}
+              aria-haspopup="dialog"
+              aria-label={selectedTagIds.length
+                ? `Filtrar por etiquetas, ${selectedTagIds.length} seleccionadas`
+                : "Filtrar por etiquetas"}
+              title="Filtrar conversaciones por etiquetas"
+              className={cn(
+                "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[5px] text-[12.5px] font-semibold transition-colors",
+                FOCO_SEPARADO,
+                selectedTagIds.length > 0
+                  ? "border-brand bg-brand text-brand-fg"
+                  : "border-border-strong bg-chip text-text-2 hover:border-text-3"
+              )}
+            >
+              <Tag className="h-3.5 w-3.5" strokeWidth={1.8} />
+              Etiquetas
+              {selectedTagIds.length > 0 && (
+                <span className="rounded-full bg-brand-veil px-1.5 text-[11px]">{selectedTagIds.length}</span>
+              )}
+            </button>
+            {tagsOpen && (
+              <div
+                role="dialog"
+                aria-label="Filtrar por etiquetas"
+                className="absolute left-0 top-[calc(100%+8px)] z-40 w-[min(280px,calc(100vw-32px))] rounded-xl border border-border-strong bg-popover p-2 text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,.42)]"
+              >
+                <div className="mb-1 flex items-center justify-between px-1.5 py-1">
+                  <span className="text-xs font-semibold">Filtrar por etiquetas</span>
+                  {selectedTagIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTagIds([])}
+                      className="rounded px-1.5 py-1 text-[11px] text-text-3 hover:bg-accent hover:text-foreground"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <p className="px-1.5 pb-1.5 text-[11px] text-text-3">Se mostrarán chats con cualquiera de las etiquetas elegidas.</p>
+                <div className="max-h-64 overflow-y-auto" role="group" aria-label="Etiquetas disponibles">
+                  {availableTags.map((tag) => {
+                    const checked = selectedTagIds.includes(tag.id);
+                    const count = normalInbox.filter((conversation) =>
+                      conversation.tags.some((assigned) => assigned.id === tag.id)
+                    ).length;
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => setSelectedTagIds((current) =>
+                          checked ? current.filter((id) => id !== tag.id) : [...current, tag.id]
+                        )}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className={cn(
+                          "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                          checked ? "border-brand bg-brand text-brand-fg" : "border-border-strong"
+                        )}>
+                          {checked && <Check className="h-3 w-3" strokeWidth={2.5} />}
+                        </span>
+                        <span className={cn(
+                          "min-w-0 flex-1 truncate rounded-full border px-2 py-0.5 font-medium",
+                          CONVERSATION_TAG_STYLES[tag.color]
+                        )}>
+                          {tag.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-text-3">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {stages.length > 0 && (
           <select
@@ -743,7 +872,7 @@ export function ConversationList({
           onClose={closeContextMenu}
           onAction={onContextAction}
           onDelete={onRequestDelete}
-          onTagsChanged={onTagsChanged}
+          onTagsChanged={refreshTagsAndConversations}
         />
       )}
     </div>
