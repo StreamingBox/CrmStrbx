@@ -213,7 +213,7 @@ describe("API de etiquetas de conversaciones", () => {
     });
   });
 
-  it("asigna consecutivo de revendedor al etiquetar el chat", async () => {
+  it("asigna o difiere el consecutivo de revendedor según la sincronización de Google", async () => {
     state.selectRows.push(
       [{ id: "cv_1", contactId: "ct_1", isGroup: false }],
       [{ id: "tag_rev", name: "Revendedor", color: "blue" }],
@@ -237,7 +237,7 @@ describe("API de etiquetas de conversaciones", () => {
     expect(response.status).toBe(200);
     expect(state.contactUpdates).toContainEqual({
       isReseller: true,
-      resellerNumber: 1,
+      resellerNumber: process.env.GOOGLE_CONTACTS_SYNC === "on" ? null : 1,
       clientNumber: null,
       updatedAt: expect.any(Date),
     });
@@ -248,7 +248,7 @@ describe("API de etiquetas de conversaciones", () => {
     });
   });
 
-  it("al quitar la etiqueta recupera un número de cliente liberado", async () => {
+  it("al quitar la etiqueta recupera o difiere el número de cliente", async () => {
     state.selectRows.push(
       [{ id: "cv_1", contactId: "ct_1", isGroup: false }],
       [{ id: "org_a" }],
@@ -269,7 +269,7 @@ describe("API de etiquetas de conversaciones", () => {
     expect(response.status).toBe(200);
     expect(state.contactUpdates).toContainEqual({
       isReseller: false,
-      clientNumber: 68,
+      clientNumber: process.env.GOOGLE_CONTACTS_SYNC === "on" ? null : 68,
       updatedAt: expect.any(Date),
     });
   });
