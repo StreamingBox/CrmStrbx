@@ -60,6 +60,7 @@ export function InboxClient({
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
     conversationId: null, messages: [], loading: false, error: false,
   });
@@ -231,6 +232,7 @@ export function InboxClient({
     (id: string) => {
       // Invalidar el hilo ANTES del render y de cualquier respuesta pendiente.
       messageRequestRef.current?.abort();
+      setComposerFocusRequest((request) => request + 1);
       selectedIdRef.current = id;
       setSelectedId(id);
       setHilo({ conversationId: id, messages: [], loading: true, error: false });
@@ -646,6 +648,7 @@ export function InboxClient({
               // elegido y el panel abierto pasaban a la siguiente conversación.
               key={selected.id}
               conversation={selected}
+              focusRequest={composerFocusRequest}
               onSend={sendText}
               onSent={() => {
                 if (selectedIdRef.current)

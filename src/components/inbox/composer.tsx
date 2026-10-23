@@ -24,10 +24,12 @@ type ActiveCommand = { start: number; query: string; cursor: number } | null;
 
 export function Composer({
   conversation,
+  focusRequest,
   onSend,
   onSent,
 }: {
   conversation: ConversationDto;
+  focusRequest: number;
   onSend: (text: string) => Promise<string | null>;
   onSent: () => void;
 }) {
@@ -42,6 +44,13 @@ export function Composer({
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      taRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [conversation.id, focusRequest]);
 
   const matchingQuickReplies = useMemo(() => {
     if (!activeCommand) return [];
