@@ -539,6 +539,12 @@ export function InboxClient({
           loadError={conversationLoadError}
           onSelect={select}
           onRetry={() => void refetchConversations()}
+          onWhatsappSyncFinished={() => {
+            void refetchConversations();
+            if (selectedIdRef.current) {
+              void refetchMessages(selectedIdRef.current, true);
+            }
+          }}
           onSeeded={() => void refetchConversations()}
           soundReady={soundReady}
           onActivateSound={() => void activateSound()}

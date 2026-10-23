@@ -431,6 +431,8 @@ export async function ingestManualOutboundMessage(input: {
   text: string | null;
   timestamp: string;
   media?: MediaInput | null;
+  /** Importar historial no debe pausar al agente ni sonar como mensaje nuevo. */
+  historicalSync?: boolean;
 }): Promise<void> {
   const db = getDb();
 
@@ -487,45 +489,49 @@ export async function ingestManualOutboundMessage(input: {
     .set({ lastMessageAt: waTimestamp, updatedAt: new Date() })
     .where(eq(schema.conversation.id, conversation.id));
 
-  // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
-  const openConversation = await db
-    .select({ id: schema.conversation.id })
-    .from(schema.conversation)
-    .where(
-      and(
-        eq(schema.conversation.id, conversation.id),
-        sql`${schema.conversation.handoffAt} is null`
+  if (!input.historicalSync) {
+    // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
+    const openConversation = await db
+      .select({ id: schema.conversation.id })
+      .from(schema.conversation)
+      .where(
+        and(
+          eq(schema.conversation.id, conversation.id),
+          sql`${schema.conversation.handoffAt} is null`
+        )
       )
-    )
-    .limit(1);
-  await db
-    .update(schema.conversation)
-    .set({
-      aiEnabled: false,
-      handoffAt: new Date(),
-      handoffReason: "manual_reply",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(schema.conversation.id, conversation.id),
-        sql`${schema.conversation.handoffAt} is null`
-      )
-    );
-  if (openConversation[0]) {
-    console.log(
-      `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
-    );
+      .limit(1);
+    await db
+      .update(schema.conversation)
+      .set({
+        aiEnabled: false,
+        handoffAt: new Date(),
+        handoffReason: "manual_reply",
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.conversation.id, conversation.id),
+          sql`${schema.conversation.handoffAt} is null`
+        )
+      );
+    if (openConversation[0]) {
+      console.log(
+        `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
+      );
+    }
   }
 
-  publish(input.organizationId, {
-    type: "message.new",
-    data: {
-      conversationId: conversation.id,
-      message: serializeMessage(message, asset),
-      isGroup: contact.isGroup,
-    },
-  });
+  if (!input.historicalSync) {
+    publish(input.organizationId, {
+      type: "message.new",
+      data: {
+        conversationId: conversation.id,
+        message: serializeMessage(message, asset),
+        isGroup: contact.isGroup,
+      },
+    });
+  }
   publish(input.organizationId, {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
@@ -654,6 +660,8 @@ export async function ingestInboundMessage(input: {
   senderName?: string | null;
   timestamp: string;
   media?: MediaInput | null;
+  /** El historial recuperado no debe modificar el contador no leído ni activar el bot. */
+  historicalSync?: boolean;
   /** Momento en que whatsapp-web.js recibió el evento, solo para medir latencia. */
   webReceivedAt?: number;
   /** 014: hilo en la plataforma de origen (Zernio); null en WhatsApp. */
@@ -739,19 +747,23 @@ export async function ingestInboundMessage(input: {
     .set({
       lastInboundAt: waTimestamp,
       lastMessageAt: waTimestamp,
-      unreadCount: sql`${schema.conversation.unreadCount} + 1`,
+      ...(input.historicalSync
+        ? {}
+        : { unreadCount: sql`${schema.conversation.unreadCount} + 1` }),
       updatedAt: new Date(),
     })
     .where(eq(schema.conversation.id, conversation.id));
 
-  publish(organizationId, {
-    type: "message.new",
-    data: {
-      conversationId: conversation.id,
-      message: serializeMessage(message, asset),
-      isGroup: contact.isGroup,
-    },
-  });
+  if (!input.historicalSync) {
+    publish(organizationId, {
+      type: "message.new",
+      data: {
+        conversationId: conversation.id,
+        message: serializeMessage(message, asset),
+        isGroup: contact.isGroup,
+      },
+    });
+  }
   if (input.webReceivedAt !== undefined) {
     const eventToInboxMs = Date.now() - input.webReceivedAt;
     if (eventToInboxMs >= 1_000) {
@@ -789,7 +801,7 @@ export async function ingestInboundMessage(input: {
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
-  if (canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+  if (!input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
     await despacharAlCerebro(conversation.id, organizationId, message.id);
   }
 }
