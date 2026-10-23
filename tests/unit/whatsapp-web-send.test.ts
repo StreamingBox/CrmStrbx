@@ -163,6 +163,28 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     expect(getReactions).not.toHaveBeenCalled();
   });
 
+  it("recupera el mensaje desde el chat si aún no está en la colección local", async () => {
+    const recoveredMessage = {
+      id: { fromMe: true, remote: "573152485340@c.us", id: "MESSAGE1" },
+      react,
+      getReactions,
+    };
+    getMessageById.mockRejectedValueOnce(new Error("Mensaje no encontrado"));
+    getChatById.mockResolvedValueOnce({
+      fetchMessages: vi.fn().mockResolvedValue([recoveredMessage]),
+    });
+
+    await expect(reactToWhatsappWebMessage({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_573152485340@c.us_MESSAGE1",
+      emoji: "❤️",
+    })).resolves.toBeUndefined();
+
+    expect(getChatById).toHaveBeenCalledWith("573152485340@c.us");
+    expect(react).toHaveBeenCalledWith("❤️");
+  });
+
   it("trata una lista de reacciones ausente como vacía", async () => {
     getReactions.mockResolvedValueOnce(undefined);
     await expect(getWhatsappWebMessageReactions({

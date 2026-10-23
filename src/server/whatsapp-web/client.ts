@@ -793,9 +793,24 @@ async function whatsappWebMessageForReaction(input: {
 
   const client = readyClient(input.accountId);
   await installWebCompatibility(client);
-  const message = await client.getMessageById(serializedId);
-  if (!message) throw new Error("WhatsApp Web no encontró ese mensaje; actualiza el chat e inténtalo de nuevo");
-  return message;
+  const message = await client.getMessageById(serializedId).catch(() => null);
+  if (message) return message;
+
+  // getMessageById solo busca en la colección cargada/sincronizada. El hilo
+  // del CRM puede mostrar mensajes que WhatsApp todavía no ha materializado
+  // en su colección local; cargar un tramo del chat permite recuperar esos IDs.
+  const parts = serializedId.split("_");
+  const chatId = parts.length >= 3 && parts.length <= 4 ? parts[1] : undefined;
+  if (!chatId || !chatId.includes("@")) {
+    throw new Error("WhatsApp Web devolvió un identificador de mensaje inválido");
+  }
+  const chat = await client.getChatById(chatId).catch(() => undefined);
+  if (chat) {
+    const messages = await chat.fetchMessages({ limit: 100 });
+    const recovered = messages.find((candidate) => serializedWebMessageId(candidate) === serializedId);
+    if (recovered) return recovered;
+  }
+  throw new Error("WhatsApp Web aún no tiene cargado ese mensaje. Abre el chat en WhatsApp Web para sincronizarlo y vuelve a intentar.");
 }
 
 function sentWebMessageId(sent: Message | undefined): string {
