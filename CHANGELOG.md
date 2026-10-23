@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.8.0 — Ventas de Streaming Box desde el CRM
+
+- Añade la sección Ventas para que propietarios y administradores consulten el
+  catálogo y las ventas de Streaming Box desde el CRM.
+- Requiere activar `STREAMING_BOX_SALES=on` y autenticar por separado una cuenta
+  administradora de Streaming Box; cada venta requiere confirmación explícita.
+
 ## 1.7.0 — Sincronización manual del historial de WhatsApp
 
 - Añade un control en la Bandeja para revisar los últimos 20 mensajes de cada
