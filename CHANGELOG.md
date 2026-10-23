@@ -1,6 +1,6 @@
 # Cambios de Strbx CRM
 
-## 1.8.1 — Reanudación de Google Contacts
+## 1.8.2 — Reanudación de Google Contacts
 
 - Revisa la cola pronto mientras queden contactos pendientes y programa los
   reintentos usando su fecha guardada; un fallo transitorio ya no detiene la
