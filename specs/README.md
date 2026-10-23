@@ -48,6 +48,7 @@ completo del producto.**
 | `049-ventas-streaming-box` | Ciclo completo | Ventas desde el CRM con consulta de inventario y entrega al chat |
 | `050-apk-android` | Ligero | App Android instalada que abre el CRM web bajo HTTPS desde un WebView limitado al dominio oficial |
 | `051-reacciones-movil-descarga-apk` | Ligero | Acceso de reacciones solo al seleccionar un mensaje en móvil y descarga del APK Android desde el menú del CRM |
+| `052-ventas-multiples-enlaces` | Ciclo completo | Pedido atómico de varios productos/plataformas de Streaming Box desde Ventas o un chat, con entrega agrupada y enlaces HTTP(S) tocables en mensajes |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

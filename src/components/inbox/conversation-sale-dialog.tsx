@@ -25,7 +25,7 @@ import {
   getAvailableInventoryCount,
   getPlatforms,
   getPrices,
-  sellInventoryAccount,
+  sellInventoryAccounts,
   StreamingBoxApiError,
   type StreamingBoxInventoryAccount,
   type StreamingBoxPlatform,
@@ -37,6 +37,7 @@ import {
 import { isAuthorizedSalesOperator } from "@/lib/streaming-box-sales/operator";
 
 type Phase = "idle" | "loading" | "ready" | "signed-out" | "forbidden" | "wrong-account" | "error";
+type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
 
 function active(value: unknown, status?: string) {
   if (value !== undefined) return value === true || value === 1 || value === "1" || value === "active";
@@ -94,6 +95,7 @@ export function ConversationSaleDialog({
   const [inventoryBusy, setInventoryBusy] = useState(false);
   const [inventoryError, setInventoryError] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [cart, setCart] = useState<SaleCartLine[]>([]);
   const [saleBusy, setSaleBusy] = useState(false);
   const [saleError, setSaleError] = useState("");
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
@@ -124,6 +126,7 @@ export function ConversationSaleDialog({
     () => inventory.find((item) => String(item.id) === accountId) ?? null,
     [accountId, inventory]
   );
+  const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price.price), 0), [cart]);
   const pricesForPlatform = useMemo(
     () => prices.filter((price) =>
       price.platform_id === Number(platformId) &&
@@ -221,6 +224,7 @@ export function ConversationSaleDialog({
     setInventoryPages(1);
     setInventoryError("");
     setAccountId("");
+    setCart([]);
     setSaleBusy(false);
     setSaleError("");
     setSaleOutcomeUnknown(false);
@@ -299,12 +303,15 @@ export function ConversationSaleDialog({
   }
 
   async function confirmSale() {
-    if (!operator || !selectedPrice || !selectedAccount || saleBusy || saleOutcomeUnknown) return;
+    if (!operator || cart.length === 0 || saleBusy || saleOutcomeUnknown) return;
     setSaleBusy(true);
     setSaleError("");
     setDeliveryError("");
     try {
-      const result = await sellInventoryAccount(selectedAccount.id, operator.id, selectedPrice.id);
+      const result = await sellInventoryAccounts(
+        cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
+        operator.id
+      );
       setSaleResult(result);
       if (!result.deliveryMessage?.trim()) {
         setDeliveryUnavailable(true);
@@ -325,6 +332,25 @@ export function ConversationSaleDialog({
     } finally {
       setSaleBusy(false);
     }
+  }
+
+  function addSelectedToCart() {
+    if (!selectedPrice || !selectedAccount || !selectedPlatform || saleBusy) return;
+    if (cart.length >= 10) {
+      setSaleError("Una venta puede incluir hasta 10 plataformas.");
+      return;
+    }
+    if (cart.some((item) => item.account.id === selectedAccount.id)) {
+      setSaleError("Esa cuenta de inventario ya está en el pedido.");
+      return;
+    }
+    setCart((current) => [...current, { platform: selectedPlatform, price: selectedPrice, account: selectedAccount }]);
+    setAccountId("");
+    setSaleError("");
+  }
+
+  function removeFromCart(accountIdToRemove: number) {
+    setCart((current) => current.filter((item) => item.account.id !== accountIdToRemove));
   }
 
   async function copyDelivery() {
@@ -611,6 +637,16 @@ export function ConversationSaleDialog({
                       )}
                     </div>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3 w-full"
+                    onClick={addSelectedToCart}
+                    disabled={!selectedAccount || !selectedPrice || saleBusy || cart.length >= 10 || cart.some((item) => item.account.id === selectedAccount?.id)}
+                  >
+                    <ShoppingCart className="h-4 w-4" aria-hidden />
+                    Agregar esta plataforma al pedido
+                  </Button>
                   {selectedAccountUsesFallback && selectedAccount && (
                     <p className="mt-2 text-xs text-amber-700">
                       No hay stock directo de {selectedPlatform?.name}. Se entregará {selectedAccount.platform_name || `plataforma #${selectedAccount.platform_id}`} como equivalencia y se cobrará el plan de {selectedPlatform?.name} ({selectedPrice?.duration_name} · {selectedPrice ? money(selectedPrice.price, selectedPrice.currency) : ""}).
@@ -618,6 +654,26 @@ export function ConversationSaleDialog({
                   )}
                 </div>
               </>
+            )}
+
+            {cart.length > 0 && (
+              <div className="rounded-lg border border-brand/40 bg-brand/5 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">Pedido · {cart.length} de 10 plataformas</p>
+                  <p className="text-sm font-bold">{money(cartTotal, operator?.currency || "COP")}</p>
+                </div>
+                <ul className="mt-2 divide-y divide-border">
+                  {cart.map((item) => (
+                    <li key={item.account.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <span className="min-w-0">
+                        <strong className="block truncate">{item.platform.name} · {item.price.duration_name}</strong>
+                        <span className="text-xs text-muted-foreground">Cuenta #{item.account.id} · {money(item.price.price, item.price.currency)}</span>
+                      </span>
+                      <Button type="button" variant="ghost" size="sm" aria-label={`Quitar ${item.platform.name}`} onClick={() => removeFromCart(item.account.id)} disabled={saleBusy}>Quitar</Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
@@ -630,9 +686,9 @@ export function ConversationSaleDialog({
 
             <div className="flex justify-end gap-2 border-t pt-3">
               <Button type="button" variant="outline" onClick={close} disabled={saleBusy}>Cancelar</Button>
-              <Button type="button" disabled={!selectedAccount || !selectedPrice || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
+              <Button type="button" disabled={cart.length === 0 || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
                 {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-                {saleBusy ? "Vendiendo y enviando…" : "Vender y enviar al chat"}
+                {saleBusy ? "Vendiendo y enviando…" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
               </Button>
             </div>
           </div>
@@ -666,12 +722,9 @@ export function ConversationSaleDialog({
               <div>
                 <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
                 <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
-                {(saleResult.usedFallback || selectedAccountUsesFallback) && (
-                  <p className="mt-1">
-                    Equivalencia entregada: {saleResult.deliveredPlatformName || selectedAccount?.platform_name || `plataforma #${saleResult.deliveredPlatformId ?? selectedAccount?.platform_id}`}.
-                    {selectedPlatform && selectedPrice && <> Se cobró {selectedPlatform.name} · {selectedPrice.duration_name} · {money(selectedPrice.price, selectedPrice.currency)}.</>}
-                  </p>
-                )}
+                {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
+                  <p className="mt-1" key={item.subscriptionId}>Equivalencia de {item.purchasedPlatformName}: se entregó {item.deliveredPlatformName}.</p>
+                ))}
               </div>
             </div>
             {deliverySent ? (

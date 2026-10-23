@@ -59,7 +59,19 @@ export type StreamingBoxSaleResult = {
   ok: boolean;
   orderId: number;
   orderCode: string;
-  subscriptionId: number;
+  subscriptionId?: number;
+  total?: number | string;
+  currency?: string;
+  items?: Array<{
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    purchasedPlatformId: number;
+    purchasedPlatformName: string;
+    deliveredPlatformId: number;
+    deliveredPlatformName: string;
+    usedFallback: boolean;
+  }>;
   deliveredPlatformId?: number;
   deliveredPlatformName?: string;
   usedFallback?: boolean;
@@ -263,6 +275,27 @@ export function sellInventoryAccount(
     {
       method: "POST",
       body: JSON.stringify({ userId, platformPriceId }),
+    },
+    false
+  );
+}
+
+export type StreamingBoxSaleSelection = {
+  accountId: number;
+  platformPriceId: number;
+};
+
+export function sellInventoryAccounts(
+  items: StreamingBoxSaleSelection[],
+  userId: number | string
+) {
+  // This is a single atomic sale write. Never replay it after an auth, network,
+  // or server error; the operator must inspect the order when its result is uncertain.
+  return apiRequest<StreamingBoxSaleResult>(
+    "/admin/inventory/sell",
+    {
+      method: "POST",
+      body: JSON.stringify({ userId, items }),
     },
     false
   );

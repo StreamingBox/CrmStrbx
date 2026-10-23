@@ -24,7 +24,7 @@ import {
   login,
   logout,
   searchUsers,
-  sellInventoryAccount,
+  sellInventoryAccounts,
   StreamingBoxApiError,
   inventoryUsesFallback,
   type StreamingBoxInventoryAccount,
@@ -38,6 +38,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 type AuthPhase = "checking" | "signed-out" | "ready" | "forbidden";
+type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
 
 function isActive(value: unknown, status?: string) {
   if (value !== undefined) {
@@ -93,9 +94,11 @@ export function StreamingBoxSalesClient() {
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [cart, setCart] = useState<SaleCartLine[]>([]);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saleBusy, setSaleBusy] = useState(false);
+  const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const [saleError, setSaleError] = useState("");
   const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
   const [deliveryVisible, setDeliveryVisible] = useState(false);
@@ -159,6 +162,10 @@ export function StreamingBoxSalesClient() {
     () => prices.find((price) => String(price.id) === selectedPriceId) ?? null,
     [prices, selectedPriceId]
   );
+  const selectedPlatform = useMemo(
+    () => platforms.find((platform) => String(platform.id) === selectedPlatformId) ?? null,
+    [platforms, selectedPlatformId]
+  );
   const pricesForSelection = useMemo(() => {
     const platformId = Number(selectedPlatformId);
     const currency = selectedUser?.currency?.toUpperCase();
@@ -169,9 +176,7 @@ export function StreamingBoxSalesClient() {
     );
   }, [prices, selectedPlatformId, selectedUser]);
   const selectedAccount = inventory.find((item) => String(item.id) === selectedAccountId) ?? null;
-  const selectedAccountUsesFallback = Boolean(
-    selectedAccount && inventoryUsesFallback(selectedAccount, Number(selectedPlatformId))
-  );
+  const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price.price), 0), [cart]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -205,7 +210,9 @@ export function StreamingBoxSalesClient() {
       setSelectedUser(null);
       setInventory([]);
       setSelectedAccountId("");
+      setCart([]);
       setSaleResult(null);
+      setSaleOutcomeUnknown(false);
       setDeliveryVisible(false);
       setLogoutBusy(false);
     }
@@ -252,24 +259,25 @@ export function StreamingBoxSalesClient() {
   }
 
   async function confirmSale() {
-    if (!selectedUser || !selectedPrice || !selectedAccount) return;
+    if (!selectedUser || cart.length === 0 || saleBusy || saleOutcomeUnknown) return;
     setSaleBusy(true);
     setSaleError("");
     setSaleResult(null);
     setDeliveryVisible(false);
     setCopied(false);
     try {
-      const result = await sellInventoryAccount(
-        selectedAccount.id,
-        selectedUser.id,
-        selectedPrice.id
+      const result = await sellInventoryAccounts(
+        cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
+        selectedUser.id
       );
       setSaleResult(result);
       setSelectedAccountId("");
+      setCart([]);
       setConfirmOpen(false);
     } catch (error) {
       const status = error instanceof StreamingBoxApiError ? error.status : null;
       const uncertain = status === null || (status >= 500 && status <= 599);
+      setSaleOutcomeUnknown(uncertain);
       setSaleError(
         `${apiMessage(error)} ${uncertain ? "El resultado podría ser ambiguo: revisa Pedidos en Streaming Box antes de intentar otra vez." : "La venta no se reintentó automáticamente."}`
       );
@@ -277,6 +285,26 @@ export function StreamingBoxSalesClient() {
     } finally {
       setSaleBusy(false);
     }
+  }
+
+  function addSelectedToCart() {
+    if (!selectedPlatform || !selectedPrice || !selectedAccount || saleBusy || saleOutcomeUnknown) return;
+    if (cart.length >= 10) {
+      setSaleError("Una venta puede incluir hasta 10 plataformas.");
+      return;
+    }
+    if (cart.some((item) => item.account.id === selectedAccount.id)) {
+      setSaleError("Esa cuenta de inventario ya está en el pedido.");
+      return;
+    }
+    setCart((current) => [...current, { platform: selectedPlatform, price: selectedPrice, account: selectedAccount }]);
+    setSelectedAccountId("");
+    setSaleError("");
+  }
+
+  function removeFromCart(accountIdToRemove: number) {
+    if (saleOutcomeUnknown) return;
+    setCart((current) => current.filter((item) => item.account.id !== accountIdToRemove));
   }
 
   async function copyDelivery() {
@@ -397,7 +425,7 @@ export function StreamingBoxSalesClient() {
           </div>
           <div className="flex items-center gap-2 text-sm">
             <span className="max-w-[240px] truncate text-muted-foreground">{accountEmail}</span>
-            <Button variant="outline" size="sm" onClick={() => void handleLogout()} disabled={logoutBusy}>
+            <Button variant="outline" size="sm" onClick={() => void handleLogout()} disabled={logoutBusy || saleOutcomeUnknown}>
               {logoutBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <LogOut className="h-4 w-4" aria-hidden />}
               Salir
             </Button>
@@ -442,7 +470,13 @@ export function StreamingBoxSalesClient() {
                     <button
                       key={user.id}
                       type="button"
-                      onClick={() => { setSelectedUser(user); setSelectedPriceId(""); setSaleResult(null); }}
+                      onClick={() => {
+                        if (selectedUser?.id !== user.id && !saleOutcomeUnknown) setCart([]);
+                        setSelectedUser(user);
+                        setSelectedPriceId("");
+                        setSaleResult(null);
+                      }}
+                      disabled={saleOutcomeUnknown}
                       aria-pressed={selectedUser?.id === user.id}
                       className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left transition-colors ${selectedUser?.id === user.id ? "border-brand bg-brand-soft" : "border-border hover:bg-accent"}`}
                     >
@@ -533,6 +567,16 @@ export function StreamingBoxSalesClient() {
                           {selectedAccountId === String(account.id) && <Check className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
                         </button>
                       ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        onClick={addSelectedToCart}
+                        disabled={!selectedAccount || !selectedPrice || saleBusy || saleOutcomeUnknown || cart.length >= 10 || cart.some((item) => item.account.id === selectedAccount?.id)}
+                      >
+                        <ShoppingCart className="h-4 w-4" aria-hidden />
+                        Agregar esta plataforma al pedido
+                      </Button>
                       {inventoryPages > 1 && (
                         <div className="flex items-center justify-between pt-1 text-xs">
                           <span>Página {inventoryPage} de {inventoryPages}</span>
@@ -553,21 +597,55 @@ export function StreamingBoxSalesClient() {
           </Card>
         </div>
 
+        {cart.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-3">
+                <span>Pedido · {cart.length} de 10 plataformas</span>
+                <span>{money(cartTotal, selectedUser?.currency || "COP")}</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y divide-border">
+                {cart.map((item) => (
+                  <li key={item.account.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0">
+                      <strong className="block truncate">{item.platform.name} · {item.price.duration_name} ({item.price.days} días)</strong>
+                      <span className="text-xs text-muted-foreground">Cuenta #{item.account.id}{inventoryUsesFallback(item.account, item.platform.id) ? ` · equivalencia: ${item.account.platform_name}` : ""} · {money(item.price.price, item.price.currency)}</span>
+                    </span>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Quitar ${item.platform.name}`} onClick={() => removeFromCart(item.account.id)} disabled={saleBusy || saleOutcomeUnknown}>Quitar</Button>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+
         {saleError && <div role="alert" className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />{saleError}</div>}
+        {saleOutcomeUnknown && (
+          <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">
+            <p className="font-semibold">No repitas esta venta todavía.</p>
+            <p className="mt-1">Revisa el pedido en Streaming Box. La API pudo haber confirmado la operación antes de perderse la respuesta.</p>
+            <a href="https://strbx.com.co/admin/orders" target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">Revisar Pedidos</a>
+            <Button type="button" variant="outline" size="sm" className="mt-3 block" onClick={() => {
+              if (window.confirm("Continúa solo si revisaste Pedidos y confirmaste que esta venta no se registró. ¿Confirmas que no existe el pedido?")) {
+                setSaleOutcomeUnknown(false);
+                setSaleError("");
+              }
+            }}>Confirmé que el pedido no se creó</Button>
+          </div>
+        )}
 
         {saleResult && (
           <Card className="border-emerald-600/40">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-emerald-700"><Check className="h-5 w-5" aria-hidden /> Cuenta entregada · pedido {saleResult.orderCode}</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-emerald-700"><Check className="h-5 w-5" aria-hidden /> Entrega registrada · pedido {saleResult.orderCode}</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-sm">La API confirmó la venta. Nuevo saldo reportado: {money(saleResult.newBalance, selectedUser?.currency || "COP")}.</p>
-              {(saleResult.usedFallback || selectedAccountUsesFallback) && (
-                <p className="mt-2 text-sm text-amber-700">
-                  Equivalencia entregada: {saleResult.deliveredPlatformName || selectedAccount?.platform_name || `plataforma #${saleResult.deliveredPlatformId ?? selectedAccount?.platform_id}`}.
-                  {selectedPrice && <> Se cobró {selectedPrice.platform_name} · {selectedPrice.duration_name} · {money(selectedPrice.price, selectedPrice.currency)}.</>}
-                </p>
-              )}
+              {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
+                <p key={item.subscriptionId} className="mt-2 text-sm text-amber-700">Equivalencia entregada para {item.purchasedPlatformName}: {item.deliveredPlatformName}.</p>
+              ))}
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => setDeliveryVisible((visible) => !visible)}>
                   {deliveryVisible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
@@ -585,36 +663,38 @@ export function StreamingBoxSalesClient() {
         <div className="flex justify-end">
           <Button
             size="lg"
-            disabled={!selectedUser || !selectedPrice || !selectedAccount || saleBusy}
+            disabled={!selectedUser || cart.length === 0 || saleBusy || saleOutcomeUnknown}
             onClick={() => { setSaleError(""); setConfirmOpen(true); }}
           >
             <ShoppingCart className="h-4 w-4" aria-hidden />
-            Confirmar entrega
+            Confirmar venta · {cart.length} {cart.length === 1 ? "producto" : "productos"}
           </Button>
         </div>
       </div>
 
-      {confirmOpen && selectedUser && selectedPrice && selectedAccount && (
+      {confirmOpen && selectedUser && cart.length > 0 && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !saleBusy) setConfirmOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="sale-confirm-title" className="my-auto w-full max-w-lg rounded-xl border border-border-strong bg-card p-5 text-card-foreground shadow-pop">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-700"><AlertTriangle className="h-5 w-5" aria-hidden /></span>
               <div>
                 <h2 id="sale-confirm-title" className="text-lg font-bold">Confirmar venta y entrega</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Esta acción descuenta el saldo externo y crea una suscripción. No se puede deshacer desde el CRM.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Se creará un solo pedido con todas las plataformas y se descontará el total. No se puede deshacer desde el CRM.</p>
               </div>
             </div>
             <dl className="mt-5 space-y-2 rounded-lg bg-muted/50 p-4 text-sm">
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cliente</dt><dd className="text-right font-medium">{selectedUser.name || selectedUser.email} · #{selectedUser.id}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cuenta</dt><dd className="text-right font-medium">Inventario #{selectedAccount.id}{selectedAccountUsesFallback ? ` · equivalencia: ${selectedAccount.platform_name || `plataforma #${selectedAccount.platform_id}`}` : selectedAccount.maskedEmail ? ` · ${selectedAccount.maskedEmail}` : ""}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Plataforma y plan</dt><dd className="text-right font-medium">{selectedPrice.platform_name} · {selectedPrice.duration_name} ({selectedPrice.days} días)</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Cobro</dt><dd className="text-right font-bold">{money(selectedPrice.price, selectedPrice.currency)}</dd></div>
+              <div className="space-y-2">
+                <dt className="text-muted-foreground">Artículos</dt>
+                <dd><ul className="space-y-2">{cart.map((item) => <li key={item.account.id} className="flex justify-between gap-3"><span>{item.platform.name} · {item.price.duration_name} · cuenta #{item.account.id}</span><strong>{money(item.price.price, item.price.currency)}</strong></li>)}</ul></dd>
+              </div>
+              <div className="flex justify-between gap-4 border-t pt-2"><dt className="text-muted-foreground">Total</dt><dd className="text-right font-bold">{money(cartTotal, selectedUser.currency)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Saldo antes</dt><dd className="text-right">{money(selectedUser.balance, selectedUser.currency)}</dd></div>
             </dl>
             {saleError && <p role="alert" className="mt-3 text-sm text-destructive">{saleError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="outline" disabled={saleBusy} onClick={() => setConfirmOpen(false)}>Cancelar</Button>
-              <Button variant="destructive" disabled={saleBusy} onClick={() => void confirmSale()}>
+              <Button variant="destructive" disabled={saleBusy || cart.length === 0 || saleOutcomeUnknown} onClick={() => void confirmSale()}>
                 {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <ShoppingCart className="h-4 w-4" aria-hidden />}
                 {saleBusy ? "Procesando…" : "Sí, vender y entregar"}
               </Button>
