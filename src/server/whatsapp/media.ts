@@ -199,7 +199,33 @@ export async function downloadGraphMedia(
  * media. Nunca lanza hacia el webhook: el que llama decide qué hacer con el
  * resultado. Devuelve el asset actualizado o null si no se pudo.
  */
-export async function ensureAssetAvailable(
+const mediaFetchesInFlight = new Map<
+  string,
+  Promise<typeof schema.mediaAsset.$inferSelect | null>
+>();
+
+export function ensureAssetAvailable(
+  organizationId: string,
+  assetId: string
+): Promise<typeof schema.mediaAsset.$inferSelect | null> {
+  const key = `${organizationId}:${assetId}`;
+  const inFlight = mediaFetchesInFlight.get(key);
+  if (inFlight) return inFlight;
+
+  const work = ensureAssetAvailableOnce(organizationId, assetId);
+  mediaFetchesInFlight.set(key, work);
+  void work.then(
+    () => {
+      if (mediaFetchesInFlight.get(key) === work) mediaFetchesInFlight.delete(key);
+    },
+    () => {
+      if (mediaFetchesInFlight.get(key) === work) mediaFetchesInFlight.delete(key);
+    }
+  );
+  return work;
+}
+
+async function ensureAssetAvailableOnce(
   organizationId: string,
   assetId: string
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
