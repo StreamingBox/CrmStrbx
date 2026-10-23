@@ -13,15 +13,17 @@ describe("recepción de toda la multimedia por QR", () => {
     ["video", "video", "video/mp4"],
     ["document", "document", "application/pdf"],
     ["sticker", "sticker", "image/webp"],
-  ])("conserva %s como %s y copia los bytes del archivo", async (type, kind, mime) => {
+  ])("registra %s como %s sin esperar la descarga del archivo", async (type, kind, mime) => {
+    const downloadMedia = vi.fn().mockResolvedValue({
+      data: Buffer.from("archivo de prueba").toString("base64"), mimetype: mime!, filename: "archivo",
+    });
     const media = await incomingWebFile({
       id, type: type!, body: "Descripción", hasMedia: true,
-      downloadMedia: async () => ({
-        data: Buffer.from("archivo de prueba").toString("base64"), mimetype: mime!, filename: "archivo",
-      }),
+      downloadMedia,
     });
-    expect(media).toMatchObject({ kind, mimeType: mime, caption: "Descripción", fileName: "archivo", fetchStatus: "available" });
-    expect(Buffer.from(media!.data!).toString()).toBe("archivo de prueba");
+    expect(media).toMatchObject({ kind, caption: "Descripción", fetchStatus: "pending",
+      payload: { whatsappWebMessageId: "false_cliente@lid_MEDIA1" } });
+    expect(downloadMedia).not.toHaveBeenCalled();
   });
 
   it("no pierde el mensaje cuando la metadata todavía no llegó", async () => {
@@ -32,10 +34,11 @@ describe("recepción de toda la multimedia por QR", () => {
     expect(downloadMedia).not.toHaveBeenCalled();
   });
 
-  it("conserva el adjunto pendiente si la descarga falla temporalmente", async () => {
-    const media = await incomingWebFile({ id, type: "ptt", body: "", hasMedia: true,
-      downloadMedia: vi.fn().mockRejectedValue(new Error("red")) });
+  it("conserva el adjunto pendiente aunque la descarga tarde", async () => {
+    const downloadMedia = vi.fn(() => new Promise<never>(() => {}));
+    const media = await incomingWebFile({ id, type: "ptt", body: "", hasMedia: true, downloadMedia });
     expect(media).toMatchObject({ kind: "audio", fetchStatus: "pending" });
+    expect(downloadMedia).not.toHaveBeenCalled();
   });
 
   it("relee el modelo y recupera una descarga que al principio no estaba lista", async () => {

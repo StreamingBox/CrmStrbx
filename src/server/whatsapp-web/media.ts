@@ -22,14 +22,14 @@ export function webMediaKind(type: string): MediaInput["kind"] | null {
   return type === "audio" || type === "ptt" ? "audio" : null;
 }
 
-/** Si el archivo aún no está listo se conserva el mensaje para reintentarlo. */
-export async function incomingWebFile(
+/** Registra el mensaje sin esperar a que WhatsApp Web termine de bajar el archivo. */
+export function incomingWebFile(
   message: WebMediaMessage,
   accountId = "strbx-crm"
-): Promise<MediaInput | null> {
+): MediaInput | null {
   const kind = webMediaKind(message.type);
   if (!kind) return null;
-  const pending: MediaInput = {
+  return {
     kind, waMediaId: null, mimeType: null, fileName: null,
     caption: message.body || null,
     payload: {
@@ -37,22 +37,6 @@ export async function incomingWebFile(
       whatsappWebAccountId: accountId,
     },
     fetchStatus: "pending",
-  };
-  if (!message.hasMedia) return pending;
-  try {
-    const downloaded = await message.downloadMedia();
-    return downloaded?.data ? availableWebFile(downloaded, pending) : pending;
-  } catch {
-    // La descarga posterior usa un modelo actualizado; la recepción del
-    // mensaje no se descarta por una falla o por metadata aún incompleta.
-    return pending;
-  }
-}
-
-function availableWebFile(file: DownloadedWebMedia, pending: MediaInput): MediaInput {
-  return {
-    ...pending, mimeType: file.mimetype || null, fileName: file.filename || null,
-    fetchStatus: "available", data: Buffer.from(file.data, "base64"),
   };
 }
 

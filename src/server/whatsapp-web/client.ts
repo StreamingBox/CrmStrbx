@@ -449,7 +449,15 @@ export async function startWhatsappWeb(
   });
   client.on("message", (message) => {
     if (current.client !== client) return;
-    void ingestWebMessage(current, message).catch((error: unknown) => {
+    const receivedAt = Date.now();
+    const waTimestamp = Number(message.timestamp) * 1000;
+    const waAgeMs = receivedAt - waTimestamp;
+    if (waAgeMs >= 5_000 && waAgeMs < 120_000) {
+      console.warn(
+        `[whatsapp-web] el evento llegó ${Math.round(waAgeMs / 1000)}s después de la hora del mensaje en WhatsApp (tipo=${message.type})`
+      );
+    }
+    void ingestWebMessage(current, message, receivedAt).catch((error: unknown) => {
       console.error("[whatsapp-web] no se pudo ingresar el mensaje:", error);
     });
   });
@@ -807,17 +815,23 @@ async function resolveWebChatId(
   return selected;
 }
 
-async function ingestWebMessage(current: Runtime, message: Message): Promise<void> {
+async function ingestWebMessage(
+  current: Runtime,
+  message: Message,
+  webReceivedAt: number
+): Promise<void> {
   if (!current.organizationId || message.fromMe || message.isStatus) return;
 
   if (isWhatsappGroupJid(message.from)) {
-    const chat = await message.getChat().catch(() => null);
-    const participant = message.author && current.client
-      ? await current.client.getContactById(message.author).catch(() => null)
-      : null;
+    const [chat, participant, media] = await Promise.all([
+      message.getChat().catch(() => null),
+      message.author && current.client
+        ? current.client.getContactById(message.author).catch(() => null)
+        : Promise.resolve(null),
+      mediaFromWebMessage(current, message),
+    ]);
     const senderName =
       participant?.pushname || participant?.name || participant?.shortName || null;
-    const media = await mediaFromWebMessage(current, message);
     const type = mediaKind(message.type) ?? (media?.kind ?? "text");
     await ingestInboundMessage({
       organizationId: current.organizationId,
@@ -835,12 +849,17 @@ async function ingestWebMessage(current: Runtime, message: Message): Promise<voi
       senderName,
       timestamp: String(message.timestamp),
       media,
+      webReceivedAt,
     });
     return;
   }
 
-  const contact = await message.getContact().catch(() => null);
-  const identity = await webIdentityFromMessage(
+  const [contact, preliminaryIdentity, media] = await Promise.all([
+    message.getContact().catch(() => null),
+    webIdentityFromMessage(current.client, message.from, null),
+    mediaFromWebMessage(current, message),
+  ]);
+  const identity = preliminaryIdentity ?? await webIdentityFromMessage(
     current.client,
     message.from,
     contact
@@ -848,7 +867,6 @@ async function ingestWebMessage(current: Runtime, message: Message): Promise<voi
   if (!identity) return;
   rememberWebChatId(current, identity.phone, identity.identity, identity.chatId);
   const profileName = contact?.pushname || contact?.name || contact?.shortName || null;
-  const media = await mediaFromWebMessage(current, message);
   const type = mediaKind(message.type) ?? (media?.kind ?? "text");
   await ingestInboundMessage({
     organizationId: current.organizationId,
@@ -859,6 +877,7 @@ async function ingestWebMessage(current: Runtime, message: Message): Promise<voi
     text: message.body || null,
     timestamp: String(message.timestamp),
     media,
+    webReceivedAt,
   });
   void refreshWhatsappWebProfilePicture(current, identity).catch(() => {});
 }

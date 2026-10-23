@@ -589,6 +589,8 @@ export async function ingestInboundMessage(input: {
   senderName?: string | null;
   timestamp: string;
   media?: MediaInput | null;
+  /** Momento en que whatsapp-web.js recibió el evento, solo para medir latencia. */
+  webReceivedAt?: number;
   /** 014: hilo en la plataforma de origen (Zernio); null en WhatsApp. */
   threadRef?: string | null;
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
@@ -677,10 +679,6 @@ export async function ingestInboundMessage(input: {
     })
     .where(eq(schema.conversation.id, conversation.id));
 
-  if (!contact.isGroup) {
-    await onLeadActivity(organizationId, contact.id, waTimestamp);
-  }
-
   publish(organizationId, {
     type: "message.new",
     data: {
@@ -689,10 +687,40 @@ export async function ingestInboundMessage(input: {
       isGroup: contact.isGroup,
     },
   });
-  publish(organizationId, {
-    type: "conversation.updated",
-    data: { conversation: { id: conversation.id } },
-  });
+  if (input.webReceivedAt !== undefined) {
+    const eventToInboxMs = Date.now() - input.webReceivedAt;
+    if (eventToInboxMs >= 1_000) {
+      console.warn(
+        `[whatsapp-web] evento→bandeja ${eventToInboxMs}ms (tipo=${input.type}; grupo=${contact.isGroup})`
+      );
+    }
+  }
+
+  if (input.whatsappWebAccountId && !contact.isGroup) {
+    // El mensaje y el orden de la conversación ya están guardados: publicar
+    // ahora evita que el cálculo del pipeline retrase la bandeja/SSE.
+    void onLeadActivity(organizationId, contact.id, waTimestamp)
+      .catch((error: unknown) => {
+        console.error(
+          `[whatsapp-web] no se actualizó el lead de ${conversation.id}:`,
+          error instanceof Error ? error.message : error
+        );
+      })
+      .finally(() => {
+        publish(organizationId, {
+          type: "conversation.updated",
+          data: { conversation: { id: conversation.id } },
+        });
+      });
+  } else {
+    if (!contact.isGroup) {
+      await onLeadActivity(organizationId, contact.id, waTimestamp);
+    }
+    publish(organizationId, {
+      type: "conversation.updated",
+      data: { conversation: { id: conversation.id } },
+    });
+  }
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
