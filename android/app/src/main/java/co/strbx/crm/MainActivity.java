@@ -224,6 +224,14 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // Confirma en disco las cookies HttpOnly de Better Auth antes de que
+        // Android suspenda o recupere el proceso de la app.
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         Bundle webViewState = new Bundle();
         webView.saveState(webViewState);

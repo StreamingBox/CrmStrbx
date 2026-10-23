@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.9.2 — Sesión persistente en Android
+
+- Añade al inicio de sesión la opción «Mantener sesión iniciada»; la sesión
+  recordada dura hasta 30 días sin actividad y se renueva mientras se usa.
+- La APK confirma las cookies de autenticación en almacenamiento al pasar a
+  segundo plano. La contraseña nunca se guarda en el dispositivo.
+
 ## 1.9.1 — Borradores por conversación
 
 - Conserva el texto sin enviar de cada chat al cambiar de conversación y lo

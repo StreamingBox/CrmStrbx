@@ -64,6 +64,12 @@ function createAuth() {
       requireEmailVerification: false,
       minPasswordLength: 8,
     },
+    // Una sesión recordada permanece hasta 30 días desde el último uso.
+    // Better Auth la renueva diariamente y mantiene el token en cookie HttpOnly.
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+      updateAge: 60 * 60 * 24,
+    },
     plugins: [organization({ creatorRole: "owner" })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
