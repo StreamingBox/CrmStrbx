@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'co.strbx.crm'
+    compileSdk 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId 'co.strbx.crm'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.8.2'
+    }
+}

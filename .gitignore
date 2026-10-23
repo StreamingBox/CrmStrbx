@@ -30,6 +30,8 @@ tmp/
 .DS_Store
 Thumbs.db
 .idea/
+android/.gradle/
+android/local.properties
 .vscode/*
 !.vscode/extensions.json
 

@@ -45,6 +45,9 @@ completo del producto.**
 | `046-sonido-chats-nuevos` | Ligero | spec (aviso sonoro de chats individuales entrantes, sin sonido para grupos) |
 | `047-sincronizacion-google-contacts` | Ciclo completo | spec, plan, research, data-model, contrato API, quickstart y tasks (OAuth People API; upsert deduplicado y sincronización CRM→Google con secretos cifrados) |
 | `048-fotos-perfil-whatsapp-web` | Ciclo completo | Fotos privadas de chats individuales WhatsApp Web en bandeja y ficha; descarga acotada y cacheada con fallback a iniciales |
+| `049-ventas-streaming-box` | Ciclo completo | Ventas desde el CRM con consulta de inventario y entrega al chat |
+| `050-apk-android` | Ligero | App Android instalada que abre el CRM web bajo HTTPS desde un WebView limitado al dominio oficial |
+| `051-reacciones-movil-descarga-apk` | Ligero | Acceso de reacciones solo al seleccionar un mensaje en móvil y descarga del APK Android desde el menú del CRM |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El
