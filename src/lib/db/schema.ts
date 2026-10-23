@@ -7,6 +7,7 @@ import {
   json as jsonb,
   mediumtext,
   mysqlTable,
+  type AnyMySqlColumn,
   type MySqlVarCharBuilderInitial,
   uniqueIndex,
   varchar,
@@ -31,6 +32,7 @@ const largeTextColumns = new Set([
   "metadata",
   "notes",
   "refresh_token",
+  "reply_to_text",
   "source_url",
   "status_reason",
   "text",
@@ -607,6 +609,16 @@ export const message = mysqlTable(
     conversationId: text("conversation_id")
       .notNull()
       .references(() => conversation.id, { onDelete: "cascade" }),
+    /** 053 — Referencia local opcional; el snapshot mantiene la cita visible al borrar el padre. */
+    replyToMessageId: text("reply_to_message_id").references(
+      (): AnyMySqlColumn => message.id,
+      { onDelete: "set null" }
+    ),
+    replyToWaMessageId: text("reply_to_wa_message_id"),
+    replyToText: text("reply_to_text"),
+    replyToSenderName: text("reply_to_sender_name"),
+    replyToType: text("reply_to_type"),
+    editedAt: timestamp("edited_at"),
     /** ID de WhatsApp — UNIQUE (idempotencia). Nullable en salientes de prueba. */
     waMessageId: text("wa_message_id").unique(),
     /** 043: participante que escribió en un grupo; no altera el cuerpo del mensaje. */

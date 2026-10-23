@@ -9,7 +9,9 @@ import {
   FileText,
   LoaderCircle,
   MapPin,
+  MessageSquareReply,
   Paperclip,
+  PencilLine,
   SmilePlus,
   Smartphone,
   Sparkles,
@@ -21,6 +23,7 @@ import {
   type WhatsappMessageReactionDto,
 } from "@/lib/whatsapp-reactions";
 import { cn } from "@/lib/utils";
+import { canEditWhatsappWebMessage } from "@/lib/whatsapp-message-actions";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
 
@@ -196,13 +199,15 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
   loadError?: boolean;
   onRetry?: () => void;
   reactionsEnabled?: boolean;
+  onReply?: (message: MessageDto) => void;
+  onEdit?: (message: MessageDto) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -214,9 +219,25 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [reactionLoading, setReactionLoading] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [reactionError, setReactionError] = useState<string | null>(null);
+  const [actionMessageId, setActionMessageId] = useState<string | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
   const visibleMessages = messages.filter((m) => m.conversationId === conversationId);
   const lastMessageId = messages[messages.length - 1]?.id;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const scrollToMessage = useCallback((messageId: string) => {
+    const nodes = scrollRef.current?.querySelectorAll<HTMLElement>("[data-message-id]");
+    const target = nodes ? Array.from(nodes).find((node) => node.dataset.messageId === messageId) : null;
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("rounded-xl", "ring-2", "ring-brand");
+    window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 1600);
+  }, []);
 
   useEffect(() => {
     if (!reactionMessageId || !reactionsEnabled) return;
@@ -345,6 +366,8 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         const grouped =
           !newDay && prev !== undefined && prev.direction === m.direction;
         const out = m.direction === "out";
+        const canEdit = canEditWhatsappWebMessage(m, clock);
+        const hasQuote = Boolean(m.replyToMessageId || m.replyToText || m.replyToSenderName || m.replyToType);
 
         return (
           <div key={m.id} data-message-id={m.id}>
@@ -379,6 +402,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     if (!reactionsEnabled || event.pointerType !== "touch") return;
                     const target = event.target;
                     if (target instanceof Element && target.closest("a, button, audio, video")) return;
+                    setActionMessageId(m.id);
                     setReactionTriggerMessageId(m.id);
                     setReactionMessageId((current) => current === m.id ? current : null);
                   }}
@@ -387,6 +411,25 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   <span className="mb-1 block text-[11px] font-semibold text-info-text">
                     {m.senderName}
                   </span>
+                )}
+                {hasQuote && (
+                  <div className="mb-1.5 border-l-[3px] border-brand/70 bg-black/5 px-2 py-1 text-left text-[11.5px]">
+                    <span className="block truncate font-semibold text-brand-ink">
+                      {m.replyToSenderName ?? "Mensaje citado"}
+                    </span>
+                    <span className="block truncate text-text-2">
+                      {m.replyToText || mediaLabel(m.replyToType ?? "text")}
+                    </span>
+                    {m.replyToMessageId && (
+                      <button
+                        type="button"
+                        onClick={() => scrollToMessage(m.replyToMessageId!)}
+                        className="mt-0.5 text-[10px] font-medium text-brand-ink underline-offset-2 hover:underline"
+                      >
+                        Ver mensaje original
+                      </button>
+                    )}
+                  </div>
                 )}
                 {m.media ? (
                   <span className="block">
@@ -428,6 +471,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   <span className="font-mono text-[10px] tracking-[0.04em] text-text-3">
                     {bubbleTime(m.createdAt)}
                   </span>
+                  {m.editedAt && <span className="text-[10px] italic text-text-3">editado</span>}
                   {out && <StatusTicks status={m.status} />}
                 </span>
                 {out && m.status === "failed" && (
@@ -448,27 +492,58 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
               </div>
               {reactionsEnabled && m.status !== "pending" && m.status !== "failed" && (
                 <>
-                  <button
-                    type="button"
-                    aria-label={`Reaccionar al mensaje de las ${bubbleTime(m.createdAt)}`}
-                    aria-expanded={reactionMessageId === m.id}
-                    onClick={() => {
-                      setReactionError(null);
-                      setReactionQuery("");
-                      const next = reactionMessageId === m.id ? null : m.id;
-                      setReactionMessageId(next);
-                      setReactionTriggerMessageId(next ? m.id : null);
-                    }}
-                    className={cn(
-                      "z-20 rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-opacity hover:bg-accent hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:absolute sm:top-0",
-                      out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
-                      reactionMessageId === m.id || reactionTriggerMessageId === m.id
-                        ? "max-sm:static max-sm:mt-1 max-sm:mb-1 opacity-100"
-                        : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 sm:group-hover/message:pointer-events-auto sm:group-hover/message:opacity-100"
+                  <div className={cn(
+                    "z-20 flex items-center gap-1 transition-opacity sm:absolute sm:top-0",
+                    out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
+                    actionMessageId === m.id || reactionMessageId === m.id || reactionTriggerMessageId === m.id
+                      ? "max-sm:static max-sm:mt-1 max-sm:mb-1 opacity-100"
+                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 sm:group-hover/message:pointer-events-auto sm:group-hover/message:opacity-100"
+                  )}>
+                    <button
+                      type="button"
+                      aria-label="Responder citando este mensaje"
+                      title="Responder"
+                      onClick={() => {
+                        setActionMessageId(null);
+                        setReactionMessageId(null);
+                        onReply?.(m);
+                      }}
+                      className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <MessageSquareReply className="h-4 w-4" strokeWidth={1.8} />
+                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        aria-label="Editar mensaje"
+                        title="Editar"
+                        onClick={() => {
+                          setActionMessageId(null);
+                          setReactionMessageId(null);
+                          onEdit?.(m);
+                        }}
+                        className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <PencilLine className="h-4 w-4" strokeWidth={1.8} />
+                      </button>
                     )}
-                  >
-                    <SmilePlus className="h-4 w-4" strokeWidth={1.8} />
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={`Reaccionar al mensaje de las ${bubbleTime(m.createdAt)}`}
+                      aria-expanded={reactionMessageId === m.id}
+                      onClick={() => {
+                        setReactionError(null);
+                        setReactionQuery("");
+                        setActionMessageId(m.id);
+                        const next = reactionMessageId === m.id ? null : m.id;
+                        setReactionMessageId(next);
+                        setReactionTriggerMessageId(next ? m.id : null);
+                      }}
+                      className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <SmilePlus className="h-4 w-4" strokeWidth={1.8} />
+                    </button>
+                  </div>
                   {reactionMessageId === m.id && (
                     <div
                       role="dialog"

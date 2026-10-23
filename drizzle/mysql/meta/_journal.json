@@ -50,6 +50,20 @@
       "when": 1792728413863,
       "tag": "0006_revendedores_y_numeros_reciclables",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1792797620559,
+      "tag": "0007_responder_editar_whatsapp_web",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1792797641870,
+      "tag": "0008_texto_cita_extenso",
+      "breakpoints": true
     }
   ]
 }

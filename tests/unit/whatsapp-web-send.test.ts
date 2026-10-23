@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getWhatsappWebMessageReactions,
+  editWhatsappWebMessage,
   performWhatsappWebChatAction,
   reactToWhatsappWebMessage,
   sendWhatsappWebMedia,
+  sendWhatsappWebReply,
   sendWhatsappWebText,
 } from "@/server/whatsapp-web/client";
 
@@ -11,6 +13,7 @@ vi.mock("@/server/inbox/ingest", () => ({
   ensureWhatsappWebGroupConversation: vi.fn(),
   ingestInboundMessage: vi.fn(),
   ingestManualOutboundMessage: vi.fn(),
+  ingestWhatsappWebMessageEdit: vi.fn(),
   syncWhatsappWebUnreadCount: vi.fn(),
 }));
 
@@ -22,6 +25,9 @@ const getChatById = vi.fn();
 const getMessageById = vi.fn();
 const react = vi.fn();
 const getReactions = vi.fn();
+const reply = vi.fn();
+const edit = vi.fn();
+const getQuotedChat = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -32,7 +38,18 @@ beforeEach(() => {
   getReactions.mockResolvedValue([
     { aggregateEmoji: "👍", senders: [{}, {}], hasReactionByMe: true },
   ]);
-  getMessageById.mockResolvedValue({ react, getReactions });
+  reply.mockResolvedValue({ id: { fromMe: true, remote: "27947973005491@lid", id: "REPLY1" } });
+  edit.mockResolvedValue({ body: "Corregido" });
+  getQuotedChat.mockResolvedValue({ id: { _serialized: "27947973005491@lid" } });
+  getMessageById.mockResolvedValue({
+    react,
+    getReactions,
+    reply,
+    edit,
+    getChat: getQuotedChat,
+    fromMe: true,
+    type: "chat",
+  });
   getChatById.mockResolvedValue({ sendSeen, getContact: vi.fn().mockResolvedValue(null) });
   vi.stubGlobal("__strbxWhatsappWeb", new Map([["strbx-crm", {
     accountId: "strbx-crm",
@@ -40,6 +57,7 @@ beforeEach(() => {
     state: "ready",
     client: { sendMessage, getChats, getChatById, getMessageById, pupPage: { evaluate } },
     crmOutboundIds: new Set(),
+    crmEditIds: new Set(),
     pendingSends: new Set(),
     webChatIdsByPhone: new Map([["573152485340", "27947973005491@lid"]]),
   }]]));
@@ -161,6 +179,51 @@ describe("envío QR sin duplicados ni falsos errores", () => {
 
     expect(react).toHaveBeenCalledWith("❤️");
     expect(getReactions).not.toHaveBeenCalled();
+  });
+
+  it("responde citando el original y conserva la línea del chat", async () => {
+    await expect(sendWhatsappWebReply({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      recipient: "573152485340",
+      waMessageId: "web:strbx-crm:true_27947973005491@lid_ORIGINAL",
+      text: "Te respondo sobre eso",
+    })).resolves.toBe("web:strbx-crm:true_27947973005491@lid_REPLY1");
+
+    expect(reply).toHaveBeenCalledWith("Te respondo sobre eso", "27947973005491@lid");
+    expect(evaluate).toHaveBeenCalledOnce();
+  });
+
+  it("no permite citar un mensaje encontrado con la sesión de otra organización", async () => {
+    await expect(sendWhatsappWebReply({
+      organizationId: "org_otra",
+      accountId: "strbx-crm",
+      recipient: "573152485340",
+      waMessageId: "web:strbx-crm:true_27947973005491@lid_ORIGINAL",
+      text: "Respuesta",
+    })).rejects.toThrow("no pertenece a esta organización");
+    expect(reply).not.toHaveBeenCalled();
+  });
+
+  it("edita un mensaje propio de texto desde la sesión propietaria", async () => {
+    await expect(editWhatsappWebMessage({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:true_27947973005491@lid_ORIGINAL",
+      text: "Corregido",
+    })).resolves.toBeUndefined();
+    expect(edit).toHaveBeenCalledWith("Corregido");
+  });
+
+  it("rechaza la edición de un mensaje que no envió el negocio", async () => {
+    getMessageById.mockResolvedValueOnce({ fromMe: false, type: "chat", edit, getChat: getQuotedChat });
+    await expect(editWhatsappWebMessage({
+      organizationId: "org_test",
+      accountId: "strbx-crm",
+      waMessageId: "web:strbx-crm:false_27947973005491@lid_INBOUND",
+      text: "No permitido",
+    })).rejects.toThrow("Solo se pueden editar mensajes de texto enviados");
+    expect(edit).not.toHaveBeenCalled();
   });
 
   it("recupera el mensaje desde el chat si aún no está en la colección local", async () => {

@@ -38,6 +38,7 @@ const sendSchema = z.union([
     // 022: el tope de aquí es el del canal que más admite; el de cada
     // canal lo comprueba el envío (`text_too_long`).
     text: z.string().trim().min(1).max(MAX_TEXT_CHARS_ANY_CHANNEL, TEXT_TOO_LONG_ANY_CHANNEL),
+    replyToMessageId: z.string().trim().min(1).max(160).optional(),
   }),
   z.object({
     type: z.literal("location"),
@@ -72,6 +73,7 @@ const SEND_ERROR_STATUS: Record<SendError["code"], number> = {
   meta_error: 422,
   meta_unavailable: 503,
   whatsapp_web_error: 502,
+  reply_unavailable: 409,
   upload_failed: 502,
 };
 
@@ -88,6 +90,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
             conversationId: id,
             organizationId: session.organizationId,
             text: data.text,
+            replyToMessageId: data.replyToMessageId,
           })
         : data.type === "location"
           ? await sendStructured({

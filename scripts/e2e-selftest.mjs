@@ -186,6 +186,24 @@ async function main() {
   });
   ok("respuesta a contacto BSUID enviable", reply.res.ok, JSON.stringify(reply.json));
 
+  const outboxBeforeUnquotedAttempt =
+    ((await api("/api/dev/wa-mock/outbox")).json?.outbox ?? []).length;
+  const unsupportedQuote = await api(`/api/conversations/${bsuidConv?.id}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ text: "No debe enviarse sin cita", replyToMessageId: "msg_no_qr" }),
+  });
+  ok(
+    "una cita no compatible se rechaza en vez de enviarse como texto plano",
+    unsupportedQuote.res.status === 409 && unsupportedQuote.json?.error?.code === "reply_unavailable",
+    JSON.stringify(unsupportedQuote.json)
+  );
+  const outboxAfterUnquotedAttempt =
+    ((await api("/api/dev/wa-mock/outbox")).json?.outbox ?? []).length;
+  ok(
+    "la cita rechazada no llega al transporte de WhatsApp",
+    outboxAfterUnquotedAttempt === outboxBeforeUnquotedAttempt
+  );
+
   const outbox = (await api("/api/dev/wa-mock/outbox")).json?.outbox ?? [];
   /**
    * Esta comprobación fijaba el comportamiento EQUIVOCADO: afirmaba que el

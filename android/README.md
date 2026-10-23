@@ -44,7 +44,9 @@ no se debe reemplazar ni inventar esa llave.
 - El selector de Android permite adjuntar archivos; las descargas del CRM se
   guardan en Descargas usando la sesión WebView.
 - La sesión queda aislada en el almacenamiento privado de esta app. La función
-  requiere Internet y el sitio de producción disponible; no incluye modo offline
-  ni notificaciones push.
+  requiere Internet y el sitio de producción disponible; al iniciar sesión se
+  puede mantener activa hasta 30 días sin actividad. Las cookies de Better Auth
+  se confirman en almacenamiento al pasar la app a segundo plano; no se guarda la
+  contraseña. No incluye modo offline ni notificaciones push.
 - La autorización OAuth de Google puede requerir un flujo de navegador externo y
   retorno por enlace verificado, aún no configurado para esta APK.

@@ -1,5 +1,27 @@
 # Cambios de Strbx CRM
 
+## 1.9.2 — Sesión persistente en Android
+
+- Añade al inicio de sesión la opción «Mantener sesión iniciada»; la sesión
+  recordada dura hasta 30 días sin actividad y se renueva mientras se usa.
+- La APK confirma las cookies de autenticación en almacenamiento al pasar a
+  segundo plano. La contraseña nunca se guarda en el dispositivo.
+
+## 1.9.1 — Borradores por conversación
+
+- Conserva el texto sin enviar de cada chat al cambiar de conversación y lo
+  restaura al volver, sin enviarlo.
+- Mantiene los borradores solo en memoria mientras la Bandeja está abierta.
+
+## 1.9.0 — Citas y edición de mensajes de WhatsApp Web
+
+- Permite responder citando mensajes de texto y multimedia desde la Bandeja;
+  conserva el contexto citado en el CRM y permite volver al mensaje original.
+- Permite editar textos salientes propios dentro del plazo que autoriza
+  WhatsApp y refleja las ediciones realizadas desde el teléfono enlazado.
+- Añade persistencia de contexto citado y ediciones, con actualización en vivo
+  del hilo.
+
 ## 1.8.2 — Reanudación de Google Contacts
 
 - Revisa la cola pronto mientras queden contactos pendientes y programa los

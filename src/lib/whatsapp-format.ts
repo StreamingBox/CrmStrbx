@@ -1,5 +1,6 @@
 export type WhatsAppTextPart =
   | { type: "text"; text: string }
+  | { type: "link"; text: string; href: string }
   | {
       type: "bold" | "italic" | "strike" | "monospace";
       children: WhatsAppTextPart[];
@@ -19,6 +20,35 @@ function appendText(parts: WhatsAppTextPart[], text: string): void {
   else parts.push({ type: "text", text });
 }
 
+type ParsedLink = { text: string; href: string; trailing: string } | { text: string };
+
+function linkAt(value: string, cursor: number): ParsedLink | null {
+  const match = /^https?:\/\/[^\s<>"']+/iu.exec(value.slice(cursor));
+  if (!match) return null;
+
+  const raw = match[0];
+  let linkText = raw;
+  while (/[.,!?;:]$/u.test(linkText)) linkText = linkText.slice(0, -1);
+  for (const [open, close] of [["(", ")"], ["[", "]"], ["{", "}"]] as const) {
+    while (linkText.endsWith(close)) {
+      const opens = [...linkText].filter((char) => char === open).length;
+      const closes = [...linkText].filter((char) => char === close).length;
+      if (closes <= opens) break;
+      linkText = linkText.slice(0, -1);
+    }
+  }
+
+  try {
+    const url = new URL(linkText);
+    if (!url.hostname || url.username || url.password || !["http:", "https:"].includes(url.protocol)) {
+      return { text: raw };
+    }
+    return { text: linkText, href: url.href, trailing: raw.slice(linkText.length) };
+  } catch {
+    return { text: raw };
+  }
+}
+
 /** Convierte el formato de WhatsApp a partes seguras para renderizar en React. */
 export function parseWhatsAppText(
   value: string,
@@ -30,6 +60,21 @@ export function parseWhatsAppText(
   let cursor = 0;
 
   while (cursor < value.length) {
+    if (value.startsWith("http://", cursor) || value.startsWith("https://", cursor)) {
+      const link = linkAt(value, cursor);
+      if (link && "href" in link) {
+        parts.push({ type: "link", text: link.text, href: link.href });
+        appendText(parts, link.trailing);
+        cursor += link.text.length + link.trailing.length;
+        continue;
+      }
+      if (link) {
+        appendText(parts, link.text);
+        cursor += link.text.length;
+        continue;
+      }
+    }
+
     const marker = MARKERS.find((candidate) => value.startsWith(candidate, cursor));
     if (!marker) {
       appendText(parts, value[cursor] ?? "");

@@ -38,4 +38,26 @@ describe("formato de texto de WhatsApp", () => {
       { type: "bold", children: [{ type: "text", text: "se dio saldo" }] },
     ]);
   });
+
+  it("convierte URL HTTP y HTTPS en enlaces y conserva la puntuación final", () => {
+    expect(parseWhatsAppText("Consulta https://strbx.com.co/s/abc123, y (http://example.com/a)." )).toEqual([
+      { type: "text", text: "Consulta " },
+      { type: "link", text: "https://strbx.com.co/s/abc123", href: "https://strbx.com.co/s/abc123" },
+      { type: "text", text: ", y (" },
+      { type: "link", text: "http://example.com/a", href: "http://example.com/a" },
+      { type: "text", text: ")." },
+    ]);
+  });
+
+  it("no crea enlaces para esquemas inseguros ni URL con credenciales", () => {
+    expect(parseWhatsAppText("javascript:alert(1) https://usuario:clave@example.com/privado")).toEqual([
+      { type: "text", text: "javascript:alert(1) https://usuario:clave@example.com/privado" },
+    ]);
+  });
+
+  it("no interpreta formato de WhatsApp dentro de una URL", () => {
+    expect(parseWhatsAppText("https://example.com/?value=_texto_" )).toEqual([
+      { type: "link", text: "https://example.com/?value=_texto_", href: "https://example.com/?value=_texto_" },
+    ]);
+  });
 });

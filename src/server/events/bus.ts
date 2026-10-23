@@ -21,6 +21,7 @@ export type SseEvent =
         error?: string | null;
       };
     }
+  | { type: "message.updated"; data: { conversationId: string; message: unknown } }
   | { type: "conversation.updated"; data: { conversation: unknown } }
   | { type: "conversation.cleared"; data: { conversationId: string } }
   /** 048 — Cambió la foto de un contacto; el cliente parchea solo sus avatares. */

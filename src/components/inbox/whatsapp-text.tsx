@@ -5,6 +5,13 @@ function renderParts(parts: WhatsAppTextPart[], keyPrefix: string): ReactNode[] 
   return parts.map((part, index) => {
     const key = `${keyPrefix}-${index}`;
     if (part.type === "text") return <span key={key}>{part.text}</span>;
+    if (part.type === "link") {
+      return (
+        <a key={key} href={part.href} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">
+          {part.text}
+        </a>
+      );
+    }
 
     const children = renderParts(part.children, key);
     if (part.type === "bold") return <strong key={key}>{children}</strong>;

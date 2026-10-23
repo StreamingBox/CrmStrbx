@@ -7,6 +7,7 @@ import {
   inventoryUsesFallback,
   login,
   sellInventoryAccount,
+  sellInventoryAccounts,
   StreamingBoxApiError,
 } from "@/lib/streaming-box-sales/api";
 
@@ -118,6 +119,37 @@ describe("conector de ventas a Streaming Box", () => {
     fetchMock.mockResolvedValueOnce(json({ message: "Error interno." }, 500));
     await expect(sellInventoryAccount(19, 57, 8)).rejects.toBeInstanceOf(StreamingBoxApiError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("envía varias cuentas en una sola escritura atómica sin reintentos", async () => {
+    fetchMock.mockResolvedValueOnce(json({
+      ok: true,
+      orderId: 31,
+      orderCode: "ORD-31",
+      total: 22600,
+      currency: "COP",
+      newBalance: 74000,
+      items: [],
+      deliveryMessage: "Pedido múltiple",
+    }));
+
+    await sellInventoryAccounts([
+      { accountId: 9336, platformPriceId: 21 },
+      { accountId: 9352, platformPriceId: 38 },
+    ], 57);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://strbx.com.co/api/admin/inventory/sell");
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("include");
+    expect(init?.body).toBe(JSON.stringify({
+      userId: 57,
+      items: [
+        { accountId: 9336, platformPriceId: 21 },
+        { accountId: 9352, platformPriceId: 38 },
+      ],
+    }));
   });
 
   it("traduce una falla de CORS/red sin exponer detalles técnicos", async () => {

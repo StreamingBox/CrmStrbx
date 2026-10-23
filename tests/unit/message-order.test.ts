@@ -14,6 +14,11 @@ function message(id: string, createdAt: string): MessageDto {
     error: null,
     aiGenerated: false,
     origin: "operator",
+    replyToMessageId: null,
+    replyToText: null,
+    replyToSenderName: null,
+    replyToType: null,
+    editedAt: null,
     media: null,
     createdAt,
   };

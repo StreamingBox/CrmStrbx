@@ -15,6 +15,7 @@ export type EventHandlers = {
     /** Motivo, presente solo cuando status = "failed". */
     error?: string | null;
   }) => void;
+  onMessageUpdated?: (data: { conversationId: string; message: unknown }) => void;
   onConversationUpdated?: (data: { conversation: unknown }) => void;
   onConversationCleared?: (data: { conversationId: string }) => void;
   onContactAvatarUpdated?: (data: {
@@ -65,6 +66,9 @@ export function useEvents(handlers: EventHandlers): void {
     listen("message.new", (d) => handlersRef.current.onMessageNew?.(d as never));
     listen("message.status", (d) =>
       handlersRef.current.onMessageStatus?.(d as never)
+    );
+    listen("message.updated", (d) =>
+      handlersRef.current.onMessageUpdated?.(d as never)
     );
     listen("conversation.updated", (d) =>
       handlersRef.current.onConversationUpdated?.(d as never)
