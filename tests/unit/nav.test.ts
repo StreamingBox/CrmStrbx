@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANDROID_APP_DOWNLOAD_URL,
   appNavGroups,
   isNavActive,
   SETTINGS_ITEM,
@@ -16,6 +17,10 @@ const labels = (groups: { items: { label: string }[] }[]) =>
   groups.map((g) => g.items.map((i) => i.label));
 
 describe("barra lateral agrupada", () => {
+  it("enlaza la APK Android publicada como recurso estático", () => {
+    expect(ANDROID_APP_DOWNLOAD_URL).toBe("/downloads/strbx-crm.apk");
+  });
+
   it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);

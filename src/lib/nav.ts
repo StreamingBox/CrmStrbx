@@ -44,6 +44,9 @@ export const SETTINGS_ITEM: NavItem = {
   icon: Settings,
 };
 
+/** APK de la app Android, servido como archivo estático por la misma instancia. */
+export const ANDROID_APP_DOWNLOAD_URL = "/downloads/strbx-crm.apk";
+
 /**
  * Grupos de la barra lateral, en el orden en que se leen: lo que se atiende
  * cada día, lo que configura al agente y, al final, cómo va el negocio.

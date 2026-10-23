@@ -208,6 +208,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const [reactionTriggerMessageId, setReactionTriggerMessageId] = useState<string | null>(null);
   const [reactionMessageId, setReactionMessageId] = useState<string | null>(null);
   const [reactionQuery, setReactionQuery] = useState("");
   const [reactionLoading, setReactionLoading] = useState(false);
@@ -281,6 +282,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         return { ...current, [messageId]: next };
       });
       setReactionMessageId(null);
+      setReactionTriggerMessageId(null);
       setReactionQuery("");
     } catch (error) {
       setReactionError(error instanceof Error ? error.message : "No se pudo enviar la reacción");
@@ -373,6 +375,13 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                       : "border-bubble-in-border bg-bubble-in",
                     !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                   )}
+                  onPointerUp={(event) => {
+                    if (!reactionsEnabled || event.pointerType !== "touch") return;
+                    const target = event.target;
+                    if (target instanceof Element && target.closest("a, button, audio, video")) return;
+                    setReactionTriggerMessageId(m.id);
+                    setReactionMessageId((current) => current === m.id ? current : null);
+                  }}
                 >
                 {!out && m.senderName && (
                   <span className="mb-1 block text-[11px] font-semibold text-info-text">
@@ -446,12 +455,16 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     onClick={() => {
                       setReactionError(null);
                       setReactionQuery("");
-                      setReactionMessageId((current) => current === m.id ? null : m.id);
+                      const next = reactionMessageId === m.id ? null : m.id;
+                      setReactionMessageId(next);
+                      setReactionTriggerMessageId(next ? m.id : null);
                     }}
                     className={cn(
-                      "absolute top-0 z-20 rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      out ? "right-2" : "left-2",
-                      reactionMessageId === m.id ? "opacity-100" : "opacity-0 group-hover/message:opacity-100 max-sm:opacity-100"
+                      "z-20 rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-opacity hover:bg-accent hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:absolute sm:top-0",
+                      out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
+                      reactionMessageId === m.id || reactionTriggerMessageId === m.id
+                        ? "max-sm:static max-sm:mt-1 max-sm:mb-1 opacity-100"
+                        : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 sm:group-hover/message:pointer-events-auto sm:group-hover/message:opacity-100"
                     )}
                   >
                     <SmilePlus className="h-4 w-4" strokeWidth={1.8} />

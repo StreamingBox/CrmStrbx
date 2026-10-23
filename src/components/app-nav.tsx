@@ -3,11 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertTriangle, LogOut, X } from "lucide-react";
+import { AlertTriangle, Download, LogOut, X } from "lucide-react";
 import type { Branding } from "@/lib/branding";
 import type { ThemePreference } from "@/lib/theme";
 import { cn, initials } from "@/lib/utils";
-import { appNavGroups, isNavActive, SETTINGS_ITEM, type NavItem } from "@/lib/nav";
+import {
+  ANDROID_APP_DOWNLOAD_URL,
+  appNavGroups,
+  isNavActive,
+  SETTINGS_ITEM,
+  type NavItem,
+} from "@/lib/nav";
 import { signOut } from "@/lib/auth/client";
 import { useEvents } from "@/components/use-events";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -187,6 +193,18 @@ export function AppNav({
       </nav>
 
       <div className="flex-1" />
+
+      <a
+        href={ANDROID_APP_DOWNLOAD_URL}
+        download="strbx-crm.apk"
+        onClick={onClose}
+        className={navItemClass(false)}
+        aria-label="Descargar app Android de Strbx CRM"
+        title="Descargar app Android"
+      >
+        <Download className="h-5 w-5 shrink-0 text-text-3" strokeWidth={1.8} aria-hidden />
+        <span className="flex-1">Descargar app Android</span>
+      </a>
 
       {/* Ajustes va abajo, solo: no es trabajo del día. */}
       {renderItem(SETTINGS_ITEM)}
