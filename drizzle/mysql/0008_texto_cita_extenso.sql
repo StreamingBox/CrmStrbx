@@ -1,0 +1,1 @@
+ALTER TABLE `message` MODIFY COLUMN `reply_to_text` mediumtext;

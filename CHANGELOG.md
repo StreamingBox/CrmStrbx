@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.9.0 — Citas y edición de mensajes de WhatsApp Web
+
+- Permite responder citando mensajes de texto y multimedia desde la Bandeja;
+  conserva el contexto citado en el CRM y permite volver al mensaje original.
+- Permite editar textos salientes propios dentro del plazo que autoriza
+  WhatsApp y refleja las ediciones realizadas desde el teléfono enlazado.
+- Añade persistencia de contexto citado y ediciones, con actualización en vivo
+  del hilo.
+
 ## 1.8.2 — Reanudación de Google Contacts
 
 - Revisa la cola pronto mientras queden contactos pendientes y programa los

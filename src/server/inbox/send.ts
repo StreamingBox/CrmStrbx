@@ -52,6 +52,7 @@ import {
   sendWhatsappWebLocation,
   sendWhatsappWebMedia,
   sendWhatsappWebContact,
+  sendWhatsappWebReply,
   sendWhatsappWebText,
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
@@ -77,6 +78,7 @@ export class SendError extends Error {
     | "meta_error"
     | "meta_unavailable"
     | "whatsapp_web_error"
+    | "reply_unavailable"
     | "upload_failed";
   /** 008: presente cuando el fallo ocurrió TRAS persistir el mensaje (failed). */
   messageId?: string;
@@ -440,6 +442,13 @@ async function persistOutbound(input: {
   origin: "ai" | "operator";
   mediaAssetId?: string | null;
   media?: typeof schema.mediaAsset.$inferSelect | null;
+  replyTo?: {
+    messageId: string;
+    waMessageId: string;
+    text: string | null;
+    senderName: string | null;
+    type: string;
+  } | null;
 }): Promise<string> {
   const db = getDb();
   const messageId = newId("message");
@@ -458,6 +467,11 @@ async function persistOutbound(input: {
       aiGenerated: input.aiGenerated ?? false,
       origin: input.origin,
       mediaAssetId: input.mediaAssetId ?? null,
+      replyToMessageId: input.replyTo?.messageId ?? null,
+      replyToWaMessageId: input.replyTo?.waMessageId ?? null,
+      replyToText: input.replyTo?.text ?? null,
+      replyToSenderName: input.replyTo?.senderName ?? null,
+      replyToType: input.replyTo?.type ?? null,
     });
   const inserted = await db
     .select()
@@ -488,6 +502,7 @@ export async function sendText(input: {
   organizationId: string;
   text: string;
   aiGenerated?: boolean;
+  replyToMessageId?: string;
 }): Promise<SendResult> {
   const target = await prepareSend(
     input.conversationId,
@@ -496,6 +511,49 @@ export async function sendText(input: {
   );
   const { credentials } = target;
   const canal = target.conversation.channel;
+
+  let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
+  if (input.replyToMessageId) {
+    if (
+      !usesWhatsappWeb() ||
+      target.conversation.channel !== "whatsapp" ||
+      !target.whatsappWebAccountId
+    ) {
+      throw new SendError(
+        "reply_unavailable",
+        "Las respuestas citadas están disponibles solo en chats vinculados a WhatsApp Web"
+      );
+    }
+    const [quoted] = await getDb()
+      .select({
+        id: schema.message.id,
+        waMessageId: schema.message.waMessageId,
+        text: schema.message.text,
+        senderName: schema.message.senderName,
+        type: schema.message.type,
+      })
+      .from(schema.message)
+      .where(and(
+        eq(schema.message.id, input.replyToMessageId),
+        eq(schema.message.organizationId, input.organizationId),
+        eq(schema.message.conversationId, input.conversationId)
+      ))
+      .limit(1);
+    const prefix = `web:${target.whatsappWebAccountId}:`;
+    if (!quoted || !quoted.waMessageId?.startsWith(prefix)) {
+      throw new SendError(
+        "reply_unavailable",
+        "El mensaje citado no pertenece a esta conversación o línea de WhatsApp"
+      );
+    }
+    replyTo = {
+      messageId: quoted.id,
+      waMessageId: quoted.waMessageId,
+      text: quoted.text,
+      senderName: quoted.senderName,
+      type: quoted.type,
+    };
+  }
 
   // 024: la IA escribe con formato de WhatsApp (y a veces Markdown). En un
   // canal que no lo dibuja se le quitan las marcas ANTES de medir, enviar y
@@ -521,8 +579,16 @@ export async function sendText(input: {
         ? await callMessengerSend(target, text)
         : target.tiktok
           ? await callTiktokSend(target, text)
-          : usesWhatsappWeb()
-            ? await sendWhatsappWebText(target.whatsappWebAccountId!, target.recipient, text)
+      : usesWhatsappWeb()
+            ? replyTo
+              ? await sendWhatsappWebReply({
+                  organizationId: input.organizationId,
+                  accountId: target.whatsappWebAccountId!,
+                  recipient: target.recipient,
+                  waMessageId: replyTo.waMessageId,
+                  text,
+                })
+              : await sendWhatsappWebText(target.whatsappWebAccountId!, target.recipient, text)
             : await callGraphSend(credentials!, {
               messaging_product: "whatsapp",
               ...target.destinatario,
@@ -552,6 +618,7 @@ export async function sendText(input: {
         : "sent",
     aiGenerated: input.aiGenerated,
     origin: input.aiGenerated ? "ai" : "operator",
+    replyTo,
   });
 
   return { messageId };

@@ -22,6 +22,8 @@ import {
   ingestInboundMessage,
   ingestManualOutboundMessage,
   syncWhatsappWebUnreadCount,
+  ingestWhatsappWebMessageEdit,
+  type WhatsappReplySnapshot,
   type MediaInput,
 } from "@/server/inbox/ingest";
 import {
@@ -73,6 +75,7 @@ type Runtime = {
   name: string | null;
   error: string | null;
   crmOutboundIds: Set<string>;
+  crmEditIds: Set<string>;
   pendingSends: Set<Promise<string>>;
   /** WhatsApp Web puede mostrar el mismo contacto como teléfono o como LID. */
   webChatIdsByPhone: Map<string, string>;
@@ -140,11 +143,13 @@ function runtime(accountId: string): Runtime {
       name: null,
       error: null,
       crmOutboundIds: new Set(),
+      crmEditIds: new Set(),
       pendingSends: new Set(),
       webChatIdsByPhone: new Map(),
     };
     sessions.set(accountId, current);
   }
+  current.crmEditIds ??= new Set();
   return current;
 }
 
@@ -577,6 +582,19 @@ export async function startWhatsappWeb(
       console.error("[whatsapp-web] no se pudo ingresar el mensaje:", error);
     });
   });
+  client.on("message_edit", (message, newBody) => {
+    if (current.client !== client || message.isStatus || !current.organizationId) return;
+    const waMessageId = `web:${current.accountId}:${serializedWebMessageId(message)}`;
+    // La ruta del CRM persistirá su edición al confirmar el mismo cambio.
+    if (current.crmEditIds.has(waMessageId)) return;
+    void ingestWhatsappWebMessageEdit({
+      organizationId: current.organizationId,
+      waMessageId,
+      text: String(newBody),
+    }).catch((error: unknown) => {
+      console.error("[whatsapp-web] no se pudo sincronizar una edición:", error);
+    });
+  });
   client.on("unread_count", (chat) => {
     if (current.client !== client || current.state !== "ready") return;
     void syncWhatsappWebChatUnreadCount(current, client, chat).catch((error: unknown) => {
@@ -670,6 +688,7 @@ export async function stopWhatsappWeb(
   current.organizationId = null;
   current.autoStart = false;
   current.crmOutboundIds.clear();
+  current.crmEditIds.clear();
   current.pendingSends.clear();
   current.webChatIdsByPhone.clear();
   if (!client) return;
@@ -694,6 +713,77 @@ export async function sendWhatsappWebText(
   return sendWebMessage(current, client, chatId, text, {
     waitUntilMsgSent: true,
   });
+}
+
+/** Envía una respuesta citando un mensaje del mismo chat y de la misma sesión QR. */
+export async function sendWhatsappWebReply(input: {
+  organizationId: string;
+  accountId: string;
+  recipient: string;
+  waMessageId: string;
+  text: string;
+}): Promise<string> {
+  const current = runtime(input.accountId);
+  if (current.organizationId !== input.organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const client = readyClient(input.accountId);
+  const quoted = await whatsappWebMessageForReaction({
+    organizationId: input.organizationId,
+    accountId: input.accountId,
+    waMessageId: input.waMessageId,
+  });
+  const targetChatId = await resolveWebChatId(current, client, input.recipient);
+  const quotedChat = await quoted.getChat();
+  if (quotedChat.id._serialized !== targetChatId) {
+    throw new Error("El mensaje citado no pertenece a esta conversación");
+  }
+
+  const operation = (async () => {
+    const sent = await quoted.reply(input.text, targetChatId);
+    const serializedId = sentWebMessageId(sent);
+    rememberCrmOutboundId(current, serializedId);
+    return `web:${current.accountId}:${serializedId}`;
+  })();
+  current.pendingSends.add(operation);
+  try {
+    return await operation;
+  } finally {
+    current.pendingSends.delete(operation);
+  }
+}
+
+/** Edita texto saliente propio; WhatsApp decide si el plazo sigue abierto. */
+export async function editWhatsappWebMessage(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageId: string;
+  text: string;
+}): Promise<void> {
+  const current = runtime(input.accountId);
+  if (current.organizationId !== input.organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const message = await whatsappWebMessageForReaction(input);
+  if (!message.fromMe || message.type !== "chat") {
+    throw new Error("Solo se pueden editar mensajes de texto enviados por este negocio");
+  }
+  const editable = message as Message & {
+    edit?: (content: string) => Promise<Message | null>;
+  };
+  if (typeof editable.edit !== "function") {
+    throw new Error("La sesión de WhatsApp no tiene disponible la edición de mensajes");
+  }
+
+  current.crmEditIds.add(input.waMessageId);
+  try {
+    const edited = await editable.edit(input.text);
+    if (!edited) {
+      throw new Error("WhatsApp no permitió editar el mensaje; revisa si venció el plazo");
+    }
+  } finally {
+    current.crmEditIds.delete(input.waMessageId);
+  }
 }
 
 export async function sendWhatsappWebMedia(input: {
@@ -1121,6 +1211,7 @@ async function ingestWebMessage(
   historicalSync = false
 ): Promise<void> {
   if (!current.organizationId || message.fromMe || message.isStatus) return;
+  const replyTo = await whatsappReplySnapshot(current, message);
 
   if (isWhatsappGroupJid(message.from)) {
     const [chat, participant, media] = await Promise.all([
@@ -1149,6 +1240,7 @@ async function ingestWebMessage(
       senderName,
       timestamp: String(message.timestamp),
       media,
+      replyTo,
       historicalSync,
       ...(!historicalSync ? { webReceivedAt } : {}),
     });
@@ -1178,6 +1270,7 @@ async function ingestWebMessage(
     text: message.body || null,
     timestamp: String(message.timestamp),
     media,
+    replyTo,
     historicalSync,
     ...(!historicalSync ? { webReceivedAt } : {}),
   });
@@ -1193,6 +1286,7 @@ async function ingestWebManualMessage(
 ): Promise<void> {
   if (!current.organizationId || !message.fromMe || message.isStatus) return;
   if (!message.to) return;
+  const replyTo = await whatsappReplySnapshot(current, message);
 
   if (isWhatsappGroupJid(message.to)) {
     const chat = await message.getChat().catch(() => null);
@@ -1212,6 +1306,7 @@ async function ingestWebManualMessage(
       text: message.body || null,
       timestamp: String(message.timestamp),
       media,
+      replyTo,
       historicalSync,
     });
     return;
@@ -1235,11 +1330,28 @@ async function ingestWebManualMessage(
     text: message.body || null,
     timestamp: String(message.timestamp),
     media,
+    replyTo,
     historicalSync,
   });
   if (!historicalSync) {
     void refreshWhatsappWebProfilePicture(current, identity).catch(() => {});
   }
+}
+
+async function whatsappReplySnapshot(
+  current: Runtime,
+  message: Message
+): Promise<WhatsappReplySnapshot | null> {
+  if (!message.hasQuotedMsg) return null;
+  const quoted = await message.getQuotedMessage().catch(() => null);
+  if (!quoted) return null;
+  const type = mediaKind(quoted.type) ?? (quoted.type === "chat" ? "text" : quoted.type);
+  return {
+    waMessageId: `web:${current.accountId}:${serializedWebMessageId(quoted)}`,
+    text: quoted.body || null,
+    senderName: quoted.fromMe ? "Tú" : quoted.author ? "Participante" : "Cliente",
+    type,
+  };
 }
 
 /** Cachea en segundo plano las fotos existentes de chats individuales. */

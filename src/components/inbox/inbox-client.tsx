@@ -30,6 +30,10 @@ type PendingOut = {
   conversationId: string;
   text: string;
   createdAt: string;
+  replyToMessageId?: string;
+  replyToText?: string | null;
+  replyToSenderName?: string | null;
+  replyToType?: string | null;
 };
 
 type HiloCargado = {
@@ -65,6 +69,8 @@ export function InboxClient({
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [replyToMessage, setReplyToMessage] = useState<MessageDto | null>(null);
+  const [editingMessage, setEditingMessage] = useState<MessageDto | null>(null);
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
   const [saleDialogOpen, setSaleDialogOpen] = useState(false);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
@@ -242,6 +248,8 @@ export function InboxClient({
       setComposerFocusRequest((request) => request + 1);
       selectedIdRef.current = id;
       setSelectedId(id);
+      setReplyToMessage(null);
+      setEditingMessage(null);
       setHilo({ conversationId: id, messages: [], loading: true, error: false });
       void refetchMessages(id);
       void fetch(`/api/conversations/${id}`, {
@@ -310,6 +318,19 @@ export function InboxClient({
         ),
       }));
     },
+    onMessageUpdated: ({ conversationId, message }) => {
+      if (selectedIdRef.current !== conversationId) return;
+      const updated = message as MessageDto;
+      if (updated.conversationId !== conversationId) return;
+      setHilo((current) => current.conversationId !== conversationId ? current : ({
+        ...current,
+        messages: current.messages.map((existing) =>
+          existing.id === updated.id ? updated : existing
+        ),
+      }));
+      void refetchMessages(conversationId);
+      void refetchConversations();
+    },
     onConversationUpdated: ({ conversation }) => {
       scheduleConversationRefetch();
       const updatedId = (conversation as { id?: string } | null)?.id;
@@ -370,6 +391,7 @@ export function InboxClient({
           !emparejados.has(m.id) &&
           m.direction === "out" &&
           m.text === p.text &&
+          (m.replyToMessageId ?? undefined) === (p.replyToMessageId ?? undefined) &&
           Date.parse(m.createdAt) >= Date.parse(p.createdAt) - 60_000
       );
       if (real) emparejados.add(real.id);
@@ -389,6 +411,11 @@ export function InboxClient({
         error: null,
         aiGenerated: false,
         origin: "operator",
+        replyToMessageId: p.replyToMessageId ?? null,
+        replyToText: p.replyToText ?? null,
+        replyToSenderName: p.replyToSenderName ?? null,
+        replyToType: p.replyToType ?? null,
+        editedAt: null,
         media: null,
         createdAt: p.createdAt,
       })),
@@ -402,9 +429,12 @@ export function InboxClient({
    * jamás se pierde en silencio.
    */
   const sendText = useCallback(
-    async (text: string): Promise<string | null> => {
+    async (text: string, replyToMessageId?: string): Promise<string | null> => {
       const conversationId = selectedIdRef.current;
       if (!conversationId) return "Sin conversación seleccionada";
+      const quoted = replyToMessageId
+        ? messages.find((message) => message.id === replyToMessageId)
+        : undefined;
 
       const tmpId = `tmp_${++tmpSeq.current}`;
       setPending((prev) => [
@@ -414,6 +444,12 @@ export function InboxClient({
           conversationId,
           text,
           createdAt: new Date().toISOString(),
+          ...(replyToMessageId ? {
+            replyToMessageId,
+            replyToText: quoted?.text ?? null,
+            replyToSenderName: quoted?.senderName ?? null,
+            replyToType: quoted?.type ?? null,
+          } : {}),
         },
       ]);
       const drop = () => setPending((prev) => prev.filter((p) => p.id !== tmpId));
@@ -422,7 +458,7 @@ export function InboxClient({
         const res = await fetch(`/api/conversations/${conversationId}/messages`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, ...(replyToMessageId ? { replyToMessageId } : {}) }),
         }).catch(() => null);
         if (!res) {
           drop();
@@ -447,7 +483,7 @@ export function InboxClient({
       sendQueue.current = queued.catch(() => null);
       return queued;
     },
-    [refetchMessages, refetchConversations]
+    [messages, refetchMessages, refetchConversations]
   );
 
   const patchConversation = useCallback(
@@ -680,6 +716,16 @@ export function InboxClient({
               loading={hilo.conversationId === selected.id && hilo.loading}
               loadError={hilo.conversationId === selected.id && hilo.error}
               onRetry={() => void refetchMessages(selected.id)}
+              onReply={(message) => {
+                setEditingMessage(null);
+                setReplyToMessage(message);
+                setComposerFocusRequest((request) => request + 1);
+              }}
+              onEdit={(message) => {
+                setReplyToMessage(null);
+                setEditingMessage(message);
+                setComposerFocusRequest((request) => request + 1);
+              }}
             />
             <Composer
               // 028: uno por conversación. Sin la llave, el borrador, el adjunto
@@ -687,6 +733,12 @@ export function InboxClient({
               key={selected.id}
               conversation={selected}
               focusRequest={composerFocusRequest}
+              replyToMessage={replyToMessage}
+              editingMessage={editingMessage}
+              onCancelMessageAction={() => {
+                setReplyToMessage(null);
+                setEditingMessage(null);
+              }}
               onSend={sendText}
               onSent={() => {
                 if (selectedIdRef.current)

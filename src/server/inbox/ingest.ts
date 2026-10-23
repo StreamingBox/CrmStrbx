@@ -431,6 +431,7 @@ export async function ingestManualOutboundMessage(input: {
   text: string | null;
   timestamp: string;
   media?: MediaInput | null;
+  replyTo?: WhatsappReplySnapshot | null;
   /** Importar historial no debe pausar al agente ni sonar como mensaje nuevo. */
   historicalSync?: boolean;
 }): Promise<void> {
@@ -451,6 +452,12 @@ export async function ingestManualOutboundMessage(input: {
   );
 
   const waTimestamp = toDate(input.timestamp);
+  const replyTo = await localWhatsappReplySnapshot({
+    organizationId: input.organizationId,
+    conversationId: conversation.id,
+    whatsappWebAccountId: input.whatsappWebAccountId,
+    snapshot: input.replyTo,
+  });
 
   // Idempotencia dura: los mensajes ya registrados (o echoes repetidos) no
   // duplican efectos — mismo wa_message_id → sin inserción ni handoff extra.
@@ -470,6 +477,7 @@ export async function ingestManualOutboundMessage(input: {
       status: "sent",
       origin: "manual",
       waTimestamp,
+      ...replyTo,
     });
   const inserted = await db
     .select()
@@ -660,6 +668,7 @@ export async function ingestInboundMessage(input: {
   senderName?: string | null;
   timestamp: string;
   media?: MediaInput | null;
+  replyTo?: WhatsappReplySnapshot | null;
   /** El historial recuperado no debe modificar el contador no leído ni activar el bot. */
   historicalSync?: boolean;
   /** Momento en que whatsapp-web.js recibió el evento, solo para medir latencia. */
@@ -712,6 +721,12 @@ export async function ingestInboundMessage(input: {
   }
 
   const waTimestamp = toDate(input.timestamp);
+  const replyTo = await localWhatsappReplySnapshot({
+    organizationId,
+    conversationId: conversation.id,
+    whatsappWebAccountId: input.whatsappWebAccountId,
+    snapshot: input.replyTo,
+  });
 
   // Idempotencia dura: mismo wa_message_id → sin efectos adicionales.
   const messageId = newId("message");
@@ -729,6 +744,7 @@ export async function ingestInboundMessage(input: {
       senderName: input.senderName ?? null,
       status: "delivered",
       waTimestamp,
+      ...replyTo,
     });
   const inserted = await db
     .select()
@@ -828,6 +844,11 @@ export function serializeMessage(
     error: m.error,
     aiGenerated: m.aiGenerated,
     origin: m.origin,
+    replyToMessageId: m.replyToMessageId,
+    replyToText: m.replyToText,
+    replyToSenderName: m.replyToSenderName,
+    replyToType: m.replyToType,
+    editedAt: m.editedAt?.toISOString() ?? null,
     media: media
       ? {
           assetId: media.id,
@@ -842,4 +863,93 @@ export function serializeMessage(
       : null,
     createdAt: (m.waTimestamp ?? m.createdAt).toISOString(),
   };
+}
+
+export type WhatsappReplySnapshot = {
+  waMessageId: string;
+  text: string | null;
+  senderName: string | null;
+  type: string;
+};
+
+async function localWhatsappReplySnapshot(input: {
+  organizationId: string;
+  conversationId: string;
+  whatsappWebAccountId?: string | null;
+  snapshot?: WhatsappReplySnapshot | null;
+}) {
+  const snapshot = input.snapshot;
+  const empty = {
+    replyToMessageId: null,
+    replyToWaMessageId: null,
+    replyToText: null,
+    replyToSenderName: null,
+    replyToType: null,
+  };
+  if (!snapshot || !input.whatsappWebAccountId) return empty;
+  if (!snapshot.waMessageId.startsWith(`web:${input.whatsappWebAccountId}:`)) {
+    return empty;
+  }
+  const [parent] = await getDb()
+    .select({ id: schema.message.id })
+    .from(schema.message)
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.conversationId, input.conversationId),
+      eq(schema.message.waMessageId, snapshot.waMessageId)
+    ))
+    .limit(1);
+  return {
+    replyToMessageId: parent?.id ?? null,
+    replyToWaMessageId: snapshot.waMessageId,
+    replyToText: snapshot.text,
+    replyToSenderName: snapshot.senderName,
+    replyToType: snapshot.type,
+  };
+}
+
+/** Persiste una edición recibida de WhatsApp Web y actualiza la bandeja sin duplicar la burbuja. */
+export async function ingestWhatsappWebMessageEdit(input: {
+  organizationId: string;
+  waMessageId: string;
+  text: string;
+}): Promise<boolean> {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(schema.message)
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.waMessageId, input.waMessageId),
+      eq(schema.message.type, "text")
+    ))
+    .limit(1);
+  if (!existing || existing.text === input.text) return Boolean(existing);
+
+  const editedAt = new Date();
+  await db
+    .update(schema.message)
+    .set({ text: input.text, editedAt })
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.id, existing.id),
+      eq(schema.message.type, "text")
+    ));
+  const [updated] = await db
+    .select()
+    .from(schema.message)
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.id, existing.id)
+    ))
+    .limit(1);
+  if (!updated) return false;
+  publish(input.organizationId, {
+    type: "message.updated",
+    data: {
+      conversationId: updated.conversationId,
+      message: serializeMessage(updated),
+    },
+  });
+  return true;
 }

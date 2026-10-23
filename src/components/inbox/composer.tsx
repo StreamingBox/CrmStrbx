@@ -4,15 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock3,
   FileText,
+  MessageSquareReply,
   Paperclip,
+  PencilLine,
   Send,
   Sticker,
   X,
 } from "lucide-react";
-import type { ConversationDto, TemplateDto } from "@/lib/types";
+import type { ConversationDto, MessageDto, TemplateDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { formatBytes, formatRemaining, formatRemainingLong } from "./helpers";
+import { formatBytes, formatRemaining, formatRemainingLong, mediaLabel } from "./helpers";
 import { TemplateSender } from "./template-sender";
 import {
   insertQuickReplyText,
@@ -28,11 +30,17 @@ export function Composer({
   focusRequest,
   onSend,
   onSent,
+  replyToMessage,
+  editingMessage,
+  onCancelMessageAction,
 }: {
   conversation: ConversationDto;
   focusRequest: number;
-  onSend: (text: string) => Promise<string | null>;
+  onSend: (text: string, replyToMessageId?: string) => Promise<string | null>;
   onSent: () => void;
+  replyToMessage: MessageDto | null;
+  editingMessage: MessageDto | null;
+  onCancelMessageAction: () => void;
 }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -54,6 +62,23 @@ export function Composer({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [conversation.id, focusRequest]);
+
+  useEffect(() => {
+    if (!editingMessage) return;
+    setText(editingMessage.text ?? "");
+    setError(null);
+    setFile(null);
+    setSendAsSticker(false);
+    if (filePreview) URL.revokeObjectURL(filePreview);
+    setFilePreview(null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (stickerRef.current) stickerRef.current.value = "";
+    if (taRef.current) taRef.current.style.height = "auto";
+    requestAnimationFrame(autogrow);
+  // The selected message ID is the action transition; changing its snapshot
+  // after an SSE update must not overwrite text currently being edited.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingMessage?.id]);
 
   const matchingQuickReplies = useMemo(() => {
     if (!activeCommand) return [];
@@ -149,7 +174,39 @@ export function Composer({
   async function submit() {
     setError(null);
 
-    if (file) {
+    if (editingMessage) {
+      if (file) {
+        setError("Quita el adjunto antes de editar el mensaje");
+        return;
+      }
+      const value = text.trim();
+      if (!value || sending) return;
+      setSending(true);
+      const err = await apiSend(
+        `/api/conversations/${encodeURIComponent(conversation.id)}/messages/${encodeURIComponent(editingMessage.id)}/edit`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: value }),
+        }
+      );
+      setSending(false);
+      if (err) {
+        setError(err);
+        return;
+      }
+      setText("");
+      onCancelMessageAction();
+      onSent();
+      return;
+    }
+
+    if (replyToMessage && file) {
+      setError("Quita el adjunto para enviar una respuesta citada");
+      return;
+    }
+
+    if (file && !replyToMessage) {
       // El adjunto sí espera: sube el archivo y no tiene sentido encolar otro
       // mientras tanto.
       if (sending) return;
@@ -184,7 +241,7 @@ export function Composer({
     // "enviando" del hilo es la que informa el estado real.
     setText("");
     if (taRef.current) taRef.current.style.height = "auto";
-    const err = await onSend(value);
+    const err = await onSend(value, replyToMessage?.id);
     if (err) {
       setError(err);
       // Lo que no salió vuelve al campo. Si ya empezaste a escribir otra cosa
@@ -192,6 +249,8 @@ export function Composer({
       setText((actual) => (actual ? `${value}\n${actual}` : value));
       taRef.current?.focus();
       setTimeout(autogrow, 0);
+    } else if (replyToMessage) {
+      onCancelMessageAction();
     }
   }
 
@@ -279,6 +338,33 @@ export function Composer({
           </p>
         </div>
       )}
+      {(replyToMessage || editingMessage) && (
+        <div className="mb-2 flex items-start gap-2 rounded-lg border border-border-strong bg-subtle px-3 py-2">
+          {editingMessage ? (
+            <PencilLine className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+          ) : (
+            <MessageSquareReply className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold">
+              {editingMessage ? "Editando mensaje" : `Respondiendo a ${replyToMessage?.senderName ?? (replyToMessage?.direction === "out" ? "ti" : "este mensaje")}`}
+            </p>
+            <p className="truncate text-xs text-text-3">
+              {editingMessage
+                ? editingMessage.text
+                : replyToMessage?.text || (replyToMessage?.media ? mediaLabel(replyToMessage.media.kind) : mediaLabel(replyToMessage?.type ?? "text"))}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelMessageAction}
+            aria-label="Cancelar respuesta o edición"
+            className="rounded p-1 text-text-3 hover:bg-secondary hover:text-foreground"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
       {templates.length > 0 && !conversation.whatsappAccount && !file && (
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           {templates.slice(0, 4).map((t) => (
@@ -343,7 +429,7 @@ export function Composer({
           onChange={(e) => pickFile(e.target.files?.[0] ?? null, true)}
         />
         {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola. */}
-        {conversation.composer.media && (
+        {conversation.composer.media && !replyToMessage && !editingMessage && (
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               onClick={() => fileRef.current?.click()}
@@ -402,7 +488,7 @@ export function Composer({
         )}
         <textarea
           ref={taRef}
-          placeholder={file ? (sendAsSticker ? "Sticker listo para enviar…" : "Pie del adjunto (opcional)…") : "Escribe una respuesta…"}
+          placeholder={editingMessage ? "Corrige el mensaje…" : file ? (sendAsSticker ? "Sticker listo para enviar…" : "Pie del adjunto (opcional)…") : "Escribe una respuesta…"}
           value={text}
           rows={1}
           onChange={(e) => {
@@ -458,8 +544,8 @@ export function Composer({
         />
         <button
           onClick={() => void submit()}
-          disabled={sending || !canSubmit}
-          aria-label="Enviar"
+          disabled={sending || !canSubmit || Boolean(replyToMessage && file)}
+          aria-label={editingMessage ? "Guardar edición" : "Enviar"}
           className={cn(
             "flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-brand text-brand-fg transition-[opacity,background-color] hover:bg-brand-hover",
             (sending || !canSubmit) && "opacity-40"
