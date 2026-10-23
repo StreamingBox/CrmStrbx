@@ -224,11 +224,21 @@ function indexGooglePeople(people: GooglePerson[]): Map<string, GooglePerson[]> 
 }
 
 function sourceEtag(person: GooglePerson): string | null {
-  return (
-    person.metadata?.sources?.find((source) => source.type === "CONTACT")?.etag ??
-    person.etag ??
-    null
+  return person.metadata?.sources?.find((source) => source.type === "CONTACT")?.etag ?? null;
+}
+
+export function googleContactMetadataForUpdate(
+  person: GooglePerson
+): NonNullable<GooglePerson["metadata"]> {
+  const source = person.metadata?.sources?.find(
+    (entry) => entry.type === "CONTACT" && entry.id && entry.etag
   );
+  if (!source?.id || !source.etag) {
+    throw new GooglePeopleError(400, "contact_source_etag_missing");
+  }
+  // People API exige el etag del origen CONTACT para actualizar. El resto de
+  // PersonMetadata y Source (objectType, updateTime, etc.) es solo de lectura.
+  return { sources: [{ type: "CONTACT", id: source.id, etag: source.etag }] };
 }
 
 function managedBiography(existing: string, notes: string | null): string {
@@ -247,17 +257,36 @@ export function googleContactBiography(
   return value ? { value, contentType: "TEXT_PLAIN" } : null;
 }
 
-function personForCRM(existing: GooglePerson | null, projection: Projection): GooglePerson {
+export function googlePersonForCRM(
+  existing: GooglePerson | null,
+  projection: {
+    contact: Pick<ContactRow, "clientNumber" | "channel" | "name" | "notes">;
+    phone: string | null;
+    label: string;
+  }
+): GooglePerson {
   const phone = projection.phone!;
-  const currentPhones = existing?.phoneNumbers ?? [];
+  // `canonicalForm`, `formattedType` y `metadata` son campos de salida de
+  // People API. Reenviarlos en updateContact puede hacer que Google rechace
+  // cada actualización con INVALID_ARGUMENT.
+  const currentPhones = (existing?.phoneNumbers ?? [])
+    .filter((entry) => typeof entry.value === "string" && entry.value.trim())
+    .map((entry) => ({
+      value: entry.value!,
+      ...(typeof entry.type === "string" && entry.type ? { type: entry.type } : {}),
+    }));
   const hasPhone = currentPhones.some((entry) => phoneKey(entry.value) === phone);
   const phoneNumbers = hasPhone
     ? currentPhones
     : [...currentPhones, { value: phone, type: "mobile" }];
 
   const userDefined = (existing?.userDefined ?? []).filter(
-    (field) => !field.key?.startsWith(CRM_FIELD_PREFIX)
-  );
+    (field) =>
+      typeof field.key === "string" &&
+      field.key.length > 0 &&
+      typeof field.value === "string" &&
+      !field.key.startsWith(CRM_FIELD_PREFIX)
+  ).map(({ key, value }) => ({ key: key!, value: value! }));
   const fields = [
     ["Número", projection.contact.clientNumber === null ? "" : String(projection.contact.clientNumber)],
     ["Canal", projection.contact.channel],
@@ -268,10 +297,9 @@ function personForCRM(existing: GooglePerson | null, projection: Projection): Go
   const oldBiography = existing?.biographies?.[0]?.value ?? "";
   const biography = googleContactBiography(oldBiography, projection.contact.notes);
   return {
-    ...(existing ?? {}),
     ...(existing?.resourceName ? { resourceName: existing.resourceName } : {}),
-    // People API `displayName` es de solo lectura; Google deriva el rótulo
-    // visible del nombre editable `givenName`.
+    // Enviar solo campos editables: displayName/etag y metadatos de cada
+    // campo son valores de salida que Google puede rechazar en una mutación.
     names: [{ givenName: projection.label }],
     phoneNumbers,
     biographies: biography ? [biography] : [],
@@ -444,7 +472,7 @@ export async function processGoogleContactsBatch(
         }
 
         if (!current) {
-          const created = await client.createContact(personForCRM(null, projection));
+          const created = await client.createContact(googlePersonForCRM(null, projection));
           if (!created.resourceName) throw new GooglePeopleError(502, "resource_missing");
           await setSynced(state, created, projection);
           mappedResourceNames.set(created.resourceName, contact.id);
@@ -462,8 +490,8 @@ export async function processGoogleContactsBatch(
           current = await client.getContact(currentResourceName);
         }
         const withEtag = {
-          ...personForCRM(current, projection),
-          metadata: current.metadata,
+          ...googlePersonForCRM(current, projection),
+          metadata: googleContactMetadataForUpdate(current),
         };
         let updated: GooglePerson;
         try {
@@ -478,8 +506,8 @@ export async function processGoogleContactsBatch(
           }
           const fresh = await client.getContact(currentResourceName);
           updated = await client.updateContact({
-            ...personForCRM(fresh, projection),
-            metadata: fresh.metadata,
+            ...googlePersonForCRM(fresh, projection),
+            metadata: googleContactMetadataForUpdate(fresh),
           });
         }
         if (!updated.resourceName) updated.resourceName = currentResourceName;

@@ -23,7 +23,7 @@ export type GooglePerson = {
   resourceName?: string;
   etag?: string;
   metadata?: {
-    sources?: { type?: string; etag?: string; id?: string }[];
+    sources?: { type?: string; etag?: string; id?: string; [key: string]: unknown }[];
     [key: string]: unknown;
   };
   names?: { givenName?: string; displayName?: string; [key: string]: unknown }[];
