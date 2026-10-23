@@ -1,5 +1,15 @@
 # Cambios de Strbx CRM
 
+## 1.6.2 — Consecutivos y sincronización automática
+
+- Asigna el consecutivo de cliente o revendedor solo después de confirmar su
+  sincronización con Google Contacts.
+- Libera los números de contactos omitidos o fallidos y recompacta los
+  consecutivos de los contactos sincronizados; grupos quedan fuera.
+- Ejecuta la sincronización automáticamente cada hora y procesa todas las
+  tandas pendientes en esa revisión.
+- No requiere migración de esquema.
+
 ## 1.6.1 — Sincronización con Google Contacts
 
 - Corrige el parámetro HTTP `sources` al consultar People API. El nombre literal

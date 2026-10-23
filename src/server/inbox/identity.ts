@@ -3,7 +3,11 @@ import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
-import { releaseContactNumbers, reserveContactNumbers } from "@/server/contact-number";
+import {
+  deferContactNumbersToGoogleSync,
+  releaseContactNumbers,
+  reserveContactNumbers,
+} from "@/server/contact-number";
 import type { WebhookMessage, WebhookValue } from "@/server/inbox/webhook";
 
 /**
@@ -217,8 +221,11 @@ export async function getOrCreateContactByIdentity(
       }
       return { contact: existingIg, isNew: false };
     }
-    const [clientNumber] = await reserveContactNumbers(organizationId);
-    if (clientNumber === undefined) throw new Error("No se pudo reservar el consecutivo del contacto");
+    const deferredNumber = deferContactNumbersToGoogleSync();
+    const [clientNumber] = deferredNumber
+      ? [null]
+      : await reserveContactNumbers(organizationId);
+    if (!deferredNumber && clientNumber === undefined) throw new Error("No se pudo reservar el consecutivo del contacto");
     const createdIgId = newId("contact");
     await db
       .insert(schema.contact)
@@ -232,7 +239,7 @@ export async function getOrCreateContactByIdentity(
         waUserId: null,
         name: resolved.profileName?.trim() || channelFallback(channel),
         nameSource: resolved.nameSource ?? "perfil",
-        clientNumber,
+        clientNumber: clientNumber ?? null,
       });
     const createdIg = await db
       .select()
@@ -252,7 +259,9 @@ export async function getOrCreateContactByIdentity(
       )
       .limit(1);
     const contactIg = racedIg[0];
-    await releaseContactNumbers(organizationId, [clientNumber]);
+    if (typeof clientNumber === "number") {
+      await releaseContactNumbers(organizationId, [clientNumber]);
+    }
     if (!contactIg) throw new Error("contacto no encontrado tras upsert");
     return { contact: contactIg, isNew: false };
   }
@@ -297,10 +306,11 @@ export async function getOrCreateContactByIdentity(
     return { contact: existing, isNew: false };
   }
 
-  const clientNumber = resolved.isGroup
+  const deferredNumber = deferContactNumbersToGoogleSync();
+  const clientNumber = resolved.isGroup || deferredNumber
     ? null
-    : (await reserveContactNumbers(organizationId))[0];
-  if (!resolved.isGroup && clientNumber === undefined) {
+    : (await reserveContactNumbers(organizationId))[0] ?? null;
+  if (!resolved.isGroup && !deferredNumber && clientNumber === null) {
     throw new Error("No se pudo reservar el consecutivo del contacto");
   }
   const newContactId = newId("contact");

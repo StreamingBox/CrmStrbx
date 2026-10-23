@@ -5,6 +5,7 @@ import { newId } from "@/lib/db/ids";
 import { getDb, schema } from "@/lib/db";
 import { serializeConversation, getConversation } from "@/server/inbox/queries";
 import { publish } from "@/server/events/bus";
+import { deferContactNumbersToGoogleSync } from "@/server/contact-number";
 
 export const dynamic = "force-dynamic";
 
@@ -147,7 +148,9 @@ export const PUT = withAuth(async (session, req: Request, context: Params) => {
 
     if (isReseller) {
       let resellerNumber = contact?.resellerNumber ?? null;
-      if (contact && resellerNumber === null) {
+      if (contact && deferContactNumbersToGoogleSync() && !contact.isReseller) {
+        resellerNumber = null;
+      } else if (contact && resellerNumber === null && !deferContactNumbersToGoogleSync()) {
         const assignedNumbers = await tx
           .select({ number: schema.contact.resellerNumber })
           .from(schema.contact)
@@ -190,7 +193,9 @@ export const PUT = withAuth(async (session, req: Request, context: Params) => {
     } else {
       if (contact) {
         let clientNumber = contact.clientNumber;
-        if (contact.isReseller && clientNumber === null) {
+        if (deferContactNumbersToGoogleSync() && contact.isReseller) {
+          clientNumber = null;
+        } else if (contact.isReseller && clientNumber === null) {
           const [recycled] = await tx
             .select({ id: schema.recycledContactNumber.id, number: schema.recycledContactNumber.clientNumber })
             .from(schema.recycledContactNumber)

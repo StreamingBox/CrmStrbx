@@ -2,7 +2,10 @@ import { eq, inArray } from "drizzle-orm";
 import type { getDb } from "@/lib/db";
 import { schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
-import { reserveContactNumbers } from "@/server/contact-number";
+import {
+  deferContactNumbersToGoogleSync,
+  reserveContactNumbers,
+} from "@/server/contact-number";
 
 /**
  * Negocio de demostración "Ferretería El Martillo" (FR-075).
@@ -188,7 +191,9 @@ export async function seedDemo(
     await db.insert(schema.contact).values({
       id: contactId,
       organizationId,
-      clientNumber: (await reserveContactNumbers(organizationId))[0],
+      clientNumber: deferContactNumbersToGoogleSync()
+        ? null
+        : (await reserveContactNumbers(organizationId))[0] ?? null,
       phone: demo.phone,
       waIdentity: demo.phone,
       name: demo.name,

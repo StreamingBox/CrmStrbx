@@ -3,12 +3,17 @@ import {
   asc,
   eq,
   isNotNull,
+  or,
   type InferSelectModel,
 } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { parseInternationalContactPhone } from "@/lib/phone-country";
+import {
+  assignContactNumberAfterGoogleSync,
+  releaseContactNumberAfterGoogleFailure,
+} from "@/server/contact-number";
 import {
   googleContactCrmReference,
   googleContactLabel,
@@ -94,11 +99,126 @@ function isRetryDue(row: SyncRow, now: Date): boolean {
   return row.status === "error" && (!row.retryAt || row.retryAt <= now);
 }
 
+export async function releaseNumbersForUnmigratedContacts(organizationId: string): Promise<void> {
+  const [contacts, states] = await Promise.all([
+    getDb().select().from(schema.contact).where(scoped(schema.contact.organizationId, organizationId)),
+    getDb().select().from(schema.googleContactsSync).where(scoped(schema.googleContactsSync.organizationId, organizationId)),
+  ]);
+  const stateByContact = new Map(states.map((row) => [row.contactId, row]));
+  for (const contact of contacts) {
+    if (contact.clientNumber === null && contact.resellerNumber === null) continue;
+    const state = stateByContact.get(contact.id);
+    const alreadyMigrated =
+      !contact.isGroup &&
+      state?.status === "synced" &&
+      Boolean(state.googleResourceName) &&
+      state.contentHash === projectionFor(contact).hash;
+    if (!alreadyMigrated) {
+      await releaseContactNumberAfterGoogleFailure(organizationId, contact.id);
+    }
+  }
+}
+
+/** Recompacta solo los contactos que están sincronizados con su contenido actual. */
+async function compactSuccessfulContactNumbers(organizationId: string): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    const [organization] = await tx
+      .select({ lastContactNumber: schema.organization.lastContactNumber })
+      .from(schema.organization)
+      .where(eq(schema.organization.id, organizationId))
+      .for("update")
+      .limit(1);
+    if (!organization) return false;
+
+    const contacts = await tx
+      .select()
+      .from(schema.contact)
+      .where(scoped(schema.contact.organizationId, organizationId));
+    const states = await tx
+      .select()
+      .from(schema.googleContactsSync)
+      .where(scoped(schema.googleContactsSync.organizationId, organizationId));
+    const stateByContact = new Map(states.map((row) => [row.contactId, row]));
+    const migrated = contacts.filter((contact) => {
+      const state = stateByContact.get(contact.id);
+      return (
+        !contact.isGroup &&
+        state?.status === "synced" &&
+        Boolean(state.googleResourceName) &&
+        state.contentHash === projectionFor(contact).hash
+      );
+    });
+    const byOldNumber = (field: "clientNumber" | "resellerNumber") =>
+      (left: ContactRow, right: ContactRow) =>
+        (left[field] ?? Number.MAX_SAFE_INTEGER) -
+          (right[field] ?? Number.MAX_SAFE_INTEGER) ||
+        left.createdAt.getTime() - right.createdAt.getTime() ||
+        left.id.localeCompare(right.id);
+    const clients = migrated.filter((contact) => !contact.isReseller).sort(byOldNumber("clientNumber"));
+    const resellers = migrated.filter((contact) => contact.isReseller).sort(byOldNumber("resellerNumber"));
+    const desiredById = new Map<string, { clientNumber: number | null; resellerNumber: number | null }>();
+    clients.forEach((contact, index) => desiredById.set(contact.id, { clientNumber: index + 1, resellerNumber: null }));
+    resellers.forEach((contact, index) => desiredById.set(contact.id, { clientNumber: null, resellerNumber: index + 1 }));
+    const assignmentsChanged = contacts.some((contact) => {
+      const desired = desiredById.get(contact.id) ?? { clientNumber: null, resellerNumber: null };
+      return contact.clientNumber !== desired.clientNumber || contact.resellerNumber !== desired.resellerNumber;
+    });
+    const recycledRows = await tx
+      .select({ id: schema.recycledContactNumber.id })
+      .from(schema.recycledContactNumber)
+      .where(scoped(schema.recycledContactNumber.organizationId, organizationId));
+    const changed =
+      assignmentsChanged ||
+      organization.lastContactNumber !== clients.length ||
+      recycledRows.length > 0;
+    if (!changed) return false;
+
+    const now = new Date();
+    if (contacts.some((contact) => contact.clientNumber !== null || contact.resellerNumber !== null)) {
+      await tx
+        .update(schema.contact)
+        .set({ clientNumber: null, resellerNumber: null, updatedAt: now })
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            or(isNotNull(schema.contact.clientNumber), isNotNull(schema.contact.resellerNumber))
+          )
+        );
+    }
+    for (const contact of clients) {
+      await tx
+        .update(schema.contact)
+        .set({ clientNumber: (desiredById.get(contact.id)!.clientNumber)!, resellerNumber: null, updatedAt: now })
+        .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, contact.id)));
+    }
+    for (const contact of resellers) {
+      await tx
+        .update(schema.contact)
+        .set({ clientNumber: null, resellerNumber: desiredById.get(contact.id)!.resellerNumber!, updatedAt: now })
+        .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, contact.id)));
+    }
+    await tx
+      .delete(schema.recycledContactNumber)
+      .where(scoped(schema.recycledContactNumber.organizationId, organizationId));
+    await tx
+      .update(schema.organization)
+      .set({ lastContactNumber: clients.length })
+      .where(eq(schema.organization.id, organizationId));
+    return true;
+  });
+}
+
 async function saveSkipped(
   organizationId: string,
   projection: Projection,
   reason: string
 ): Promise<void> {
+  const contact = await releaseContactNumberAfterGoogleFailure(
+    organizationId,
+    projection.contact.id
+  );
+  const currentProjection = contact ? projectionFor(contact) : projection;
   const now = new Date();
   await getDb()
     .insert(schema.googleContactsSync)
@@ -106,7 +226,7 @@ async function saveSkipped(
       id: newId("googleContactsSync"),
       organizationId,
       contactId: projection.contact.id,
-      contentHash: projection.hash,
+      contentHash: currentProjection.hash,
       status: "skipped",
       lastError: reason,
       retryAt: null,
@@ -114,7 +234,7 @@ async function saveSkipped(
     })
     .onDuplicateKeyUpdate({
       set: {
-        contentHash: projection.hash,
+        contentHash: currentProjection.hash,
         status: "skipped",
         lastError: reason,
         retryAt: null,
@@ -324,6 +444,39 @@ export function googlePersonForCRM(
   };
 }
 
+async function updateGoogleContact(
+  client: GooglePeopleClient,
+  person: GooglePerson,
+  projection: Projection
+): Promise<GooglePerson> {
+  if (!person.resourceName) throw new GooglePeopleError(502, "resource_missing");
+  const resourceName = person.resourceName;
+  let current = sourceEtag(person) ? person : await client.getContact(resourceName);
+  try {
+    const updated = await client.updateContact({
+      ...googlePersonForCRM(current, projection),
+      metadata: googleContactMetadataForUpdate(current),
+    });
+    if (!updated.resourceName) updated.resourceName = resourceName;
+    return updated;
+  } catch (error) {
+    if (
+      !(error instanceof GooglePeopleError) ||
+      error.status !== 400 ||
+      !error.reason.includes("precondition")
+    ) {
+      throw error;
+    }
+    current = await client.getContact(resourceName);
+    const updated = await client.updateContact({
+      ...googlePersonForCRM(current, projection),
+      metadata: googleContactMetadataForUpdate(current),
+    });
+    if (!updated.resourceName) updated.resourceName = resourceName;
+    return updated;
+  }
+}
+
 function safeErrorMessage(error: unknown): string {
   if (!(error instanceof GooglePeopleError)) return "Fallo temporal de sincronización";
   if (error.status === 401 || error.status === 403) return "Google requiere reconectar la cuenta";
@@ -338,19 +491,39 @@ function retryDate(attempts: number, now: Date): Date {
   return new Date(now.getTime() + minutes * 60_000);
 }
 
-async function setSkipped(row: SyncRow, reason: string): Promise<void> {
+async function setSkipped(row: SyncRow, projection: Projection, reason: string): Promise<void> {
+  const contact = await releaseContactNumberAfterGoogleFailure(
+    row.organizationId,
+    projection.contact.id
+  );
+  const currentProjection = contact ? projectionFor(contact) : projection;
   await getDb()
     .update(schema.googleContactsSync)
-    .set({ status: "skipped", lastError: reason, retryAt: null, updatedAt: new Date() })
+    .set({
+      status: "skipped",
+      contentHash: currentProjection.hash,
+      lastError: reason,
+      retryAt: null,
+      updatedAt: new Date(),
+    })
     .where(scoped(schema.googleContactsSync.organizationId, row.organizationId, eq(schema.googleContactsSync.id, row.id)));
 }
 
-async function setError(row: SyncRow, error: unknown): Promise<void> {
+async function setError(
+  row: SyncRow,
+  error: unknown,
+  contactId: string,
+  googleResourceName: string | null
+): Promise<void> {
+  const contact = await releaseContactNumberAfterGoogleFailure(row.organizationId, contactId);
+  const currentHash = contact ? projectionFor(contact).hash : row.contentHash;
   const now = new Date();
   const attempts = row.attempts + 1;
   await getDb()
     .update(schema.googleContactsSync)
     .set({
+      googleResourceName: googleResourceName ?? row.googleResourceName,
+      contentHash: currentHash,
       status: "error",
       lastError: safeErrorMessage(error),
       attempts,
@@ -455,13 +628,14 @@ export async function processGoogleContactsBatch(
 
     for (const { state, contact } of pending) {
       result.processed++;
-      const projection = projectionFor(contact);
+      let projection = projectionFor(contact);
       if (!projection.phone) {
-        await setSkipped(state, "No tiene un teléfono internacional válido");
+        await setSkipped(state, projection, "No tiene un teléfono internacional válido");
         result.skipped++;
         continue;
       }
 
+      let googleResourceName = state.googleResourceName;
       try {
         let current: GooglePerson | null = null;
         if (state.googleResourceName) {
@@ -474,6 +648,8 @@ export async function processGoogleContactsBatch(
               .set({ googleResourceName: null, googleEtag: null, updatedAt: new Date() })
               .where(scoped(schema.googleContactsSync.organizationId, organizationId, eq(schema.googleContactsSync.id, state.id)));
             mappedResourceNames.delete(state.googleResourceName);
+            state.googleResourceName = null;
+            googleResourceName = null;
             listCache.index = null;
           }
         }
@@ -481,58 +657,48 @@ export async function processGoogleContactsBatch(
         if (!current) {
           const match = await exactGoogleMatch(client, projection, mappedResourceNames, listCache);
           if (match.ambiguous) {
-            await setSkipped(state, match.ambiguous);
+            await setSkipped(state, projection, match.ambiguous);
             result.skipped++;
             continue;
           }
           current = match.person;
         }
 
+        const created = !current;
         if (!current) {
-          const created = await client.createContact(googlePersonForCRM(null, projection));
-          if (!created.resourceName) throw new GooglePeopleError(502, "resource_missing");
-          await setSynced(state, created, projection);
-          mappedResourceNames.set(created.resourceName, contact.id);
+          current = await client.createContact(googlePersonForCRM(null, projection));
+          if (!current.resourceName) throw new GooglePeopleError(502, "resource_missing");
+          googleResourceName = current.resourceName;
           if (listCache.index && projection.phone) {
             const matches = listCache.index.get(projection.phone) ?? [];
-            listCache.index.set(projection.phone, [...matches, created]);
+            listCache.index.set(projection.phone, [...matches, current]);
           }
-          result.created++;
-          continue;
+        } else {
+          current = await updateGoogleContact(client, current, projection);
+          googleResourceName = current.resourceName ?? googleResourceName;
         }
 
-        if (!current.resourceName) throw new GooglePeopleError(502, "resource_missing");
-        const currentResourceName = current.resourceName;
-        if (!sourceEtag(current)) {
-          current = await client.getContact(currentResourceName);
+        let finalPerson = current;
+        const numberIsAssigned = contact.isReseller
+          ? contact.resellerNumber !== null
+          : contact.clientNumber !== null;
+        if (!numberIsAssigned) {
+          const numberedContact = await assignContactNumberAfterGoogleSync(
+            organizationId,
+            contact.id
+          );
+          projection = projectionFor(numberedContact);
+          if (!googleResourceName) throw new GooglePeopleError(502, "resource_missing");
+          const fresh = await client.getContact(googleResourceName);
+          finalPerson = await updateGoogleContact(client, fresh, projection);
         }
-        const withEtag = {
-          ...googlePersonForCRM(current, projection),
-          metadata: googleContactMetadataForUpdate(current),
-        };
-        let updated: GooglePerson;
-        try {
-          updated = await client.updateContact(withEtag);
-        } catch (error) {
-          if (
-            !(error instanceof GooglePeopleError) ||
-            error.status !== 400 ||
-            !error.reason.includes("precondition")
-          ) {
-            throw error;
-          }
-          const fresh = await client.getContact(currentResourceName);
-          updated = await client.updateContact({
-            ...googlePersonForCRM(fresh, projection),
-            metadata: googleContactMetadataForUpdate(fresh),
-          });
-        }
-        if (!updated.resourceName) updated.resourceName = currentResourceName;
-        await setSynced(state, updated, projection);
-        mappedResourceNames.set(updated.resourceName ?? currentResourceName, contact.id);
-        result.updated++;
+
+        await setSynced(state, finalPerson, projection);
+        if (finalPerson.resourceName) mappedResourceNames.set(finalPerson.resourceName, contact.id);
+        if (created) result.created++;
+        else result.updated++;
       } catch (error) {
-        await setError(state, error);
+        await setError(state, error, contact.id, googleResourceName);
         result.errors++;
         if (error instanceof GooglePeopleError && (error.status === 401 || error.status === 403)) {
           await markGoogleContactsError(organizationId);
@@ -572,6 +738,13 @@ export async function googleContactsSyncSummary(organizationId: string) {
   return { ...counts, total: rows.length, latestError };
 }
 
+async function processAllPendingGoogleContacts(organizationId: string): Promise<void> {
+  for (let batch = 0; batch < 100; batch++) {
+    const result = await processGoogleContactsBatch(organizationId, BATCH_SIZE);
+    if (result.processed === 0 || result.processed < BATCH_SIZE) return;
+  }
+}
+
 export async function reconcileConnectedGoogleContacts(): Promise<void> {
   const connections = await getDb()
     .select({ organizationId: schema.googleContactsCredentials.organizationId })
@@ -579,8 +752,23 @@ export async function reconcileConnectedGoogleContacts(): Promise<void> {
     .where(eq(schema.googleContactsCredentials.status, "connected"));
   for (const connection of connections) {
     try {
-      await enqueueGoogleContactsChanges(connection.organizationId);
-      await processGoogleContactsBatch(connection.organizationId, BATCH_SIZE);
+      await releaseNumbersForUnmigratedContacts(connection.organizationId);
+      for (let pass = 0; pass < 5; pass++) {
+        await enqueueGoogleContactsChanges(connection.organizationId);
+        await processAllPendingGoogleContacts(connection.organizationId);
+        const [latestConnection] = await getDb()
+          .select({ status: schema.googleContactsCredentials.status })
+          .from(schema.googleContactsCredentials)
+          .where(scoped(schema.googleContactsCredentials.organizationId, connection.organizationId))
+          .limit(1);
+        if (latestConnection?.status !== "connected") {
+          await releaseNumbersForUnmigratedContacts(connection.organizationId);
+          break;
+        }
+        const summary = await googleContactsSyncSummary(connection.organizationId);
+        if (summary.pending > 0) break;
+        if (!(await compactSuccessfulContactNumbers(connection.organizationId))) break;
+      }
     } catch (error) {
       // El worker no debe detener el CRM ni evitar que otra organización sincronice.
       console.error(

@@ -5,7 +5,8 @@ import { googleContactsPublicStatus } from "@/server/google-contacts/credentials
 import {
   enqueueGoogleContactsChanges,
   googleContactsSyncSummary,
-  processGoogleContactsBatch,
+  reconcileConnectedGoogleContacts,
+  releaseNumbersForUnmigratedContacts,
 } from "@/server/google-contacts/sync";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +20,9 @@ export const POST = withAuth(async (session) => {
   if (!connection || connection.status !== "connected") {
     return apiError(409, "google_not_connected", "Conecta o reconecta primero la cuenta Google");
   }
+  await releaseNumbersForUnmigratedContacts(session.organizationId);
   const queued = await enqueueGoogleContactsChanges(session.organizationId, { force: true });
-  void processGoogleContactsBatch(session.organizationId).catch(() => {
+  void reconcileConnectedGoogleContacts().catch(() => {
     console.error("[google-contacts] no se pudo iniciar la tanda manual");
   });
   const counts = await googleContactsSyncSummary(session.organizationId);

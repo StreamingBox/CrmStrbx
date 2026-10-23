@@ -166,7 +166,7 @@ export function GoogleContactsSync({ redirectUri }: { redirectUri: string }) {
             <CloudDownload className="h-4 w-4" /> Sincronización automática con Google Contacts
           </h3>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Los contactos individuales nuevos o modificados en el CRM se copian a Google. Los grupos no se envían; no se eliminan contactos de Google.
+            Los contactos individuales nuevos o modificados se sincronizan automáticamente cada hora. Solo reciben consecutivo cuando Google confirma la migración; los grupos y contactos omitidos no ocupan número.
           </p>
         </div>
         {connection?.status === "connected" && (

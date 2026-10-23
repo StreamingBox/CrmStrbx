@@ -136,6 +136,6 @@ export function startGoogleContactsSyncWorker(): void {
     }
   };
   void run();
-  googleContactsTimer = setInterval(() => void run(), 15_000);
-  console.log("[boot] sincronización automática CRM → Google Contacts activa");
+  googleContactsTimer = setInterval(() => void run(), 60 * 60 * 1000);
+  console.log("[boot] sincronización automática CRM → Google Contacts activa (cada hora)");
 }

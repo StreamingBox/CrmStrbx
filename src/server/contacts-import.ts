@@ -3,7 +3,11 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import type { ImportRow } from "@/lib/contact-import";
-import { releaseContactNumbers, reserveContactNumbers } from "@/server/contact-number";
+import {
+  deferContactNumbersToGoogleSync,
+  releaseContactNumbers,
+  reserveContactNumbers,
+} from "@/server/contact-number";
 
 /** El límite práctico de placeholders de MariaDB es menor que en Postgres. */
 const CHUNK = 250;
@@ -81,12 +85,14 @@ export async function importContacts(
     const fresh = batch.filter((r) => !known.has(r.phone));
     let insertedIds: string[] = [];
     if (fresh.length > 0) {
-      const clientNumbers = await reserveContactNumbers(organizationId, fresh.length);
+      const clientNumbers = deferContactNumbersToGoogleSync()
+        ? fresh.map(() => null)
+        : await reserveContactNumbers(organizationId, fresh.length);
       const payload = fresh.map((r, index) => ({
         id: newId("contact"),
         organizationId,
         name: r.name,
-        clientNumber: clientNumbers[index]!,
+          clientNumber: clientNumbers[index] ?? null,
         nameSource: r.name === r.phone ? ("perfil" as const) : ("manual" as const),
         phone: r.phone,
         waIdentity: r.phone,
@@ -106,8 +112,8 @@ export async function importContacts(
       await releaseContactNumbers(
         organizationId,
         payload
-          .filter((contact) => !insertedIdSet.has(contact.id))
-          .map((contact) => contact.clientNumber)
+          .filter((contact) => !insertedIdSet.has(contact.id) && contact.clientNumber !== null)
+          .map((contact) => contact.clientNumber!)
       );
       created += insertedIds.length;
       // Carrera con la ingesta: alguien escribió entre el SELECT y el INSERT.
