@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.9.1 — Borradores por conversación
+
+- Conserva el texto sin enviar de cada chat al cambiar de conversación y lo
+  restaura al volver, sin enviarlo.
+- Mantiene los borradores solo en memoria mientras la Bandeja está abierta.
+
 ## 1.9.0 — Citas y edición de mensajes de WhatsApp Web
 
 - Permite responder citando mensajes de texto y multimedia desde la Bandeja;

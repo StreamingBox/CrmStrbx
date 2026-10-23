@@ -69,6 +69,7 @@ export function InboxClient({
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const draftsByConversationRef = useRef(new Map<string, string>());
   const [replyToMessage, setReplyToMessage] = useState<MessageDto | null>(null);
   const [editingMessage, setEditingMessage] = useState<MessageDto | null>(null);
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
@@ -263,6 +264,7 @@ export function InboxClient({
 
   /** 026 — Saca una conversación eliminada de todo lo que esta pestaña recuerda. */
   const quitarConversacion = useCallback((id: string) => {
+    draftsByConversationRef.current.delete(id);
     setConversations((prev) => prev?.filter((c) => c.id !== id) ?? prev);
     setPending((prev) => prev.filter((p) => p.conversationId !== id));
     if (selectedIdRef.current === id) {
@@ -733,6 +735,11 @@ export function InboxClient({
               key={selected.id}
               conversation={selected}
               focusRequest={composerFocusRequest}
+              draftText={draftsByConversationRef.current.get(selected.id) ?? ""}
+              onDraftChange={(text) => {
+                if (text) draftsByConversationRef.current.set(selected.id, text);
+                else draftsByConversationRef.current.delete(selected.id);
+              }}
               replyToMessage={replyToMessage}
               editingMessage={editingMessage}
               onCancelMessageAction={() => {

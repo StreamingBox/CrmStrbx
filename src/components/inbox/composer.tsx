@@ -33,6 +33,8 @@ export function Composer({
   replyToMessage,
   editingMessage,
   onCancelMessageAction,
+  draftText,
+  onDraftChange,
 }: {
   conversation: ConversationDto;
   focusRequest: number;
@@ -41,8 +43,10 @@ export function Composer({
   replyToMessage: MessageDto | null;
   editingMessage: MessageDto | null;
   onCancelMessageAction: () => void;
+  draftText: string;
+  onDraftChange: (text: string) => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draftText);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplateDto[]>([]);
@@ -55,6 +59,14 @@ export function Composer({
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stickerRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef(draftText);
+
+  function updateText(value: string | ((current: string) => string)) {
+    const next = typeof value === "function" ? value(textRef.current) : value;
+    textRef.current = next;
+    setText(next);
+    if (!editingMessage) onDraftChange(next);
+  }
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -64,15 +76,22 @@ export function Composer({
   }, [conversation.id, focusRequest]);
 
   useEffect(() => {
-    if (!editingMessage) return;
-    setText(editingMessage.text ?? "");
-    setError(null);
-    setFile(null);
-    setSendAsSticker(false);
-    if (filePreview) URL.revokeObjectURL(filePreview);
-    setFilePreview(null);
-    if (fileRef.current) fileRef.current.value = "";
-    if (stickerRef.current) stickerRef.current.value = "";
+    if (editingMessage) {
+      const value = editingMessage.text ?? "";
+      textRef.current = value;
+      setText(value);
+      setError(null);
+      setFile(null);
+      setSendAsSticker(false);
+      if (filePreview) URL.revokeObjectURL(filePreview);
+      setFilePreview(null);
+      if (fileRef.current) fileRef.current.value = "";
+      if (stickerRef.current) stickerRef.current.value = "";
+    } else {
+      // El texto temporal de edición no reemplaza el borrador guardado.
+      textRef.current = draftText;
+      setText(draftText);
+    }
     if (taRef.current) taRef.current.style.height = "auto";
     requestAnimationFrame(autogrow);
   // The selected message ID is the action transition; changing its snapshot
@@ -128,7 +147,7 @@ export function Composer({
       activeCommand.start,
       reply.body
     );
-    setText(insertion.text);
+    updateText(insertion.text);
     setActiveCommand(null);
     requestAnimationFrame(() => {
       taRef.current?.focus();
@@ -195,6 +214,7 @@ export function Composer({
         setError(err);
         return;
       }
+      textRef.current = "";
       setText("");
       onCancelMessageAction();
       onSent();
@@ -227,7 +247,7 @@ export function Composer({
         return;
       }
       pickFile(null);
-      if (!sendingSticker) setText("");
+      if (!sendingSticker) updateText("");
       if (taRef.current && !sendingSticker) taRef.current.style.height = "auto";
       onSent();
       return;
@@ -239,14 +259,14 @@ export function Composer({
     // durante ese rato el renglón siguiente se escribía encima del anterior y
     // salía todo como un solo mensaje. El campo se limpia ya; la burbuja
     // "enviando" del hilo es la que informa el estado real.
-    setText("");
+    updateText("");
     if (taRef.current) taRef.current.style.height = "auto";
     const err = await onSend(value, replyToMessage?.id);
     if (err) {
       setError(err);
       // Lo que no salió vuelve al campo. Si ya empezaste a escribir otra cosa
       // se antepone en vez de pisarte: nada se pierde en silencio.
-      setText((actual) => (actual ? `${value}\n${actual}` : value));
+      updateText((actual) => (actual ? `${value}\n${actual}` : value));
       taRef.current?.focus();
       setTimeout(autogrow, 0);
     } else if (replyToMessage) {
@@ -373,7 +393,7 @@ export function Composer({
               className="rounded-full border border-border-strong bg-background px-3 py-1 text-xs font-semibold text-text-2 transition-colors hover:border-brand hover:bg-brand-tint hover:text-brand-text"
               onClick={() => {
                 const firstName = conversation.contact.name.split(" ")[0] ?? "";
-                setText(t.body.replace(/\{\{\s*1\s*\}\}/g, firstName));
+                updateText(t.body.replace(/\{\{\s*1\s*\}\}/g, firstName));
                 taRef.current?.focus();
                 setTimeout(autogrow, 0);
               }}
@@ -492,7 +512,7 @@ export function Composer({
           value={text}
           rows={1}
           onChange={(e) => {
-            setText(e.target.value);
+            updateText(e.target.value);
             updateActiveCommand(e.target.value, e.target.selectionStart);
             autogrow();
           }}
