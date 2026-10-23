@@ -21,6 +21,8 @@ export type ConversationDto = {
     isGroup: boolean;
     clientNumber: number | null;
     countryFlag: string | null;
+    /** Foto local autenticada; null/undefined conserva el avatar de iniciales. */
+    profilePhotoUrl?: string | null;
   };
   /** Línea del negocio asociada al hilo cuando usa WhatsApp Web. */
   whatsappAccount: { id: string; label: string; phone: string | null } | null;
@@ -143,6 +145,8 @@ export type ContactDto = {
   name: string;
   clientNumber: number | null;
   countryFlag: string | null;
+  /** Foto local autenticada; null/undefined conserva el avatar de iniciales. */
+  profilePhotoUrl?: string | null;
   /** null en contactos que llegaron solo con BSUID (003). */
   phone: string | null;
   isGroup: boolean;

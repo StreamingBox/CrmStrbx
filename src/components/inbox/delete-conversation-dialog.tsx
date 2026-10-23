@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/button";
  */
 export function DeleteConversationDialog({
   contactName,
+  allowContactDelete = true,
   onCancel,
   onConfirm,
 }: {
   contactName: string;
+  allowContactDelete?: boolean;
   onCancel: () => void;
   /** Devuelve el mensaje de error, o null si se eliminó. */
   onConfirm: (alsoContact: boolean) => Promise<string | null>;
@@ -63,23 +65,25 @@ export function DeleteConversationDialog({
           agente empieza de cero.
         </p>
 
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-md border bg-subtle p-3">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--danger)]"
-            checked={alsoContact}
-            disabled={busy}
-            onChange={(e) => setAlsoContact(e.target.checked)}
-          />
-          <span className="text-[13px] leading-snug">
-            <span className="font-medium">Borrar también el contacto y su lead</span>
-            <span className="mt-0.5 block text-xs text-text-3">
-              {alsoContact
-                ? "Se van además sus notas, su etapa en el pipeline y sus citas pasadas. Deja de contar en Resultados."
-                : "Sin marcar, el contacto conserva sus notas, su etapa y sus citas."}
+        {allowContactDelete && (
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border bg-subtle p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--danger)]"
+              checked={alsoContact}
+              disabled={busy}
+              onChange={(e) => setAlsoContact(e.target.checked)}
+            />
+            <span className="text-[13px] leading-snug">
+              <span className="font-medium">Borrar también el contacto y su lead</span>
+              <span className="mt-0.5 block text-xs text-text-3">
+                {alsoContact
+                  ? "Se van además sus notas, su etapa en el pipeline y sus citas pasadas. Deja de contar en Resultados."
+                  : "Sin marcar, el contacto conserva sus notas, su etapa y sus citas."}
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        )}
 
         <p className="mt-3 text-xs font-medium text-danger-text">No se puede deshacer.</p>
 
@@ -99,7 +103,7 @@ export function DeleteConversationDialog({
           <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>
             {busy
               ? "Eliminando…"
-              : alsoContact
+              : allowContactDelete && alsoContact
                 ? "Eliminar conversación y contacto"
                 : "Eliminar conversación"}
           </Button>

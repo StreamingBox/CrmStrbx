@@ -22,6 +22,12 @@ export type SseEvent =
       };
     }
   | { type: "conversation.updated"; data: { conversation: unknown } }
+  | { type: "conversation.cleared"; data: { conversationId: string } }
+  /** 048 — Cambió la foto de un contacto; el cliente parchea solo sus avatares. */
+  | {
+      type: "contact.avatar.updated";
+      data: { contactId: string; profilePhotoUrl: string };
+    }
   /** 026 — alguien del equipo eliminó la conversación: se quita de la bandeja. */
   | {
       type: "conversation.deleted";

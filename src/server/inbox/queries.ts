@@ -250,6 +250,9 @@ export function serializeConversation(
       isGroup: contact.isGroup,
       clientNumber: contact.clientNumber,
       countryFlag: contactCountryFlag(contact.phone, contact.waIdentity),
+      profilePhotoUrl: contact.profilePhotoAssetId
+        ? `/api/media/${contact.profilePhotoAssetId}`
+        : null,
     },
     whatsappAccount,
     stageName,
@@ -275,7 +278,12 @@ export function serializeConversation(
 export async function updateConversation(
   organizationId: string,
   conversationId: string,
-  patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean }
+  patch: {
+    aiEnabled?: boolean;
+    reactivate?: boolean;
+    markRead?: boolean;
+    markUnread?: boolean;
+  }
 ) {
   const db = getDb();
   const rows = await db
@@ -302,6 +310,7 @@ export async function updateConversation(
     set.aiEnabled = patch.aiEnabled ?? true;
   }
   if (patch.markRead) set.unreadCount = 0;
+  else if (patch.markUnread) set.unreadCount = 1;
 
   await db
     .update(schema.conversation)

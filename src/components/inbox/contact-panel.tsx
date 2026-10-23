@@ -211,6 +211,7 @@ export function ContactPanel({
             <ContactAvatar
               name={conversation.contact.name}
               seed={conversation.contact.id}
+              photoUrl={conversation.contact.profilePhotoUrl}
               size="md"
             />
             <div className="min-w-0">
@@ -449,6 +450,7 @@ export function ContactPanel({
       {confirmingDelete && onDeleteConversation && (
         <DeleteConversationDialog
           contactName={conversation.contact.name}
+          allowContactDelete={!conversation.contact.isGroup}
           onCancel={() => setConfirmingDelete(false)}
           onConfirm={onDeleteConversation}
         />

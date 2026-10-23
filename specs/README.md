@@ -44,6 +44,7 @@ completo del producto.**
 | `045-proveedor-gemini` | Ligero | spec (conectar Gemini API por su endpoint compatible con OpenAI y guardar la clave cifrada desde Ajustes → IA) |
 | `046-sonido-chats-nuevos` | Ligero | spec (aviso sonoro de chats individuales entrantes, sin sonido para grupos) |
 | `047-sincronizacion-google-contacts` | Ciclo completo | spec, plan, research, data-model, contrato API, quickstart y tasks (OAuth People API; upsert deduplicado y sincronización CRM→Google con secretos cifrados) |
+| `048-fotos-perfil-whatsapp-web` | Ciclo completo | Fotos privadas de chats individuales WhatsApp Web en bandeja y ficha; descarga acotada y cacheada con fallback a iniciales |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

@@ -159,6 +159,9 @@ export async function eliminarConversacion(
         [...deMensajes, ...deAnuncios]
           .map((r) => r.id)
           .filter((id): id is string => Boolean(id))
+          .concat(todoElContacto && contact.profilePhotoAssetId
+            ? [contact.profilePhotoAssetId]
+            : [])
       ),
     ];
 

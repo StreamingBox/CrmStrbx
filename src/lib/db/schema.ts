@@ -236,6 +236,13 @@ export const contact = mysqlTable(
     name: text("name").notNull(),
     /** Consecutivo visible de la ficha; null solo para identidades de prueba. */
     clientNumber: integer("client_number"),
+    /** 048 — Foto de perfil cacheada en media privada del CRM. */
+    profilePhotoAssetId: text("profile_photo_asset_id").references(
+      () => mediaAsset.id,
+      { onDelete: "set null" }
+    ),
+    /** Hash de la URL temporal de WhatsApp para evitar descargar la misma foto. */
+    profilePhotoHash: varchar("profile_photo_hash", { length: 64 }),
     /**
      * Quién puso este nombre.
      *

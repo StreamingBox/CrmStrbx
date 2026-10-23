@@ -64,6 +64,9 @@ export const GET = withAuth(async (session) => {
           r.contact.phone,
           r.contact.waIdentity
         ),
+        profilePhotoUrl: r.contact.profilePhotoAssetId
+          ? `/api/media/${r.contact.profilePhotoAssetId}`
+          : null,
       },
       conversationId: r.conversationId,
     })),

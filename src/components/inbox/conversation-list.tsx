@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   Bell,
   BellRing,
@@ -26,6 +26,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { emptyInboxDescription, formatTime, previewText } from "./helpers";
 import { CONVERSATION_TAG_STYLES } from "@/lib/conversation-tags";
 import { filterConversationsByKind } from "@/lib/whatsapp-groups";
+import {
+  ConversationContextMenu,
+  type ConversationMenuAction,
+} from "./conversation-context-menu";
+
+type InboxFilter = "all" | "chats" | "groups" | "unread" | "anuncios" | "favorites" | "archived";
+type ContextMenuPosition = { id: string; x: number; y: number };
 
 /* Puntos de etapa: los tokens del tema, no hex copiados del tema claro —
    así siguen al acento white-label y se recalculan en oscuro. */
@@ -101,6 +108,10 @@ export function ConversationList({
   onSeeded,
   soundReady,
   onActivateSound,
+  canDelete,
+  onContextAction,
+  onRequestDelete,
+  onTagsChanged,
 }: {
   conversations: ConversationDto[] | null;
   /** Canales encendidos en esta instancia (ADR-001). */
@@ -112,9 +123,14 @@ export function ConversationList({
   onSeeded: () => void;
   soundReady: boolean;
   onActivateSound: () => void;
+  canDelete: boolean;
+  onContextAction: (id: string, action: ConversationMenuAction) => Promise<string | null>;
+  onRequestDelete: (conversation: ConversationDto) => void;
+  onTagsChanged: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "chats" | "groups" | "unread" | "anuncios">("all");
+  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -133,6 +149,10 @@ export function ConversationList({
 
   const loading = conversationsProp === null;
   const conversations = conversationsProp ?? [];
+  const isArchived = (conversation: ConversationDto) =>
+    conversation.tags.some((tag) => tag.name.trim().toLowerCase() === "archivado");
+  const isFavorite = (conversation: ConversationDto) =>
+    conversation.tags.some((tag) => tag.name.trim().toLowerCase() === "favoritos");
   // Solo NOMBRE y TELÉFONO, como cualquier filtro de contactos. Antes también
   // miraba el preview, y como el agente nombra al dueño en sus propios
   // mensajes, buscar ese nombre devolvía media bandeja. Encima era una
@@ -150,28 +170,41 @@ export function ConversationList({
     inbox === "all" ? searched : searched.filter((c) => c.channel === inbox);
   const inboxCount = (ch: Channel) =>
     searched.filter((c) => c.channel === ch).length;
-  const unreadCount = inInbox.filter((c) => c.unreadCount > 0).length;
-  const chats = filterConversationsByKind(inInbox, "chats");
-  const groups = filterConversationsByKind(inInbox, "groups");
+  const normalInbox = inInbox.filter((c) => !isArchived(c));
+  const archivedInbox = inInbox.filter(isArchived);
+  const favoriteInbox = normalInbox.filter(isFavorite);
+  const unreadCount = normalInbox.filter((c) => c.unreadCount > 0).length;
+  const chats = filterConversationsByKind(normalInbox, "chats");
+  const groups = filterConversationsByKind(normalInbox, "groups");
   // 018: las que abrió un anuncio (o una publicación con botón de WhatsApp).
-  const deAnuncios = inInbox.filter((c) => c.anuncio !== null);
+  const deAnuncios = normalInbox.filter((c) => c.anuncio !== null);
   const visible =
     filter === "chats" || filter === "groups"
-      ? filterConversationsByKind(inInbox, filter)
+      ? filterConversationsByKind(normalInbox, filter)
       : filter === "unread"
-        ? inInbox.filter((c) => c.unreadCount > 0)
+        ? normalInbox.filter((c) => c.unreadCount > 0)
         : filter === "anuncios"
           ? deAnuncios
-          : inInbox;
+          : filter === "favorites"
+            ? favoriteInbox
+            : filter === "archived"
+              ? archivedInbox
+              : normalInbox;
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
   // queda, para poder salir de él aunque el contador baje a cero.
   const filtros: { id: typeof filter; label: string; count: number }[] = [
-    { id: "all", label: "Todas", count: inInbox.length },
+    { id: "all", label: "Todas", count: normalInbox.length },
     { id: "chats", label: "Chats", count: chats.length },
     { id: "groups", label: "Grupos", count: groups.length },
     { id: "unread", label: "No leídas", count: unreadCount },
   ];
+  if (favoriteInbox.length > 0 || filter === "favorites") {
+    filtros.push({ id: "favorites", label: "Favoritos", count: favoriteInbox.length });
+  }
+  if (archivedInbox.length > 0 || filter === "archived") {
+    filtros.push({ id: "archived", label: "Archivados", count: archivedInbox.length });
+  }
   if (deAnuncios.length > 0 || filter === "anuncios") {
     filtros.push({ id: "anuncios", label: "Anuncios", count: deAnuncios.length });
   }
@@ -181,7 +214,7 @@ export function ConversationList({
 
   // Etapas presentes en la bandeja, en el orden en que llegan del pipeline.
   const stages: string[] = [];
-  for (const c of conversations) {
+  for (const c of normalInbox) {
     if (c.stageName && !stages.includes(c.stageName)) stages.push(c.stageName);
   }
 
@@ -190,6 +223,18 @@ export function ConversationList({
     setQuery("");
     inputRef.current?.focus();
   }
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const openContextMenu = useCallback((event: ReactMouseEvent, conversation: ConversationDto) => {
+    event.preventDefault();
+    const menuWidth = 274;
+    const menuHeight = 590;
+    setContextMenu({
+      id: conversation.id,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8)),
+    });
+  }, []);
 
   return (
     <div className="flex h-full flex-col">
@@ -348,6 +393,10 @@ export function ConversationList({
               ? "No hay grupos sincronizados. Conecta o recarga la sesión QR para actualizar la lista."
               : filter === "chats" && chats.length === 0
                 ? "No hay chats individuales para este filtro."
+                : filter === "favorites"
+                  ? "Todavía no hay chats en Favoritos."
+                  : filter === "archived"
+                    ? "No hay chats archivados."
                 : inbox !== "all" &&
                   !query &&
                   filter === "all" &&
@@ -362,7 +411,11 @@ export function ConversationList({
               const unread = c.unreadCount > 0;
               const active = selectedId === c.id;
               return (
-                <li key={c.id} className="relative border-b border-border">
+                <li
+                  key={c.id}
+                  className="relative border-b border-border"
+                  onContextMenu={(event) => openContextMenu(event, c)}
+                >
                   {active && (
                     <span className="absolute inset-y-0 left-0 w-[3px] bg-brand" />
                   )}
@@ -375,7 +428,12 @@ export function ConversationList({
                     )}
                   >
                     <span className="relative shrink-0">
-                      <ContactAvatar name={c.contact.name} seed={c.contact.id} size="lg" />
+                      <ContactAvatar
+                        name={c.contact.name}
+                        seed={c.contact.id}
+                        photoUrl={c.contact.profilePhotoUrl}
+                        size="lg"
+                      />
                       {c.windowPolicyApplies && c.windowOpen && (
                         <span className="absolute bottom-0 right-0 h-[11px] w-[11px] rounded-full border-[2.5px] border-background bg-success" />
                       )}
@@ -492,6 +550,18 @@ export function ConversationList({
           </ul>
         )}
       </div>
+      {contextMenu && conversations.find((conversation) => conversation.id === contextMenu.id) && (
+        <ConversationContextMenu
+          conversation={conversations.find((conversation) => conversation.id === contextMenu.id)!}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          canDelete={canDelete}
+          onClose={closeContextMenu}
+          onAction={onContextAction}
+          onDelete={onRequestDelete}
+          onTagsChanged={onTagsChanged}
+        />
+      )}
     </div>
   );
 }

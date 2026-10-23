@@ -16,6 +16,11 @@ export type EventHandlers = {
     error?: string | null;
   }) => void;
   onConversationUpdated?: (data: { conversation: unknown }) => void;
+  onConversationCleared?: (data: { conversationId: string }) => void;
+  onContactAvatarUpdated?: (data: {
+    contactId: string;
+    profilePhotoUrl: string;
+  }) => void;
   /** 026 */
   onConversationDeleted?: (data: {
     conversationId: string;
@@ -63,6 +68,12 @@ export function useEvents(handlers: EventHandlers): void {
     );
     listen("conversation.updated", (d) =>
       handlersRef.current.onConversationUpdated?.(d as never)
+    );
+    listen("conversation.cleared", (d) =>
+      handlersRef.current.onConversationCleared?.(d as never)
+    );
+    listen("contact.avatar.updated", (d) =>
+      handlersRef.current.onContactAvatarUpdated?.(d as never)
     );
     listen("conversation.deleted", (d) =>
       handlersRef.current.onConversationDeleted?.(d as never)

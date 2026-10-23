@@ -27,6 +27,7 @@ import {
   isWhatsappGroupJid,
   whatsappGroupName,
 } from "@/lib/whatsapp-groups";
+import { cacheWhatsappProfilePicture } from "./profile-pictures";
 
 export type WhatsappWebState =
   | "disabled"
@@ -61,6 +62,29 @@ type Runtime = {
   /** WhatsApp Web puede mostrar el mismo contacto como teléfono o como LID. */
   webChatIdsByPhone: Map<string, string>;
 };
+
+export type WhatsappWebChatState = {
+  available: boolean;
+  reason?: string;
+  archived?: boolean;
+  muted?: boolean;
+  pinned?: boolean;
+  blocked?: boolean;
+  savedContact?: boolean;
+};
+
+export type WhatsappWebChatAction =
+  | "toggleArchive"
+  | "mute8Hours"
+  | "muteOneWeek"
+  | "muteForever"
+  | "unmute"
+  | "togglePin"
+  | "markUnread"
+  | "toggleBlock"
+  | "addContact"
+  | "clear"
+  | "delete";
 
 const globalForWhatsappWeb = globalThis as unknown as {
   __strbxWhatsappWeb?: Map<string, Runtime>;
@@ -127,6 +151,139 @@ export function whatsappWebSnapshot(accountId: string): WhatsappWebSnapshot {
 
 export function whatsappWebSnapshots(): WhatsappWebSnapshot[] {
   return [...runtimes().keys()].map((accountId) => whatsappWebSnapshot(accountId));
+}
+
+/** Reads the current WhatsApp Web state for one CRM conversation. */
+export async function whatsappWebChatState(input: {
+  organizationId: string;
+  accountId: string;
+  identity: string;
+  phone: string | null;
+  isGroup: boolean;
+}): Promise<WhatsappWebChatState> {
+  const current = runtimes().get(input.accountId);
+  if (
+    !current ||
+    current.organizationId !== input.organizationId ||
+    current.state !== "ready" ||
+    !current.client
+  ) {
+    return { available: false, reason: "La sesión de WhatsApp Web no está conectada" };
+  }
+
+  try {
+    const client = current.client;
+    const chatId = await resolveWebChatId(
+      current,
+      client,
+      whatsappWebRecipient(input.identity, input.phone, input.isGroup)
+    );
+    const chat = await client.getChatById(chatId);
+    const contact = input.isGroup ? null : await chat.getContact().catch(() => null);
+    return {
+      available: true,
+      archived: chat.archived,
+      muted: chat.isMuted,
+      pinned: chat.pinned,
+      blocked: contact?.isBlocked ?? false,
+      savedContact: contact?.isMyContact ?? false,
+    };
+  } catch (error) {
+    return { available: false, reason: errorMessage(error) };
+  }
+}
+
+/** Executes one explicit chat action against the correct linked account. */
+export async function performWhatsappWebChatAction(input: {
+  organizationId: string;
+  accountId: string;
+  identity: string;
+  phone: string | null;
+  name: string;
+  isGroup: boolean;
+  action: WhatsappWebChatAction;
+}): Promise<WhatsappWebChatState> {
+  const current = runtimes().get(input.accountId);
+  if (
+    !current ||
+    current.organizationId !== input.organizationId ||
+    current.state !== "ready" ||
+    !current.client
+  ) {
+    throw new Error("La sesión de WhatsApp Web no está conectada");
+  }
+
+  const client = current.client;
+  const chatId = await resolveWebChatId(
+    current,
+    client,
+    whatsappWebRecipient(input.identity, input.phone, input.isGroup)
+  );
+  const chat = await client.getChatById(chatId);
+  const contact = input.isGroup ? null : await chat.getContact().catch(() => null);
+
+  switch (input.action) {
+    case "toggleArchive":
+      if (chat.archived) await chat.unarchive();
+      else await chat.archive();
+      break;
+    case "mute8Hours":
+      await chat.mute(new Date(Date.now() + 8 * 60 * 60 * 1000));
+      break;
+    case "muteOneWeek":
+      await chat.mute(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+      break;
+    case "muteForever":
+      await chat.mute();
+      break;
+    case "unmute":
+      await chat.unmute();
+      break;
+    case "togglePin":
+      if (chat.pinned) {
+        await chat.unpin();
+      } else if (!(await chat.pin())) {
+        throw new Error("WhatsApp no permitió fijar el chat; puede que ya tengas el máximo de chats fijados");
+      }
+      break;
+    case "markUnread":
+      await chat.markUnread();
+      break;
+    case "toggleBlock":
+      if (!contact) throw new Error("No se puede bloquear un grupo");
+      if (contact.isBlocked) await contact.unblock();
+      else await contact.block();
+      break;
+    case "addContact": {
+      if (!contact || input.isGroup) throw new Error("Solo se pueden guardar contactos individuales");
+      const phone = contact.number.replace(/\D/gu, "");
+      if (!phone) throw new Error("Este chat no tiene un teléfono que se pueda guardar");
+      const parts = input.name.trim().split(/\s+/u).filter(Boolean);
+      await client.saveOrEditAddressbookContact(
+        phone,
+        parts[0] ?? "Contacto",
+        parts.slice(1).join(" ")
+      );
+      break;
+    }
+    case "clear":
+      if (!(await chat.clearMessages())) throw new Error("WhatsApp no confirmó que se limpiara el chat");
+      break;
+    case "delete":
+      if (!(await chat.delete())) throw new Error("WhatsApp no confirmó que se eliminara el chat");
+      return { available: true };
+  }
+
+  return whatsappWebChatState(input);
+}
+
+function whatsappWebRecipient(
+  identity: string,
+  phone: string | null,
+  isGroup: boolean
+): string {
+  if (isGroup || identity.endsWith("@lid")) return identity;
+  return phone ?? identity;
 }
 
 /** Recupera todas las sesiones habilitadas al abrir una sección autenticada. */
@@ -262,6 +419,9 @@ export async function startWhatsappWeb(
             `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
             error instanceof Error ? error.message : error
           );
+        });
+        void syncWhatsappWebProfilePictures(current, client).catch(() => {
+          console.warn(`[whatsapp-web] no se pudieron sincronizar algunas fotos de ${accountId}`);
         });
       });
     }).catch((error: unknown) => {
@@ -700,6 +860,7 @@ async function ingestWebMessage(current: Runtime, message: Message): Promise<voi
     timestamp: String(message.timestamp),
     media,
   });
+  void refreshWhatsappWebProfilePicture(current, identity).catch(() => {});
 }
 
 async function ingestWebManualMessage(
@@ -749,6 +910,70 @@ async function ingestWebManualMessage(
     text: message.body || null,
     timestamp: String(message.timestamp),
     media,
+  });
+  void refreshWhatsappWebProfilePicture(current, identity).catch(() => {});
+}
+
+/** Cachea en segundo plano las fotos existentes de chats individuales. */
+async function syncWhatsappWebProfilePictures(
+  current: Runtime,
+  client: Client
+): Promise<void> {
+  if (!current.organizationId || current.client !== client) return;
+  const chats = await client.getChats();
+  const individualChats = chats.filter(
+    (chat) =>
+      !chat.isGroup &&
+      (chat.id._serialized.endsWith("@c.us") || chat.id._serialized.endsWith("@lid"))
+  );
+  let cached = 0;
+
+  for (let offset = 0; offset < individualChats.length; offset += 4) {
+    if (current.client !== client) return;
+    const batch = individualChats.slice(offset, offset + 4);
+    const results = await Promise.all(
+      batch.map(async (chat) => {
+        try {
+          const contact = await chat.getContact();
+          const identity = await webIdentityFromMessage(
+            client,
+            chat.id._serialized,
+            contact
+          );
+          if (!identity) return false;
+          const url = await client.getProfilePicUrl(chat.id._serialized).catch(() => undefined);
+          return cacheWhatsappProfilePicture({
+            organizationId: current.organizationId!,
+            identity: identity.identity,
+            phone: identity.phone,
+            url,
+          });
+        } catch {
+          // Perfiles privados o chats que desaparecen no deben detener el lote.
+          return false;
+        }
+      })
+    );
+    cached += results.filter(Boolean).length;
+  }
+  if (cached > 0) {
+    console.info(`[whatsapp-web] ${cached} fotos de perfil sincronizadas en ${current.accountId}`);
+  }
+}
+
+/** Refresca solo al contacto del mensaje; nunca detiene la ingesta del chat. */
+async function refreshWhatsappWebProfilePicture(
+  current: Runtime,
+  identity: { identity: string; phone: string | null; chatId: string }
+): Promise<void> {
+  const client = current.client;
+  if (!client || !current.organizationId || current.state !== "ready") return;
+  const url = await client.getProfilePicUrl(identity.chatId).catch(() => undefined);
+  await cacheWhatsappProfilePicture({
+    organizationId: current.organizationId,
+    identity: identity.identity,
+    phone: identity.phone,
+    url,
   });
 }
 

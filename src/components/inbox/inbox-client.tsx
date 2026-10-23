@@ -11,6 +11,8 @@ import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
 import { useEvents } from "@/components/use-events";
 import { ConversationList } from "./conversation-list";
+import { DeleteConversationDialog } from "./delete-conversation-dialog";
+import type { ConversationMenuAction } from "./conversation-context-menu";
 import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
@@ -66,6 +68,8 @@ export function InboxClient({
     [hilo.conversationId, hilo.messages, selectedId]
   );
   const [pending, setPending] = useState<PendingOut[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<ConversationDto | null>(null);
+  const [inboxNotice, setInboxNotice] = useState<string | null>(null);
   // Arranca cerrado: en pantallas angostas el panel de detalles es un cajón
   // ENCIMA del hilo, así que abrirlo por defecto taparía la conversación. El
   // efecto de abajo lo abre solo si de veras hay tres columnas de ancho.
@@ -177,7 +181,7 @@ export function InboxClient({
     }
   }, []);
 
-  const refetchMessages = useCallback(async (conversationId: string) => {
+  const refetchMessages = useCallback(async (conversationId: string, replace = false) => {
     if (selectedIdRef.current !== conversationId) return;
     messageRequestRef.current?.abort();
     const request = new AbortController();
@@ -198,7 +202,7 @@ export function InboxClient({
       return {
         conversationId,
         messages: combinarMensajes(
-          current.messages.filter((m) => m.conversationId === conversationId),
+          replace ? [] : current.messages.filter((m) => m.conversationId === conversationId),
           data.messages.filter((m) => m.conversationId === conversationId)
         ),
         loading: false,
@@ -293,6 +297,24 @@ export function InboxClient({
         void refetchMessages(updatedId);
         setDetailRev((v) => v + 1);
       }
+    },
+    onConversationCleared: ({ conversationId }) => {
+      void refetchConversations();
+      if (selectedIdRef.current !== conversationId) return;
+      setHilo({ conversationId, messages: [], loading: false, error: false });
+      void refetchMessages(conversationId, true);
+    },
+    onContactAvatarUpdated: ({ contactId, profilePhotoUrl }) => {
+      setConversations((current) =>
+        current?.map((conversation) =>
+          conversation.contact.id === contactId
+            ? {
+                ...conversation,
+                contact: { ...conversation.contact, profilePhotoUrl },
+              }
+            : conversation
+        ) ?? current
+      );
     },
     onConversationDeleted: ({ conversationId }) => {
       // 026: la eliminó alguien del equipo (o esta misma pestaña). Se quita
@@ -420,15 +442,48 @@ export function InboxClient({
     [refetchConversations]
   );
 
-  /** 026 — Devuelve el mensaje de error, o null si la conversación ya no existe. */
+  const contextAction = useCallback(
+    async (id: string, action: ConversationMenuAction): Promise<string | null> => {
+      const response = await fetch(`/api/conversations/${id}/actions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+      }).catch(() => null);
+      if (!response) return "Sin conexión con el servidor";
+      const payload = await response.json().catch(() => null) as {
+        error?: { message?: string };
+        warning?: string;
+      } | null;
+      if (!response.ok) return payload?.error?.message ?? "No se pudo completar la acción";
+
+      if (payload?.warning) setInboxNotice(payload.warning);
+      if (action === "clear") {
+        setHilo((current) => current.conversationId === id
+          ? { conversationId: id, messages: [], loading: false, error: false }
+          : current);
+        if (selectedIdRef.current === id) void refetchMessages(id, true);
+      }
+      void refetchConversations();
+      if (selectedIdRef.current === id && action !== "clear") {
+        setDetailRev((revision) => revision + 1);
+      }
+      return null;
+    },
+    [refetchConversations, refetchMessages]
+  );
+
+  /** 026 — Deletes a CRM thread, optionally mirroring delete in WhatsApp Web. */
   const deleteConversation = useCallback(
-    async (alsoContact: boolean): Promise<string | null> => {
-      const id = selectedIdRef.current;
-      if (!id) return "Sin conversación seleccionada";
-      const res = await fetch(
-        `/api/conversations/${id}${alsoContact ? "?contacto=1" : ""}`,
-        { method: "DELETE" }
-      ).catch(() => null);
+    async (
+      id: string,
+      alsoContact: boolean,
+      removeFromWhatsapp: boolean
+    ): Promise<string | null> => {
+      const params = new URLSearchParams();
+      if (alsoContact) params.set("contacto", "1");
+      if (removeFromWhatsapp) params.set("whatsapp", "1");
+      const suffix = params.size ? `?${params.toString()}` : "";
+      const res = await fetch(`/api/conversations/${id}${suffix}`, { method: "DELETE" }).catch(() => null);
       if (!res) return "Sin conexión con el servidor";
       // 404 = otra persona la eliminó primero: para quien lo pidió, ya está.
       if (!res.ok && res.status !== 404) {
@@ -437,12 +492,21 @@ export function InboxClient({
         } | null;
         return data?.error?.message ?? "No se pudo eliminar la conversación";
       }
+      const result = await res.json().catch(() => null) as { whatsappWarning?: string } | null;
+      if (result?.whatsappWarning) setInboxNotice(result.whatsappWarning);
       quitarConversacion(id);
       void refetchConversations();
       return null;
     },
     [quitarConversacion, refetchConversations]
   );
+
+  const confirmContextDelete = useCallback(async (alsoContact: boolean) => {
+    if (!deleteTarget) return "Sin conversación seleccionada";
+    const error = await deleteConversation(deleteTarget.id, alsoContact, true);
+    if (!error) setDeleteTarget(null);
+    return error;
+  }, [deleteConversation, deleteTarget]);
 
   return (
     <div className="flex h-full min-h-0">
@@ -464,6 +528,10 @@ export function InboxClient({
           onSeeded={() => void refetchConversations()}
           soundReady={soundReady}
           onActivateSound={() => void activateSound()}
+          canDelete={canDelete}
+          onContextAction={contextAction}
+          onRequestDelete={setDeleteTarget}
+          onTagsChanged={() => void refetchConversations()}
         />
       </section>
 
@@ -501,6 +569,7 @@ export function InboxClient({
                 <ContactAvatar
                   name={selected.contact.name}
                   seed={selected.contact.id}
+                  photoUrl={selected.contact.profilePhotoUrl}
                   size="md"
                 />
                 <div className="min-w-0">
@@ -611,13 +680,29 @@ export function InboxClient({
               conversation={selected}
               refreshKey={detailRev}
               onPatchConversation={patchConversation}
-              onDeleteConversation={canDelete ? deleteConversation : undefined}
+              onDeleteConversation={canDelete
+                ? (alsoContact) => deleteConversation(selected.id, alsoContact, false)
+                : undefined}
               onTagsChanged={() => void refetchConversations()}
               onClose={() => togglePanel(false)}
             />
           </div>
         )}
       </section>
+      {inboxNotice && (
+        <div role="status" className="fixed bottom-4 right-4 z-[120] flex max-w-sm items-start gap-3 rounded-lg border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-xl">
+          <span>{inboxNotice}</span>
+          <button type="button" aria-label="Cerrar aviso" className="shrink-0 text-text-3 hover:text-foreground" onClick={() => setInboxNotice(null)}>×</button>
+        </div>
+      )}
+      {deleteTarget && canDelete && (
+        <DeleteConversationDialog
+          contactName={deleteTarget.contact.name}
+          allowContactDelete={!deleteTarget.contact.isGroup}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmContextDelete}
+        />
+      )}
     </div>
   );
 }

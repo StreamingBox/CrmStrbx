@@ -38,6 +38,7 @@ export type BoardLead = {
     phone: string | null;
     clientNumber: number | null;
     countryFlag: string | null;
+    profilePhotoUrl?: string | null;
   };
   conversationId: string | null;
   amountCents: number | null;
@@ -437,7 +438,12 @@ function LeadCard({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <ContactAvatar name={lead.contact.name} seed={lead.contact.id} size="sm" />
+        <ContactAvatar
+          name={lead.contact.name}
+          seed={lead.contact.id}
+          photoUrl={lead.contact.profilePhotoUrl}
+          size="sm"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-semibold">

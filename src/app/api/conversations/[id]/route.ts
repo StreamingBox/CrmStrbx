@@ -7,6 +7,7 @@ import { avisarOlvido, type ResultadoOlvido } from "@/server/brains/deliver";
 import { publish } from "@/server/events/bus";
 import { eliminarConversacion } from "@/server/inbox/eliminar";
 import { serializeConversation, getConversation, updateConversation } from "@/server/inbox/queries";
+import { performWhatsappWebChatAction } from "@/server/whatsapp-web/client";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ const patchSchema = z.object({
   aiEnabled: z.boolean().optional(),
   reactivate: z.boolean().optional(),
   markRead: z.boolean().optional(),
+  markUnread: z.boolean().optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };
@@ -64,8 +66,12 @@ export const DELETE = withAuth(async (session, req: Request, ctx: Params) => {
     );
   }
   const { id } = await ctx.params;
-  const alcance =
-    new URL(req.url).searchParams.get("contacto") === "1" ? "contacto" : "hilo";
+  const url = new URL(req.url);
+  const alcance = url.searchParams.get("contacto") === "1" ? "contacto" : "hilo";
+  const removeFromWhatsapp = url.searchParams.get("whatsapp") === "1";
+  const original = removeFromWhatsapp
+    ? await getConversation(session.organizationId, id)
+    : null;
 
   const resultado = await eliminarConversacion(session.organizationId, id, alcance);
   if (!resultado.ok) {
@@ -101,6 +107,25 @@ export const DELETE = withAuth(async (session, req: Request, ctx: Params) => {
     if (aviso === "sin_confirmar" || agente === "no_aplica") agente = aviso;
   }
 
+  let whatsappWarning: string | undefined;
+  if (removeFromWhatsapp && original?.conversation.whatsappWebAccountId) {
+    try {
+      await performWhatsappWebChatAction({
+        organizationId: session.organizationId,
+        accountId: original.conversation.whatsappWebAccountId,
+        identity: original.contact.waIdentity,
+        phone: original.contact.phone,
+        name: original.contact.name,
+        isGroup: original.contact.isGroup,
+        action: "delete",
+      });
+    } catch (error) {
+      // The CRM deletion is already committed; surface a partial remote failure
+      // instead of pretending the WhatsApp Web operation also succeeded.
+      whatsappWarning = error instanceof Error ? error.message : "WhatsApp Web no confirmó la eliminación";
+    }
+  }
+
   for (const conversacion of resultado.conversaciones) {
     publish(session.organizationId, {
       type: "conversation.deleted",
@@ -111,5 +136,5 @@ export const DELETE = withAuth(async (session, req: Request, ctx: Params) => {
       },
     });
   }
-  return Response.json({ ok: true, alcance, agente });
+  return Response.json({ ok: true, alcance, agente, ...(whatsappWarning ? { whatsappWarning } : {}) });
 });
