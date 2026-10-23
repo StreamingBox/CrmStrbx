@@ -51,6 +51,7 @@ export type StreamingBoxInventoryAccount = {
   platform_name: string;
   status: string;
   sale_priority: boolean;
+  used_fallback: boolean;
   maskedEmail: string | null;
 };
 
@@ -59,6 +60,9 @@ export type StreamingBoxSaleResult = {
   orderId: number;
   orderCode: string;
   subscriptionId: number;
+  deliveredPlatformId?: number;
+  deliveredPlatformName?: string;
+  usedFallback?: boolean;
   deliveryMessage: string;
   newBalance: number | string;
 };
@@ -196,15 +200,11 @@ function maskEmail(value: unknown): string | null {
 
 export async function getAvailableInventory(platformId: number, pageNumber = 1) {
   const params = new URLSearchParams({
-    status: "available",
     platformId: String(platformId),
     page: String(pageNumber),
     limit: "20",
   });
-  const page = await apiRequest<Page<Record<string, unknown>>>(`/admin/inventory?${params}`);
-  // El endpoint también devuelve contraseña, PIN y secreto 2FA. Nunca los
-  // guardamos en el estado React: solo conservamos campos necesarios para
-  // seleccionar la fila y una etiqueta de email enmascarada.
+  const page = await apiRequest<Page<Record<string, unknown>>>(`/admin/sales/inventory?${params}`);
   return {
     total: page.total,
     page: page.page,
@@ -215,9 +215,24 @@ export async function getAvailableInventory(platformId: number, pageNumber = 1) 
       platform_name: String(item.platform_name || ""),
       status: String(item.status || ""),
       sale_priority: Boolean(item.sale_priority),
+      used_fallback: Boolean(item.used_fallback),
       maskedEmail: maskEmail(item.email),
     } satisfies StreamingBoxInventoryAccount)),
   };
+}
+
+export async function getAvailableInventoryCount(platformId: number) {
+  const params = new URLSearchParams({
+    platformId: String(platformId),
+    page: "1",
+    limit: "1",
+  });
+  const page = await apiRequest<Page<Record<string, unknown>>>(`/admin/sales/inventory?${params}`);
+  const total = Number(page.total);
+  if (!Number.isFinite(total) || total < 0) {
+    throw new StreamingBoxApiError("Streaming Box devolvió un conteo de inventario inválido.");
+  }
+  return total;
 }
 
 export function sellInventoryAccount(

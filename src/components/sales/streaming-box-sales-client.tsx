@@ -521,7 +521,11 @@ export function StreamingBoxSalesClient() {
                           aria-pressed={selectedAccountId === String(account.id)}
                           className={`flex w-full items-center justify-between rounded-md border p-3 text-left text-sm ${selectedAccountId === String(account.id) ? "border-brand bg-brand-soft" : "border-border hover:bg-accent"}`}
                         >
-                          <span><strong>Inventario #{account.id}</strong>{account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}</span>
+                          <span>
+                            <strong>Inventario #{account.id}</strong>
+                            {account.used_fallback ? <span className="ml-2 text-xs text-muted-foreground">Equivalencia: {account.platform_name}</span> : null}
+                            {!account.used_fallback && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
+                          </span>
                           {selectedAccountId === String(account.id) && <Check className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
                         </button>
                       ))}

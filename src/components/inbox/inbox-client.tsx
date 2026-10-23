@@ -647,11 +647,12 @@ export function InboxClient({
                   className="shrink-0 px-2.5 md:px-3"
                   aria-label={`Vender una cuenta a ${selected.contact.name || "este contacto"}`}
                   title={
-                    selected.windowPolicyApplies && !selected.windowOpen
-                      ? "La ventana de WhatsApp está cerrada; no se puede enviar la entrega ahora"
+                    !selected.contact.phone
+                      ? "Abrir venta; no se podrá confirmar sin un teléfono de destino"
+                      : selected.windowPolicyApplies && !selected.windowOpen
+                        ? "Abrir venta; no se podrá confirmar mientras la ventana de WhatsApp esté cerrada"
                       : "Vender una cuenta y enviar los datos a este chat"
                   }
-                  disabled={!selected.contact.phone || (selected.windowPolicyApplies && !selected.windowOpen)}
                   onClick={() => {
                     setSaleConversation(selected);
                     setSaleDialogOpen(true);

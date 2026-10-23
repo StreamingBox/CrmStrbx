@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   LoaderCircle,
   PackageCheck,
+  Search,
   Send,
   ShoppingCart,
   X,
@@ -20,6 +22,7 @@ import { formatPhone } from "@/lib/utils";
 import {
   currentUser,
   getAvailableInventory,
+  getAvailableInventoryCount,
   getPlatforms,
   getPrices,
   sellInventoryAccount,
@@ -58,6 +61,10 @@ function errorMessage(error: unknown) {
   return "No se pudo conectar con Streaming Box. Revisa la conexión e inténtalo de nuevo.";
 }
 
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+}
+
 export function ConversationSaleDialog({
   conversation,
   open,
@@ -71,6 +78,11 @@ export function ConversationSaleDialog({
   const [phaseError, setPhaseError] = useState("");
   const [operator, setOperator] = useState<StreamingBoxSession["user"] | null>(null);
   const [platforms, setPlatforms] = useState<StreamingBoxPlatform[]>([]);
+  const [platformStock, setPlatformStock] = useState<Record<number, number | null>>({});
+  const [platformStockLoading, setPlatformStockLoading] = useState(false);
+  const [platformStockError, setPlatformStockError] = useState(false);
+  const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
+  const [platformQuery, setPlatformQuery] = useState("");
   const [prices, setPrices] = useState<StreamingBoxPrice[]>([]);
   const [platformId, setPlatformId] = useState("");
   const [priceId, setPriceId] = useState("");
@@ -98,6 +110,15 @@ export function ConversationSaleDialog({
     () => prices.find((price) => String(price.id) === priceId) ?? null,
     [priceId, prices]
   );
+  const selectedPlatform = useMemo(
+    () => platforms.find((platform) => String(platform.id) === platformId) ?? null,
+    [platformId, platforms]
+  );
+  const matchingPlatforms = useMemo(() => {
+    const query = normalizeSearch(platformQuery.trim());
+    if (!query) return platforms;
+    return platforms.filter((platform) => normalizeSearch(platform.name).includes(query));
+  }, [platformQuery, platforms]);
   const selectedAccount = useMemo(
     () => inventory.find((item) => String(item.id) === accountId) ?? null,
     [accountId, inventory]
@@ -121,6 +142,9 @@ export function ConversationSaleDialog({
     setPhase("loading");
     setPhaseError("");
     setOperator(null);
+    setPlatformStock({});
+    setPlatformStockLoading(false);
+    setPlatformStockError(false);
     try {
       const session = await currentUser();
       if (revision !== loadRevision.current) return;
@@ -134,9 +158,32 @@ export function ConversationSaleDialog({
       }
       const [platformRows, priceRows] = await Promise.all([getPlatforms(), getPrices()]);
       if (revision !== loadRevision.current) return;
+      const activePlatforms = platformRows.filter((platform) => active(platform.is_active, platform.status));
       setOperator(session.user);
-      setPlatforms(platformRows.filter((platform) => active(platform.is_active, platform.status)));
+      setPlatforms(activePlatforms);
       setPrices(priceRows.filter((price) => active(price.is_active)));
+      setPlatformStockLoading(activePlatforms.length > 0);
+      let nextPlatformIndex = 0;
+      let stockLookupFailed = false;
+      const nextStock: Record<number, number | null> = {};
+      const workers = Array.from({ length: Math.min(activePlatforms.length, 4) }, async () => {
+        while (nextPlatformIndex < activePlatforms.length) {
+          const platform = activePlatforms[nextPlatformIndex++];
+          if (!platform) continue;
+          try {
+            nextStock[platform.id] = await getAvailableInventoryCount(platform.id);
+          } catch {
+            // If stock cannot be verified, keep the platform disabled instead of risking an unavailable sale.
+            nextStock[platform.id] = null;
+            stockLookupFailed = true;
+          }
+        }
+      });
+      await Promise.all(workers);
+      if (revision !== loadRevision.current) return;
+      setPlatformStock(nextStock);
+      setPlatformStockError(stockLookupFailed);
+      setPlatformStockLoading(false);
       setPhase("ready");
     } catch (error) {
       if (revision !== loadRevision.current) return;
@@ -159,6 +206,11 @@ export function ConversationSaleDialog({
     setPhaseError("");
     setOperator(null);
     setPlatforms([]);
+    setPlatformStock({});
+    setPlatformStockLoading(false);
+    setPlatformStockError(false);
+    setPlatformMenuOpen(false);
+    setPlatformQuery("");
     setPrices([]);
     setPlatformId("");
     setPriceId("");
@@ -289,10 +341,28 @@ export function ConversationSaleDialog({
     onOpenChange(false);
   }
 
+  function selectPlatform(platform: StreamingBoxPlatform) {
+    const stock = platformStock[platform.id];
+    if (typeof stock !== "number" || stock <= 0 || saleBusy) return;
+    setPlatformId(String(platform.id));
+    setPlatformQuery("");
+    setPlatformMenuOpen(false);
+    setPriceId("");
+    setInventory([]);
+    setInventoryCount(0);
+    setAccountId("");
+    setInventoryError("");
+    void loadInventoryFor(platform.id, 1);
+  }
+
   if (!open) return null;
 
   const title = conversation.contact.name || "este contacto";
-  const canDeliver = !conversation.windowPolicyApplies || conversation.windowOpen;
+  const canDeliver = Boolean(conversation.contact.phone) &&
+    (!conversation.windowPolicyApplies || conversation.windowOpen);
+  const selectedAccountUsesFallback = Boolean(
+    selectedAccount && selectedPlatform && selectedAccount.platform_id !== selectedPlatform.id
+  );
 
   return (
     <div
@@ -340,7 +410,7 @@ export function ConversationSaleDialog({
         {phase === "loading" && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
             <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-            Verificando cuenta y cargando plataformas…
+            Verificando cuenta y consultando plataformas y stock en Streaming Box…
           </div>
         )}
         {phase === "signed-out" && (
@@ -375,24 +445,102 @@ export function ConversationSaleDialog({
           <div className="mt-4 space-y-4">
             <label className="block space-y-1.5 text-sm font-medium">
               Plataforma
-              <select
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={platformId}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setPlatformId(value);
-                  setPriceId("");
-                  setInventory([]);
-                  setInventoryCount(0);
-                  setAccountId("");
-                  setInventoryError("");
-                  if (value) void loadInventoryFor(Number(value), 1);
+              <div
+                onBlur={(event) => {
+                  const nextTarget = event.relatedTarget;
+                  if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+                    setPlatformMenuOpen(false);
+                    setPlatformQuery("");
+                  }
                 }}
-                disabled={saleBusy || platforms.length === 0}
               >
-                <option value="">Selecciona una plataforma</option>
-                {platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}
-              </select>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <input
+                    type="search"
+                    role="combobox"
+                    aria-label="Buscar plataforma"
+                    aria-autocomplete="list"
+                    aria-expanded={platformMenuOpen}
+                    aria-controls="conversation-sale-platform-options"
+                    autoComplete="off"
+                    placeholder={platformStockLoading ? "Consultando stock en Streaming Box…" : "Buscar plataforma…"}
+                    className="h-10 w-full rounded-md border border-input bg-background py-2 pl-9 pr-9 text-sm"
+                    value={platformMenuOpen ? platformQuery : selectedPlatform?.name ?? ""}
+                    onFocus={() => {
+                      setPlatformQuery("");
+                      setPlatformMenuOpen(true);
+                    }}
+                    onChange={(event) => {
+                      setPlatformQuery(event.currentTarget.value);
+                      setPlatformMenuOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setPlatformMenuOpen(false);
+                        setPlatformQuery("");
+                      } else if (event.key === "Enter" && matchingPlatforms.length === 1) {
+                        const onlyMatch = matchingPlatforms[0];
+                        if (onlyMatch && (platformStock[onlyMatch.id] ?? 0) > 0) {
+                          event.preventDefault();
+                          selectPlatform(onlyMatch);
+                        }
+                      }
+                    }}
+                    disabled={saleBusy || platforms.length === 0 || platformStockLoading}
+                  />
+                  <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-transform ${platformMenuOpen ? "rotate-180" : ""}`} aria-hidden />
+                </div>
+                {platformMenuOpen && (
+                  <div
+                    id="conversation-sale-platform-options"
+                    role="listbox"
+                    aria-label="Plataformas y disponibilidad"
+                    className="mt-1 max-h-52 overflow-y-auto rounded-md border border-input bg-card shadow-pop"
+                  >
+                    {platformStockLoading ? (
+                      <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
+                        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
+                        Consultando stock en Streaming Box…
+                      </p>
+                    ) : matchingPlatforms.length === 0 ? (
+                      <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                        {platforms.length ? "No hay plataformas que coincidan con la búsqueda." : "No hay plataformas activas."}
+                      </p>
+                    ) : matchingPlatforms.map((platform) => {
+                      const stock = platformStock[platform.id];
+                      const stockUnknown = stock === null || stock === undefined;
+                      const hasStock = !stockUnknown && stock > 0;
+                      return (
+                        <button
+                          key={platform.id}
+                          type="button"
+                          role="option"
+                          aria-selected={platformId === String(platform.id)}
+                          aria-disabled={!hasStock}
+                          disabled={!hasStock || saleBusy}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectPlatform(platform)}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${hasStock ? "hover:bg-accent" : "cursor-not-allowed text-muted-foreground opacity-60"} ${platformId === String(platform.id) ? "bg-brand-soft text-brand-text" : ""}`}
+                        >
+                          <span className="truncate">{platform.name}</span>
+                          <span className="shrink-0 text-xs">
+                            {stockUnknown ? "Stock no verificado" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {platformStockError && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-600">
+                    <span>El stock no se pudo verificar para algunas plataformas; quedaron bloqueadas.</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saleBusy}>
+                      Reintentar
+                    </Button>
+                  </div>
+                )}
+              </div>
             </label>
 
             {platformId && (
@@ -425,7 +573,7 @@ export function ConversationSaleDialog({
                   </div>
                   {inventoryError && <p role="alert" className="mt-2 text-sm text-destructive">{inventoryError}</p>}
                   {inventoryBusy && <p className="mt-3 text-sm text-muted-foreground">Buscando cuentas disponibles…</p>}
-                  {!inventoryBusy && inventoryCount === 0 && !inventoryError && <p className="mt-3 text-sm text-muted-foreground">No hay cuentas disponibles para esta plataforma.</p>}
+                  {!inventoryBusy && inventoryCount === 0 && !inventoryError && <p className="mt-3 text-sm text-muted-foreground">El inventario cambió o no hay cuentas disponibles para esta plataforma. Actualiza para comprobarlo otra vez.</p>}
                   {!inventoryBusy && inventoryCount > 0 && (
                     <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
                       <p className="text-xs text-muted-foreground">{inventoryCount} cuenta(s) disponibles. Las credenciales se revelan solo después de vender.</p>
@@ -438,7 +586,11 @@ export function ConversationSaleDialog({
                           disabled={saleBusy}
                           className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left text-sm ${accountId === String(account.id) ? "border-brand bg-brand-soft" : "border-border hover:bg-accent"}`}
                         >
-                          <span>Cuenta #{account.id}{account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}</span>
+                          <span>
+                            Cuenta #{account.id}
+                            {account.used_fallback ? <span className="ml-2 text-xs text-muted-foreground">Equivalencia: {account.platform_name}</span> : null}
+                            {!account.used_fallback && account.maskedEmail ? <span className="ml-2 text-xs text-muted-foreground">{account.maskedEmail}</span> : null}
+                          </span>
                           {accountId === String(account.id) && <CheckCircle2 className="h-4 w-4 text-brand" aria-label="Seleccionada" />}
                         </button>
                       ))}
@@ -453,6 +605,11 @@ export function ConversationSaleDialog({
                       )}
                     </div>
                   )}
+                  {selectedAccountUsesFallback && selectedAccount && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      No hay stock directo de {selectedPlatform?.name}; se entregará {selectedAccount.platform_name}, configurada como equivalencia para este producto.
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -460,7 +617,8 @@ export function ConversationSaleDialog({
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               <p className="font-medium">Destino</p>
               <p className="mt-1">{title} · {conversation.contact.phone ? formatPhone(conversation.contact.phone) : "sin número"}</p>
-              {!canDeliver && <p className="mt-2 text-xs text-destructive">La ventana de WhatsApp está cerrada; no se puede vender desde aquí porque no sería posible mandar la entrega.</p>}
+              {!conversation.contact.phone && <p className="mt-2 text-xs text-destructive">Este chat no tiene un teléfono asociado, así que no se puede completar una entrega.</p>}
+              {conversation.contact.phone && conversation.windowPolicyApplies && !conversation.windowOpen && <p className="mt-2 text-xs text-destructive">La ventana de WhatsApp está cerrada. Puedes preparar la venta, pero no se confirma ni se cobra hasta que se pueda enviar la entrega por este chat.</p>}
             </div>
 
             <div className="flex justify-end gap-2 border-t pt-3">
@@ -501,6 +659,7 @@ export function ConversationSaleDialog({
               <div>
                 <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
                 <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
+                {saleResult.usedFallback && saleResult.deliveredPlatformName && <p className="mt-1">Equivalencia entregada: {saleResult.deliveredPlatformName}.</p>}
               </div>
             </div>
             {deliverySent ? (

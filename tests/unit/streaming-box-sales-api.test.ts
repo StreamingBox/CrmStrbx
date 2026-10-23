@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiRequest,
   currentUser,
+  getAvailableInventory,
+  getAvailableInventoryCount,
   login,
   sellInventoryAccount,
   StreamingBoxApiError,
@@ -60,6 +62,35 @@ describe("conector de ventas a Streaming Box", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://strbx.com.co/api/admin/inventory/19/sell");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ userId: 57, platformPriceId: 8 }));
+  });
+
+  it("consulta el stock disponible por plataforma en la API de Streaming Box", async () => {
+    fetchMock.mockResolvedValueOnce(json({ items: [], total: 3, page: 1, totalPages: 3 }));
+
+    await expect(getAvailableInventoryCount(42)).resolves.toBe(3);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://strbx.com.co/api/admin/sales/inventory?platformId=42&page=1&limit=1");
+    expect(init?.credentials).toBe("include");
+  });
+
+  it("lee cuentas de equivalencias sin conservar credenciales y marca la plataforma entregada", async () => {
+    fetchMock.mockResolvedValueOnce(json({
+      items: [{ id: 9, platform_id: 43, platform_name: "Netflix Internacional", status: "available", sale_priority: 1, used_fallback: true, password: "never-store-this" }],
+      total: 1,
+      page: 1,
+      totalPages: 1,
+    }));
+
+    const result = await getAvailableInventory(42);
+    expect(result).toMatchObject({
+      total: 1,
+      items: [{ id: 9, platform_id: 43, platform_name: "Netflix Internacional", used_fallback: true, maskedEmail: null }],
+    });
+    expect(result.items[0]).not.toHaveProperty("password");
+
+    const [url] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://strbx.com.co/api/admin/sales/inventory?platformId=42&page=1&limit=20");
   });
 
   it("no reintenta una venta tras un error 5xx", async () => {

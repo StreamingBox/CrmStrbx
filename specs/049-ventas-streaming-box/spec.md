@@ -19,6 +19,15 @@ de verdad.
   cerrar esa sesión. Una cuenta no administradora no puede usar las operaciones.
 - El operador busca y selecciona explícitamente un usuario de Streaming Box,
   una plataforma, un precio/duración activo y una cuenta de inventario disponible.
+- En la venta iniciada desde un chat, las plataformas son buscables y el stock
+  se consulta en `GET /admin/sales/inventory` de Streaming Box. El inventario
+  prioriza stock directo e incluye equivalencias activas cuando el stock directo
+  está agotado; solo stock positivo
+  confirmado puede seleccionarse. Stock agotado o no verificable queda
+  bloqueado.
+- Si se entrega una equivalencia, la UI la identifica antes de confirmar. La
+  API vuelve a validar que siga activa y registra qué plataforma se entregó,
+  junto con el producto y precio elegidos.
 - Antes de vender se presenta una confirmación con destinatario, producto,
   duración, valor/moneda y saldo que informa la API. No se realiza ninguna
   escritura por navegar, buscar, seleccionar o abrir una conversación.
