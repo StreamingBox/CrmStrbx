@@ -1,5 +1,17 @@
 # Cambios de Strbx CRM
 
+## 1.6.1 — Sincronización con Google Contacts
+
+- Corrige el parámetro HTTP `sources` al consultar People API. El nombre literal
+  `sources[]` hacía que Google rechazara la lectura con `INVALID_ARGUMENT` e
+  impedía sincronizar los contactos.
+- Regresión cubierta en la paginación: cada página solicita únicamente contactos
+  usando el parámetro aceptado por Google.
+- Conserva el identificador del origen `CONTACT` junto a su `etag` al actualizar:
+  Google necesita ambos para comprobar la versión del contacto existente.
+- Carril exento: corrección de compatibilidad del adaptador existente, sin cambios
+  de esquema ni de contratos publicados.
+
 ## 1.6.0 — Adaptación para StreamingBox
 
 - Repositorio, insignias y documentación dirigidos a

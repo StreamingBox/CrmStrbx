@@ -60,7 +60,9 @@ export class GooglePeopleClient {
       const params = new URLSearchParams({
         personFields: PERSON_FIELDS,
         pageSize: "1000",
-        "sources[]": "READ_SOURCE_TYPE_CONTACT",
+        // La documentación usa sources[] para indicar una lista; el nombre
+        // real del parámetro HTTP es sources (sin corchetes).
+        sources: "READ_SOURCE_TYPE_CONTACT",
       });
       if (pageToken) params.set("pageToken", pageToken);
       const data = await this.request<{ connections?: GooglePerson[]; nextPageToken?: string }>(

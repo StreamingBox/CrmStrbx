@@ -5,7 +5,7 @@ import {
 } from "@/server/google-contacts/people";
 
 describe("Google People API", () => {
-  it("paginates contacts and requests only the contacts source", async () => {
+  it("pagina contactos con el parámetro sources que acepta la API de Google", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -22,7 +22,10 @@ describe("Google People API", () => {
     const firstUrl = new URL(fetcher.mock.calls[0]![0] as string);
     const secondUrl = new URL(fetcher.mock.calls[1]![0] as string);
     expect(firstUrl.searchParams.get("pageSize")).toBe("1000");
-    expect(firstUrl.searchParams.get("sources[]")).toBe("READ_SOURCE_TYPE_CONTACT");
+    for (const url of [firstUrl, secondUrl]) {
+      expect(url.searchParams.getAll("sources")).toEqual(["READ_SOURCE_TYPE_CONTACT"]);
+      expect(url.searchParams.has("sources[]")).toBe(false);
+    }
     expect(secondUrl.searchParams.get("pageToken")).toBe("next");
     expect(fetcher.mock.calls[0]![1]?.headers).toMatchObject({ authorization: "Bearer token-test" });
   });
@@ -34,7 +37,7 @@ describe("Google People API", () => {
     const client = new GooglePeopleClient("token-test", fetcher);
     const contact = {
       resourceName: "people/abc123",
-      metadata: { sources: [{ type: "CONTACT", etag: "etag-1" }] },
+      metadata: { sources: [{ type: "CONTACT", id: "source-id", etag: "etag-1" }] },
       names: [{ givenName: "Cliente #000001" }],
     };
 

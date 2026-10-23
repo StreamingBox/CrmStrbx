@@ -236,14 +236,14 @@ export function googleContactMetadataForUpdate(
   person: GooglePerson
 ): NonNullable<GooglePerson["metadata"]> {
   const source = person.metadata?.sources?.find(
-    (entry) => entry.type === "CONTACT" && entry.etag
+    (entry) => entry.type === "CONTACT" && entry.id && entry.etag
   );
-  if (!source?.etag) {
+  if (!source?.id || !source.etag) {
     throw new GooglePeopleError(400, "contact_source_etag_missing");
   }
-  // La API exige el etag del origen CONTACT. El id del origen lo genera Google
-  // y no hace falta reenviarlo; se omiten metadatos de solo lectura.
-  return { sources: [{ type: "CONTACT", etag: source.etag }] };
+  // Google necesita el id para asociar el etag al origen CONTACT actualizado.
+  // updateTime y los metadatos de perfil sí son campos de solo lectura.
+  return { sources: [{ type: "CONTACT", id: source.id, etag: source.etag }] };
 }
 
 function managedBiography(existing: string, notes: string | null): string {

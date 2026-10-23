@@ -103,7 +103,7 @@ describe("mapeo de biografía a Google Contacts", () => {
     });
   });
 
-  it("manda únicamente el etag requerido del origen de contacto al actualizar", () => {
+  it("conserva id y etag del origen CONTACT y omite los metadatos de solo lectura", () => {
     expect(googleContactMetadataForUpdate({
       metadata: {
         objectType: "PERSON",
@@ -127,8 +127,14 @@ describe("mapeo de biografía a Google Contacts", () => {
         ],
       },
     })).toEqual({
-      sources: [{ type: "CONTACT", etag: "contact-etag" }],
+      sources: [{ type: "CONTACT", id: "contact-id", etag: "contact-etag" }],
     });
+  });
+
+  it("rechaza un etag sin id de origen en lugar de enviar una actualización inválida", () => {
+    expect(() => googleContactMetadataForUpdate({
+      metadata: { sources: [{ type: "CONTACT", etag: "contact-etag" }] },
+    })).toThrow("contact_source_etag_missing");
   });
 
   it("no manda a Google campos personalizados vacíos ni teléfonos con espacios externos", () => {
