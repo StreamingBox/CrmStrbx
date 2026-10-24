@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.5 — Piloto comercial de WhatsApp limitado por teléfono
+
+- Añade una plantilla de Asistente comercial que responde con el conocimiento
+  configurado y escala precios faltantes, pagos, comprobantes y entregas.
+- Permite limitar despacho y envío automático del agente a teléfonos de prueba
+  con `AGENT_AUTO_REPLY_ALLOWLIST`; los demás chats quedan para atención manual.
+- Muestra en Ajustes → Agente a qué números está limitada la prueba.
+
 ## 1.10.4 — Búsqueda de contactos compatible con MariaDB
 
 - Corrige la búsqueda por nombre, que fallaba al usar una función SQL no

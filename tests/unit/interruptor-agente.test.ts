@@ -22,6 +22,7 @@ vi.mock("@/lib/db", async (importOriginal) => {
   const consulta = () => {
     const q = {
       from: () => q,
+      innerJoin: () => q,
       where: () => q,
       limit: () => q,
       then: (ok: (v: unknown[]) => unknown) => Promise.resolve(cola.shift() ?? []).then(ok),
@@ -59,7 +60,15 @@ vi.mock("@/lib/auth/session", () => ({
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
 import { PUT } from "@/app/api/agent/profile/route";
 
-const CONV_ABIERTA = { aiEnabled: true, handoffAt: null, isTest: false };
+const CONV_ABIERTA = {
+  aiEnabled: true,
+  handoffAt: null,
+  isTest: false,
+  channel: "whatsapp",
+  phone: "+573000000001",
+  waIdentity: "573000000001@c.us",
+  isGroup: false,
+};
 
 beforeEach(() => {
   cola.length = 0;
@@ -69,6 +78,7 @@ beforeEach(() => {
   vi.stubEnv("BRAIN_DISPATCH_URL", "");
   vi.stubEnv("BRAIN_HEALTH_URL", "");
   vi.stubEnv("BOT_API_KEY", "");
+  vi.stubEnv("AGENT_AUTO_REPLY_ALLOWLIST", "");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -81,6 +91,32 @@ describe("el despacho respeta el interruptor", () => {
       conversationId: "cv_1",
       messageIds: ["msg_1"],
     });
+  });
+
+  it("con lista de prueba, solo despacha el teléfono permitido", async () => {
+    vi.stubEnv("AGENT_AUTO_REPLY_ALLOWLIST", "+57 300-000-0001");
+    cola.push([{
+      ...CONV_ABIERTA,
+      channel: "whatsapp",
+      phone: null,
+      waIdentity: "573000000001@c.us",
+      isGroup: false,
+    }], [{ enabled: true }]);
+    await despacharAlCerebro("cv_1", "org_1", "msg_1");
+    expect(encolarDespacho).toHaveBeenCalledTimes(1);
+  });
+
+  it("no despacha otros números durante el piloto", async () => {
+    vi.stubEnv("AGENT_AUTO_REPLY_ALLOWLIST", "573000000001");
+    cola.push([{
+      ...CONV_ABIERTA,
+      channel: "whatsapp",
+      phone: "+573001112233",
+      waIdentity: "573001112233@c.us",
+      isGroup: false,
+    }]);
+    await despacharAlCerebro("cv_1", "org_1", "msg_1");
+    expect(encolarDespacho).not.toHaveBeenCalled();
   });
 
   it("apagado: no se encola, queda en la bandeja", async () => {

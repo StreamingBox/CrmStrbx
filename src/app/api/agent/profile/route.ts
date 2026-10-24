@@ -12,6 +12,7 @@ import {
 import { agendaEnabled } from "@/server/agenda/flag";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
+import { numerosPermitidosParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ export const GET = withAuth(async (session) => {
     },
     // 034 — Sin la bandera, la pantalla no ofrece agendar ni reprogramar.
     agendaEnabled: agendaEnabled(),
+    autoReplyAllowlist: numerosPermitidosParaAutoRespuesta(),
     aiConfigured: estado.activa,
     // Por qué no (sin configurar, llave rechazada, sin saldo): la pantalla
     // Agente lo dice con el enlace a Ajustes → IA.

@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   HERRAMIENTAS,
   ROLES,
+  type ClaveRol,
   type ClaveHerramienta,
 } from "@/lib/agent-roles";
 
@@ -49,6 +50,8 @@ export function AgentClient() {
   // servidor, tal cual, junto al interruptor.
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [agendaEnabled, setAgendaEnabled] = useState(false);
+  const [autoReplyAllowlist, setAutoReplyAllowlist] = useState<string[] | null>(null);
+  const [presetError, setPresetError] = useState<string | null>(null);
   // «Quién responde»: se refresca solo, porque la última llamada del cerebro
   // externo y su /health cambian sin que nadie toque esta pantalla.
   const [brain, setBrain] = useState<BrainStatusDto | null>(null);
@@ -72,6 +75,11 @@ export function AgentClient() {
       setAiConfigured(p.aiConfigured);
       setAiMensaje(p.aiMensaje ?? null);
       setAgendaEnabled(p.agendaEnabled === true);
+      setAutoReplyAllowlist(
+        p.autoReplyAllowlist === null || Array.isArray(p.autoReplyAllowlist)
+          ? p.autoReplyAllowlist
+          : null
+      );
     }
     if (kb) setEntries(kb.entries);
     if (size) setKbSize(size);
@@ -94,16 +102,22 @@ export function AgentClient() {
     );
   }
 
-  async function cargarPreset() {
+  async function cargarPreset(role: ClaveRol) {
+    const elegido = ROLES[role];
     const ok = window.confirm(
-      `Cargar el rol «${ROLES.calificador.etiqueta}» reemplaza las instrucciones y las reglas de escalado, y enciende todas sus herramientas. ¿Continuar?`
+      `Cargar «${elegido.etiqueta}» reemplaza las instrucciones y reglas de escalado actuales, y configura sus herramientas. ¿Continuar?`
     );
     if (!ok) return;
-    await fetch("/api/agent/profile/preset", {
+    const response = await fetch("/api/agent/profile/preset", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ role: "calificador" }),
+      body: JSON.stringify({ role }),
     }).catch(() => null);
+    if (!response?.ok) {
+      setPresetError("No se pudo cargar la plantilla. Inténtalo de nuevo.");
+      return;
+    }
+    setPresetError(null);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
     void refetch();
@@ -189,6 +203,20 @@ export function AgentClient() {
         </div>
       )}
 
+      {autoReplyAllowlist !== null && (
+        <div className="mx-4 mt-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm sm:mx-6">
+          <strong>Prueba limitada:</strong>{" "}
+          {autoReplyAllowlist.length > 0
+            ? `el agente solo puede responder automáticamente a ${autoReplyAllowlist.join(", ")}. Los demás chats quedan para atención manual.`
+            : "la lista de prueba no contiene números válidos; el envío automático queda bloqueado."}
+        </div>
+      )}
+      {presetError && (
+        <p role="alert" className="mx-4 mt-3 text-sm text-danger-text sm:mx-6">
+          {presetError}
+        </p>
+      )}
+
       {aiCallout && (
         <div className="mx-4 mt-4 rounded-lg border border-brand-soft bg-brand-tint p-5 text-center sm:mx-6 sm:mt-6 sm:p-6">
           <Sparkles className="mx-auto mb-2 h-8 w-8 text-primary" />
@@ -214,7 +242,7 @@ export function AgentClient() {
           profile={profile}
           agendaEnabled={agendaEnabled}
           onTools={(tools) => void saveProfile({ tools })}
-          onPreset={() => void cargarPreset()}
+          onPreset={(role) => void cargarPreset(role)}
         />
         <ProfileSection profile={profile} onSave={saveProfile} />
         <KbSection entries={entries} kbSize={kbSize} onChanged={() => void refetch()} />
@@ -236,7 +264,7 @@ function RolSection({
   profile: Profile;
   agendaEnabled: boolean;
   onTools: (tools: ClaveHerramienta[]) => void;
-  onPreset: () => void;
+  onPreset: (role: ClaveRol) => void;
 }) {
   const rol = ROLES[profile.role as keyof typeof ROLES] ?? ROLES.calificador;
   const visibles = HERRAMIENTAS.filter((h) => !h.agenda || agendaEnabled);
@@ -258,9 +286,20 @@ function RolSection({
             </CardTitle>
             <CardDescription>{rol.descripcion}</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={onPreset}>
-            Cargar el rol {rol.etiqueta}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {Object.values(ROLES).map((preset) => (
+              <Button
+                key={preset.clave}
+                variant="outline"
+                size="sm"
+                onClick={() => onPreset(preset.clave)}
+              >
+                {preset.clave === rol.clave
+                  ? `Recargar ${preset.etiqueta}`
+                  : `Usar ${preset.etiqueta}`}
+              </Button>
+            ))}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
