@@ -30,8 +30,8 @@ android {
         applicationId 'co.strbx.crm'
         minSdk 24
         targetSdk 34
-        versionCode 5
-        versionName '1.10.3'
+        versionCode 6
+        versionName '1.10.9'
         buildConfigField 'boolean', 'FIREBASE_CONFIGURED', firebaseConfigured.toString()
         buildConfigField 'String', 'FIREBASE_API_KEY', buildConfigString(firebaseApiKey)
         buildConfigField 'String', 'FIREBASE_APP_ID', buildConfigString(firebaseAppId)

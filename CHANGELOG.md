@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.9 — Actualización de la app Android
+
+- Publica el APK con `versionCode` 6 y la firma existente para permitir actualizar
+  instalaciones anteriores compatibles.
+- Alinea la versión visible de Android con la versión actual del CRM.
+
 ## 1.10.8 — Eliminar mensajes de WhatsApp para todos
 
 - Añade la acción **Eliminar para todos** en mensajes salientes propios de
