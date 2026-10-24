@@ -18,6 +18,7 @@ import {
   Smartphone,
   Sticker,
   Sparkles,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -27,7 +28,10 @@ import {
   type WhatsappMessageReactionDto,
 } from "@/lib/whatsapp-reactions";
 import { cn } from "@/lib/utils";
-import { canEditWhatsappWebMessage } from "@/lib/whatsapp-message-actions";
+import {
+  canDeleteWhatsappWebMessageForEveryone,
+  canEditWhatsappWebMessage,
+} from "@/lib/whatsapp-message-actions";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
 
@@ -226,7 +230,7 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
@@ -235,6 +239,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   reactionsEnabled?: boolean;
   onReply?: (message: MessageDto) => void;
   onEdit?: (message: MessageDto) => void;
+  onDelete?: (message: MessageDto) => Promise<string | null>;
   hasMore?: boolean;
   loadingOlder?: boolean;
   earlierError?: boolean;
@@ -251,6 +256,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [reactionLoading, setReactionLoading] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [reactionError, setReactionError] = useState<string | null>(null);
+  const [deleteConfirmMessageId, setDeleteConfirmMessageId] = useState<string | null>(null);
+  const [deleteBusyMessageId, setDeleteBusyMessageId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
   const imageCloseButtonRef = useRef<HTMLButtonElement>(null);
   const [actionMessageId, setActionMessageId] = useState<string | null>(null);
@@ -459,6 +467,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
           !newDay && prev !== undefined && prev.direction === m.direction;
         const out = m.direction === "out";
         const canEdit = canEditWhatsappWebMessage(m, clock);
+        const canDelete = canDeleteWhatsappWebMessageForEveryone(m, clock);
         const hasQuote = Boolean(m.replyToMessageId || m.replyToText || m.replyToSenderName || m.replyToType);
 
         return (
@@ -523,7 +532,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     )}
                   </div>
                 )}
-                {m.media ? (
+                {m.type === "revoked" ? (
+                  <span className="italic text-text-3">
+                    {m.text ?? "Este mensaje fue eliminado para todos."}
+                  </span>
+                ) : m.media ? (
                   <span className="block">
                     <MediaBlock
                       media={m.media}
@@ -585,7 +598,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                 )}
                 </div>
               </div>
-              {reactionsEnabled && m.status !== "pending" && m.status !== "failed" && (
+              {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
                 <>
                   <div className={cn(
                     "z-20 flex items-center gap-1 transition-opacity sm:absolute sm:top-0",
@@ -620,6 +633,24 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                         className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <PencilLine className="h-4 w-4" strokeWidth={1.8} />
+                      </button>
+                    )}
+                    {canDelete && onDelete && (
+                      <button
+                        type="button"
+                        aria-label="Eliminar mensaje para todos"
+                        title="Eliminar para todos"
+                        aria-expanded={deleteConfirmMessageId === m.id}
+                        onClick={() => {
+                          setReactionMessageId(null);
+                          setReactionTriggerMessageId(null);
+                          setDeleteError(null);
+                          setDeleteConfirmMessageId((current) => current === m.id ? null : m.id);
+                          setActionMessageId(m.id);
+                        }}
+                        className="rounded-full border border-border-strong bg-background p-1.5 text-danger-text shadow-md hover:bg-danger-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Trash2 className="h-4 w-4" strokeWidth={1.8} />
                       </button>
                     )}
                     <button
@@ -719,6 +750,68 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                         </p>
                       )}
                       {reactionError && <p role="alert" className="mt-2 text-xs text-danger-text">{reactionError}</p>}
+                    </div>
+                  )}
+                  {deleteConfirmMessageId === m.id && (
+                    <div
+                      role="dialog"
+                      aria-label="Eliminar mensaje para todos"
+                      className="absolute bottom-full right-0 z-40 mb-2 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-border-strong bg-background p-3 shadow-xl"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && deleteBusyMessageId !== m.id) {
+                          event.stopPropagation();
+                          setDeleteConfirmMessageId(null);
+                        }
+                      }}
+                    >
+                      <p className="text-sm font-semibold">¿Eliminar para todos?</p>
+                      <p className="mt-1 text-xs leading-relaxed text-text-2">
+                        El mensaje se quitará del chat de WhatsApp y el cliente verá que fue eliminado. No se puede deshacer.
+                      </p>
+                      {m.media && (
+                        <p className="mt-1 text-[11px] leading-relaxed text-text-3">
+                          Si el cliente ya guardó la imagen o el archivo, puede conservar una copia.
+                        </p>
+                      )}
+                      {deleteError && (
+                        <p role="alert" className="mt-2 text-xs text-danger-text">{deleteError}</p>
+                      )}
+                      <div className="mt-3 flex justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={deleteBusyMessageId === m.id}
+                          onClick={() => setDeleteConfirmMessageId(null)}
+                          className="rounded-full border border-border-strong px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleteBusyMessageId === m.id}
+                          onClick={() => {
+                            if (!onDelete) return;
+                            setDeleteBusyMessageId(m.id);
+                            setDeleteError(null);
+                            void (async () => {
+                              try {
+                                const error = await onDelete(m);
+                                if (error) setDeleteError(error);
+                                else {
+                                  setDeleteConfirmMessageId(null);
+                                  setActionMessageId(null);
+                                }
+                              } catch (error) {
+                                setDeleteError(error instanceof Error ? error.message : "No se pudo eliminar el mensaje");
+                              } finally {
+                                setDeleteBusyMessageId(null);
+                              }
+                            })();
+                          }}
+                          className="rounded-full bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-50"
+                        >
+                          {deleteBusyMessageId === m.id ? "Eliminando…" : "Eliminar para todos"}
+                        </button>
+                      </div>
                     </div>
                   )}
                   {!!reactionsByMessage[m.id]?.length && (

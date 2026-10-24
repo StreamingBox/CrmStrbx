@@ -4,7 +4,7 @@ import { newId } from "@/lib/db/ids";
 import { normalizeMx } from "@/lib/meta/client";
 import { publish } from "@/server/events/bus";
 import { getCredentialsByPhoneNumberId } from "@/server/whatsapp/credentials";
-import { ensureAssetAvailable, saveMediaFile } from "@/server/whatsapp/media";
+import { deleteMediaFile, ensureAssetAvailable, saveMediaFile } from "@/server/whatsapp/media";
 import type { Channel } from "@/lib/channels";
 import type {
   WebhookMediaPayload,
@@ -964,4 +964,79 @@ export async function ingestWhatsappWebMessageEdit(input: {
     },
   });
   return true;
+}
+
+/** Marca en el CRM una revocación confirmada por WhatsApp y limpia su copia local. */
+export async function ingestWhatsappWebMessageRevocation(input: {
+  organizationId: string;
+  waMessageId: string;
+  placeholder: string;
+}) {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(schema.message)
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.waMessageId, input.waMessageId)
+    ))
+    .limit(1);
+  if (!existing) return null;
+
+  const changed = existing.type !== "revoked" || existing.text !== input.placeholder || Boolean(existing.mediaAssetId);
+  if (!changed) return serializeMessage(existing);
+
+  await db
+    .update(schema.message)
+    .set({ type: "revoked", text: input.placeholder, mediaAssetId: null, error: null })
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.id, existing.id)
+    ));
+  await db
+    .update(schema.message)
+    .set({ replyToText: input.placeholder })
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.conversationId, existing.conversationId),
+      eq(schema.message.replyToWaMessageId, input.waMessageId)
+    ));
+
+  if (existing.mediaAssetId) {
+    const [messageReference] = await db
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(eq(schema.message.mediaAssetId, existing.mediaAssetId))
+      .limit(1);
+    const [attributionReference] = await db
+      .select({ id: schema.adAttribution.id })
+      .from(schema.adAttribution)
+      .where(eq(schema.adAttribution.imageAssetId, existing.mediaAssetId))
+      .limit(1);
+    if (!messageReference && !attributionReference) {
+      await db.delete(schema.mediaAsset).where(and(
+        eq(schema.mediaAsset.organizationId, input.organizationId),
+        eq(schema.mediaAsset.id, existing.mediaAssetId)
+      ));
+      await deleteMediaFile(input.organizationId, existing.mediaAssetId).catch((error: unknown) => {
+        console.warn("[whatsapp] no se pudo borrar la copia local del adjunto revocado:", error);
+      });
+    }
+  }
+
+  const [updated] = await db
+    .select()
+    .from(schema.message)
+    .where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.id, existing.id)
+    ))
+    .limit(1);
+  if (!updated) return null;
+  const payload = serializeMessage(updated);
+  publish(input.organizationId, {
+    type: "message.updated",
+    data: { conversationId: updated.conversationId, message: payload },
+  });
+  return payload;
 }
