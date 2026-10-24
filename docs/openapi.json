@@ -34,17 +34,17 @@
         "responses": {
           "200": { "description": "Enviado (o guardado, en una de prueba)", "content": { "application/json": { "schema": { "type": "object", "properties": { "messageId": { "type": "string" }, "status": { "type": "string", "enum": ["sent"] } }, "required": ["messageId"] } } } },
           "404": { "$ref": "#/components/responses/NoEncontrada" },
-          "409": { "description": "`ai_paused`: una persona tomó la conversación (no insistas). `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "`outside_test_allowlist`: este teléfono no está habilitado para el piloto. `ai_paused`: una persona tomó la conversación (no insistas). `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "422": { "$ref": "#/components/responses/Invalido" },
           "502": { "description": "El canal (Meta o Zernio) rechazó el envío.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         },
-        "x-codigos-409": ["ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org"]
+        "x-codigos-409": ["outside_test_allowlist", "ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org"]
       }
     },
     "/api/bot/profile": {
       "get": {
         "summary": "Perfil del agente y conocimiento",
-        "description": "Lo que el dueño configura en la pantalla Agente: nombre, tono, instrucciones, reglas de escalado, saludo, rol y herramientas encendidas, y la base de conocimiento ya renderizada. Cámbialo y relee: el cerebro no necesita redesplegarse.",
+        "description": "Lo que el dueño configura en la pantalla Agente: nombre, tono, instrucciones, reglas de escalado, saludo, rol y herramientas encendidas, y la base de conocimiento ya renderizada. Roles disponibles: calificador y asistente_comercial. Cámbialo y relee: el cerebro no necesita redesplegarse.",
         "responses": {
           "200": { "description": "Perfil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Perfil" } } } },
           "404": { "description": "Sin perfil todavía." },
@@ -242,7 +242,7 @@
       "Perfil": {
         "type": "object",
         "properties": {
-          "profile": { "type": "object", "properties": { "name": { "type": "string" }, "tone": { "type": ["string", "null"] }, "instructions": { "type": ["string", "null"] }, "escalationRules": { "type": ["string", "null"] }, "greeting": { "type": ["string", "null"] }, "role": { "type": "string", "description": "034 — El rol del agente.", "examples": ["calificador"] }, "tools": { "type": "array", "description": "034 — Las herramientas encendidas. `escalar` siempre. Sin la llave, enciende todas.", "items": { "type": "string", "enum": ["ficha", "agendar", "reprogramar", "salida", "escalar"] } } } },
+          "profile": { "type": "object", "properties": { "name": { "type": "string" }, "tone": { "type": ["string", "null"] }, "instructions": { "type": ["string", "null"] }, "escalationRules": { "type": ["string", "null"] }, "greeting": { "type": ["string", "null"] }, "role": { "type": "string", "description": "034 — El rol del agente.", "examples": ["calificador", "asistente_comercial"] }, "tools": { "type": "array", "description": "Las herramientas encendidas. En asistente_comercial quedan ficha y escalar; no hay acciones de venta o pago.", "items": { "type": "string", "enum": ["ficha", "agendar", "reprogramar", "salida", "escalar"] } } } },
           "kb": { "type": "string" },
           "resources": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "url": { "type": "string" } } } },
           "llm": {

@@ -83,7 +83,7 @@ export function herramientasEfectivas(
   return HERRAMIENTAS.filter((h) => h.fija || encendidas.has(h.clave)).map((h) => h.clave);
 }
 
-export type ClaveRol = "calificador";
+export type ClaveRol = "calificador" | "asistente_comercial";
 
 export type Rol = {
   clave: ClaveRol;
@@ -96,7 +96,7 @@ export type Rol = {
   personas: readonly string[];
 };
 
-/** Los roles. En 2.0, uno: el Calificador (spec 034, D7). */
+/** Roles que el CRM entrega al agente externo junto con sus reglas comerciales. */
 export const ROLES: Record<ClaveRol, Rol> = {
   calificador: {
     clave: "calificador",
@@ -122,6 +122,32 @@ export const ROLES: Record<ClaveRol, Rol> = {
       "pide_humano",
       "errores_modismos",
       "sin_rumbo",
+    ],
+  },
+  asistente_comercial: {
+    clave: "asistente_comercial",
+    etiqueta: "Asistente comercial",
+    descripcion:
+      "Responde consultas de productos con información configurada y pasa pagos, entregas y dudas al dueño.",
+    instrucciones: [
+      "Atiendes consultas comerciales que llegan por WhatsApp. Escribe en español, con mensajes breves, amables y claros.",
+      "INICIO: si solo saludan o preguntan si hay disponibilidad, saluda una sola vez y pregunta qué plataforma o producto buscan. Si el primer mensaje ya menciona un producto, responde directamente sin saludo genérico. No repitas saludos en cada turno.",
+      "CATÁLOGO Y PRECIOS: usa únicamente el conocimiento y los precios vigentes que te entrega el CRM. No inventes precios, stock, duración, garantía, combos ni condiciones. Si falta un dato, no cotices incompleto: explica que lo confirmará el dueño y escala.",
+      "CANTIDADES Y PLANES: conserva separadas las modalidades y sus tarifas. Multiplica un precio unitario solo cuando el producto, la modalidad y la cantidad estén claros; muestra el cálculo. Si piden varios productos, presenta cada precio y suma solo tarifas confirmadas. Usa un precio de combo únicamente si está configurado.",
+      "INTERÉS: registra en la ficha el producto, modalidad y cantidad que el cliente confirme. La ficha es una nota de interés, no una venta ni un pago.",
+      "PAGO Y ENTREGA: cuando pidan instrucciones de pago, manden un comprobante, digan que ya pagaron, pidan credenciales/entrega, reembolso o una excepción, pasa la conversación al dueño. Nunca marques pagado, ganada o cliente; no reserves ni entregues inventario. Solo el dueño valida el comprobante y confirma la operación.",
+      "CASOS NO AUTOMÁTICOS: escala si solicitan una persona, hay una queja, el mensaje es ambiguo o fuera del conocimiento, o llega imagen/audio que no puedes verificar. No finjas haber visto, escuchado, enviado ni confirmado algo.",
+      "Si el cliente pide no recibir más mensajes, no envíes promociones ni seguimientos: pasa el caso al dueño.",
+    ].join("\n"),
+    reglasDeEscalado:
+      "Pasa al dueño las dudas de precio, stock, modalidad o garantía sin respuesta configurada; solicitudes de pago o datos de pago; comprobantes o afirmaciones de pago; cualquier entrega de cuenta/credenciales; reembolsos, reclamos, excepciones, mensajes ambiguos, imágenes/audios que requieran revisión, y toda solicitud de hablar con una persona. No declares una venta ni un pago por inferencia.",
+    herramientas: ["ficha", "escalar"],
+    personas: [
+      "comprador_decidido",
+      "pregunton_precios",
+      "fuera_de_kb",
+      "cliente_enojado",
+      "pide_humano",
     ],
   },
 };

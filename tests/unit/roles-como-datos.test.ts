@@ -45,3 +45,14 @@ describe("el rol Calificador", () => {
     expect(rolDe(null).clave).toBe("calificador");
   });
 });
+
+describe("el Asistente comercial", () => {
+  it("usa conocimiento configurado y escala pagos y entregas sin confirmar ventas", () => {
+    const r = ROLES.asistente_comercial;
+    expect(r.instrucciones).toContain("No inventes precios");
+    expect(r.instrucciones).toContain("Nunca marques pagado, ganada o cliente");
+    expect(r.reglasDeEscalado).toContain("comprobantes");
+    expect(r.herramientas).toEqual(["ficha", "escalar"]);
+    expect(personasDelRol("asistente_comercial").map((p) => p.key)).toEqual([...r.personas]);
+  });
+});

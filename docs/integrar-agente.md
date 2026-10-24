@@ -18,6 +18,18 @@ directo a MariaDB ni a los tokens de WhatsApp.
 4. En Strbx CRM, configura y prueba el agente en **Ajustes → Agente**; enciende
    la atención automática solo cuando el estado indique que está disponible.
 
+Para un piloto comercial, carga **Asistente comercial** en Ajustes → Agente.
+Usa solo precios y respuestas presentes en el conocimiento del CRM; comprobantes,
+pagos, entregas, credenciales, reclamos y datos no configurados se escalan al
+dueño. No registra ventas ni confirma pagos.
+
+Para restringir la atención automática a teléfonos de prueba, configura
+`AGENT_AUTO_REPLY_ALLOWLIST` en el entorno del CRM con números separados por
+comas (por ejemplo, formato internacional sin `+`). La restricción se aplica
+tanto al despacho como a la salida de mensajes del agente. Los otros chats se
+mantienen para atención manual. Vacía o ausente conserva el comportamiento
+anterior.
+
 El CRM firma los despachos con HMAC-SHA256. El agente debe validar la firma y
 responder usando las rutas de `POST /api/bot/*` con `BOT_API_KEY`. También
 puede consultar el contexto y los adjuntos por las rutas documentadas. La

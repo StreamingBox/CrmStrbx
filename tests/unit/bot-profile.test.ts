@@ -74,6 +74,12 @@ describe("034 — role y tools en el perfil", () => {
     expect(out.profile.role).toBe("calificador");
     expect(out.profile.tools).toEqual(["agendar", "escalar"]);
   });
+
+  it("el preset comercial viaja con sus instrucciones y herramientas seguras", () => {
+    const out = serializeBotProfile(profileRow({ role: "asistente_comercial", tools: ["ficha"] }), []);
+    expect(out.profile.role).toBe("asistente_comercial");
+    expect(out.profile.tools).toEqual(["ficha", "escalar"]);
+  });
 });
 
 describe("serializeBotProfile", () => {

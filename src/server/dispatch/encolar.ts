@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
+import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -27,8 +28,13 @@ export async function despacharAlCerebro(
         aiEnabled: schema.conversation.aiEnabled,
         handoffAt: schema.conversation.handoffAt,
         isTest: schema.conversation.isTest,
+        channel: schema.conversation.channel,
+        phone: schema.contact.phone,
+        waIdentity: schema.contact.waIdentity,
+        isGroup: schema.contact.isGroup,
       })
       .from(schema.conversation)
+      .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
       .where(
         and(
           eq(schema.conversation.id, conversationId),
@@ -44,6 +50,7 @@ export async function despacharAlCerebro(
     // ingesta, pero una conversación de prueba no sale del CRM por ningún
     // camino.
     if (!conv.aiEnabled || conv.handoffAt || conv.isTest) return;
+    if (!destinoPermitidoParaAutoRespuesta(conv)) return;
 
     const [perfil] = await getDb()
       .select({ enabled: schema.agentProfile.enabled })

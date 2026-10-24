@@ -9,6 +9,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
+import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ const bodySchema = z.object({
  * respuesta se GUARDA en el hilo y no se envía: es como un cerebro externo
  * contesta una corrida. Antes respondía 409 `sandbox_violation`.
  *
- * 409 tipados: ai_paused (un humano tomó la conversación) · window_closed ·
+ * 409 tipados: outside_test_allowlist · ai_paused (un humano tomó la conversación) · window_closed ·
  * sandbox_violation · message_limit (022: el canal no admite más mensajes
  * hasta que el cliente escriba; hoy, el tope de TikTok).
  */
@@ -54,8 +55,13 @@ export async function POST(req: Request) {
       aiEnabled: schema.conversation.aiEnabled,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
+      channel: schema.conversation.channel,
+      phone: schema.contact.phone,
+      waIdentity: schema.contact.waIdentity,
+      isGroup: schema.contact.isGroup,
     })
     .from(schema.conversation)
+    .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
     .where(
       and(
         eq(schema.conversation.organizationId, organizationId),
@@ -65,6 +71,9 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = convs[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
+  if (!conv.isTest && !destinoPermitidoParaAutoRespuesta(conv)) {
+    return apiError(409, "outside_test_allowlist", "La respuesta automática está limitada a los contactos de prueba configurados");
+  }
   if (!conv.aiEnabled || conv.handoffAt) {
     return apiError(409, "ai_paused", "La IA está en pausa en esta conversación");
   }
