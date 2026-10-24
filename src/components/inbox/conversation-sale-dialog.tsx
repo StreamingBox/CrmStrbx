@@ -25,7 +25,9 @@ import {
   getAvailableInventoryCount,
   getPlatforms,
   getPrices,
+  chooseInventoryAccount,
   sellInventoryAccounts,
+  sortInventoryAccounts,
   StreamingBoxApiError,
   type StreamingBoxInventoryAccount,
   type StreamingBoxPlatform,
@@ -95,6 +97,8 @@ export function ConversationSaleDialog({
   const [inventoryBusy, setInventoryBusy] = useState(false);
   const [inventoryError, setInventoryError] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [suggestedAccountId, setSuggestedAccountId] = useState("");
+  const [manualAccountSelection, setManualAccountSelection] = useState(false);
   const [cart, setCart] = useState<SaleCartLine[]>([]);
   const [saleBusy, setSaleBusy] = useState(false);
   const [saleError, setSaleError] = useState("");
@@ -224,6 +228,8 @@ export function ConversationSaleDialog({
     setInventoryPages(1);
     setInventoryError("");
     setAccountId("");
+    setSuggestedAccountId("");
+    setManualAccountSelection(false);
     setCart([]);
     setSaleBusy(false);
     setSaleError("");
@@ -238,9 +244,12 @@ export function ConversationSaleDialog({
     void load();
   }, [conversation.id, load, open]);
 
-  const loadInventoryFor = useCallback(async (id: number, nextPage = 1) => {
+  const loadInventoryFor = useCallback(async (id: number, nextPage = 1, preserveSelection = false) => {
     if (!id) return;
     const revision = ++inventoryRevision.current;
+    const previousAccountId = preserveSelection ? accountId : "";
+    const previousSelectionWasManual = preserveSelection && manualAccountSelection;
+    const excludedAccountIds = cart.map((item) => item.account.id);
     setInventoryBusy(true);
     setInventoryError("");
     setInventory([]);
@@ -249,24 +258,29 @@ export function ConversationSaleDialog({
     try {
       const result = await getAvailableInventory(id, nextPage);
       if (revision !== inventoryRevision.current) return;
-      setInventory(result.items);
       setInventoryCount(result.total);
       setInventoryPage(result.page);
       setInventoryPages(Math.max(result.totalPages, 1));
-      const suggested = result.items.find((item) => item.sale_priority) ??
-        (result.items.length === 1 ? result.items[0] : undefined);
-      if (suggested) setAccountId(String(suggested.id));
+      const sorted = sortInventoryAccounts(result.items, id);
+      setInventory(sorted);
+      const selected = chooseInventoryAccount(sorted, id, excludedAccountIds, previousAccountId);
+      const selectionWasPreserved = Boolean(
+        selected && previousSelectionWasManual && String(selected.id) === previousAccountId
+      );
+      setSuggestedAccountId(selected && !selectionWasPreserved ? String(selected.id) : "");
+      setManualAccountSelection(selectionWasPreserved);
+      setAccountId(selected ? String(selected.id) : "");
     } catch (error) {
       if (revision !== inventoryRevision.current) return;
       setInventoryError(errorMessage(error));
     } finally {
       if (revision === inventoryRevision.current) setInventoryBusy(false);
     }
-  }, []);
+  }, [accountId, cart, manualAccountSelection]);
 
-  const loadInventory = useCallback(async (nextPage = 1) => {
-    await loadInventoryFor(Number(platformId), nextPage);
-  }, [loadInventoryFor, platformId]);
+  const loadInventory = useCallback(async (nextPage = inventoryPage) => {
+    await loadInventoryFor(Number(platformId), nextPage, nextPage === inventoryPage);
+  }, [inventoryPage, loadInventoryFor, platformId]);
 
   async function sendDelivery(text: string, allowAmbiguousRetry = false) {
     if (allowAmbiguousRetry && deliveryMayHaveBeenSent) {
@@ -345,7 +359,11 @@ export function ConversationSaleDialog({
       return;
     }
     setCart((current) => [...current, { platform: selectedPlatform, price: selectedPrice, account: selectedAccount }]);
-    setAccountId("");
+    const excludedAccountIds = [...cart.map((item) => item.account.id), selectedAccount.id];
+    const nextAccount = chooseInventoryAccount(inventory, selectedPlatform.id, excludedAccountIds);
+    setSuggestedAccountId(nextAccount ? String(nextAccount.id) : "");
+    setManualAccountSelection(false);
+    setAccountId(nextAccount ? String(nextAccount.id) : "");
     setSaleError("");
   }
 
@@ -378,6 +396,8 @@ export function ConversationSaleDialog({
     setInventory([]);
     setInventoryCount(0);
     setAccountId("");
+    setSuggestedAccountId("");
+    setManualAccountSelection(false);
     setInventoryError("");
     void loadInventoryFor(platform.id, 1);
   }
@@ -604,18 +624,33 @@ export function ConversationSaleDialog({
                   {!inventoryBusy && inventoryCount === 0 && !inventoryError && <p className="mt-3 text-sm text-muted-foreground">El inventario cambió o no hay cuentas disponibles para esta plataforma. Actualiza para comprobarlo otra vez.</p>}
                   {!inventoryBusy && inventoryCount > 0 && (
                     <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
-                      <p className="text-xs text-muted-foreground">{inventoryCount} cuenta(s) disponibles. Las credenciales se revelan solo después de vender.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {inventoryCount} cuenta(s) disponibles. Se asigna una cuenta al azar automáticamente; toca otra si prefieres elegirla. Las credenciales se revelan solo después de vender.
+                      </p>
                       {inventory.map((account) => (
                         <button
                           key={account.id}
                           type="button"
-                          onClick={() => setAccountId(String(account.id))}
+                          onClick={() => {
+                            setAccountId(String(account.id));
+                            setSuggestedAccountId("");
+                            setManualAccountSelection(true);
+                          }}
                           aria-pressed={accountId === String(account.id)}
-                          disabled={saleBusy}
+                          disabled={saleBusy || cart.some((item) => item.account.id === account.id)}
                           className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left text-sm ${accountId === String(account.id) ? "border-brand bg-brand-soft" : "border-border hover:bg-accent"}`}
                         >
                           <span>
                             Cuenta #{account.id}
+                            {suggestedAccountId === String(account.id) && !cart.some((item) => item.account.id === account.id) ? (
+                              <span className="ml-2 rounded-full border border-brand/40 px-2 py-0.5 text-xs text-brand">Al azar</span>
+                            ) : null}
+                            {manualAccountSelection && accountId === String(account.id) ? (
+                              <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">Elegida por ti</span>
+                            ) : null}
+                            {cart.some((item) => item.account.id === account.id) ? (
+                              <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">En el pedido</span>
+                            ) : null}
                             {inventoryUsesFallback(account, selectedPlatform?.id ?? Number(platformId)) ? (
                               <span className="ml-2 text-xs text-amber-700">
                                 Equivalencia: {account.platform_name || `plataforma #${account.platform_id}`}
@@ -645,7 +680,7 @@ export function ConversationSaleDialog({
                     disabled={!selectedAccount || !selectedPrice || saleBusy || cart.length >= 10 || cart.some((item) => item.account.id === selectedAccount?.id)}
                   >
                     <ShoppingCart className="h-4 w-4" aria-hidden />
-                    Agregar esta plataforma al pedido
+                    {selectedAccount ? `Agregar cuenta #${selectedAccount.id} al pedido` : "No hay otra cuenta disponible en esta página"}
                   </Button>
                   {selectedAccountUsesFallback && selectedAccount && (
                     <p className="mt-2 text-xs text-amber-700">
