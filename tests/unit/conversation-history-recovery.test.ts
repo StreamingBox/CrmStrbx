@@ -60,6 +60,18 @@ describe("historial QR entregado por etapas", () => {
     });
     expect(result.historyState).toBe("limited");
   });
+  it("una lectura lenta que agotó la ventana no inicia otro intento", async () => {
+    let elapsed = 0;
+    const load = vi.fn(async (cachedOnly: boolean) => { if (!cachedOnly) elapsed += 5000; return [message("a")]; });
+    const sleep = vi.fn();
+    const result = await recoverConversationHistory<ReturnType<typeof message>>({ ...fixture(),
+      now: () => elapsed, sleep, load, request: async () => false,
+      inspect: async () => ({ transferComplete: false, transferType: null }),
+    });
+    expect(result.historyState).toBe("partial");
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(sleep).not.toHaveBeenCalled();
+  });
   it.each([0, 2, 4, 5])("el estado %i no confirma que se haya transferido todo", async (transferType) => {
     const result = await recoverConversationHistory<ReturnType<typeof message>>({ ...fixture(), request: async () => false,
       load: async () => [message("a")], inspect: async () => ({ transferComplete: true, transferType }),

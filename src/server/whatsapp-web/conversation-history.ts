@@ -47,7 +47,8 @@ export async function recoverConversationHistory<T extends HistoryMessage>(input
   const requested = await input.request().catch(() => false);
   const deadline = now() + (requested ? input.waitMs ?? 20_000 : 2_000);
   try { await sample(); } catch { timedOut = true; }
-  if (!timedOut && !transferSettled(snapshot) && (requested || snapshot.transferComplete === false)) {
+  if (!timedOut && now() < deadline && messages.size < input.limit
+    && !transferSettled(snapshot) && (requested || snapshot.transferComplete === false)) {
     do {
       await sleep(Math.min(1_000, Math.max(0, deadline - now())));
       try { await sample(); } catch { timedOut = true; break; }
