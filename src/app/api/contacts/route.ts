@@ -66,7 +66,7 @@ export const GET = withAuth(async (session, req: Request) => {
               like ${`%${qLike}%`}`,
           // Un dígito suelto barrería el directorio entero: mínimo 3.
           qDigits.length >= 3
-            ? sql`regexp_replace(coalesce(${schema.contact.phone}, ''), '\\D', '', 'g')
+            ? sql`regexp_replace(coalesce(${schema.contact.phone}, ''), '\\D', '')
                   like ${`%${qDigits}%`}`
             : undefined,
           qDigits.length >= 1

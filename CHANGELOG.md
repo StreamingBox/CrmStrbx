@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.9.4 — Guardado de contactos en MariaDB
+
+- Corrige la búsqueda de contactos por teléfono en MariaDB, que provocaba un
+  error SQL al consultar números.
+- El cuadro de edición muestra «Guardando…» mientras espera al servidor y
+  presenta el motivo si no pudo guardar.
+
 ## 1.9.3 — Excluir contactos personales de Google
 
 - Permite marcar contactos personales para que no se copien a Google ni al CSV,
