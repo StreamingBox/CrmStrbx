@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.1 — Historial parcial de WhatsApp
+
+- El refresco individual distingue historial completo, parcial, pendiente,
+  limitado o desconocido; una solicitud aceptada no se presenta como recuperación total.
+- Conserva mensajes disponibles y relee durante una espera acotada para recoger
+  entregas tardías. Revisa hasta 500 mensajes sin alterar la carga inicial de 80.
+- Omite avisos de sistema al importar y oculta burbujas vacías antiguas sin borrar datos.
+- Documenta el límite observado en la sesión vinculada del chat reportado.
+
 ## 1.10.0 — Sincronización ágil, actualización de chat y biblioteca de stickers
 
 - Agrupa refrescos por SSE, evita consultas simultáneas y carga solo las

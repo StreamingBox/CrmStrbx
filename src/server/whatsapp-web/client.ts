@@ -34,6 +34,8 @@ import { cacheWhatsappProfilePicture } from "./profile-pictures";
 import { knownWhatsappWebMessages, prioritizeWhatsappChats } from "./history";
 import { reconcileWhatsappEcho } from "./echo";
 import { ensureAssetAvailable } from "@/server/whatsapp/media";
+import { isWhatsappSystemNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
+import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 
 export type WhatsappWebState =
   | "disabled"
@@ -63,6 +65,8 @@ export type WhatsappWebSyncStatus = {
   messagesChecked: number;
   errors: number;
   error: string | null;
+  historyState?: WhatsappHistoryState;
+  historyRequested?: boolean;
 };
 
 type WhatsappWebSyncJob = WhatsappWebSyncStatus & { organizationId: string };
@@ -240,9 +244,31 @@ export function startWhatsappWebConversationSync(input: {
     try {
       const chatId = input.isGroup ? input.identity : await resolveWebChatId(current, client,
         whatsappWebRecipient(input.identity, input.phone, input.isGroup));
-      if (typeof client.syncHistory === "function") await client.syncHistory(chatId).catch(() => false);
+      const limit = 500;
+      const history = await recoverConversationHistory({
+        limit,
+        key: serializedWebMessageId,
+        request: () => typeof client.syncHistory === "function" ? client.syncHistory(chatId) : Promise.resolve(false),
+        inspect: async () => client.pupPage
+          ? client.pupPage.evaluate(readWhatsappHistorySnapshot, chatId)
+          : { transferComplete: null, transferType: null },
+        load: async (cachedOnly) => {
+          if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
+          const chat = await client.getChatById(chatId);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            return await Promise.race([
+              chat.fetchMessages({ limit: cachedOnly ? 0 : limit }),
+              new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Historial pendiente")), 12_000); }),
+            ]);
+          } finally { if (timer) clearTimeout(timer); }
+        },
+        onProgress: (count) => { job.messagesChecked = count; },
+      });
       const chat = await client.getChatById(chatId);
-      job.messagesChecked = await importWhatsappChatHistory(current, client, chat, 100);
+      job.messagesChecked = await importWhatsappChatHistory(current, client, chat, limit, history.messages);
+      job.historyState = history.historyState;
+      job.historyRequested = history.historyRequested;
       await syncWhatsappWebChatUnreadCount(current, client, chat);
       job.chatsProcessed = 1;
       job.state = "completed";
@@ -1166,10 +1192,10 @@ async function runWhatsappWebSync(
 }
 
 async function importWhatsappChatHistory(
-  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number
+  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number, recovered?: Message[]
 ) {
   if (!current.organizationId || current.client !== client) throw new Error("Sesión desconectada");
-  const messages = await chat.fetchMessages({ limit });
+  const messages = (recovered ?? await chat.fetchMessages({ limit })).filter((message) => !message.isStatus && !isWhatsappSystemNotice(message));
   const known = await knownWhatsappWebMessages(current.organizationId,
     messages.map((message) => `web:${current.accountId}:${serializedWebMessageId(message)}`));
   const existingIds = new Set(known.map((message) => message.waMessageId));
@@ -1277,7 +1303,7 @@ async function ingestWebMessage(
   webReceivedAt: number,
   historicalSync = false
 ): Promise<void> {
-  if (!current.organizationId || message.fromMe || message.isStatus) return;
+  if (!current.organizationId || message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
   const replyTo = await whatsappReplySnapshot(current, message);
 
   if (isWhatsappGroupJid(message.from)) {
@@ -1351,7 +1377,7 @@ async function ingestWebManualMessage(
   message: Message,
   historicalSync = false
 ): Promise<void> {
-  if (!current.organizationId || !message.fromMe || message.isStatus) return;
+  if (!current.organizationId || !message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
   if (!message.to) return;
   const replyTo = await whatsappReplySnapshot(current, message);
 

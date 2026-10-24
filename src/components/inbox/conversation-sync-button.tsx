@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { whatsappHistoryNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
 
-type Sync = { state: string; messagesChecked: number; error?: string | null };
+type Sync = { state: string; messagesChecked: number; error?: string | null; historyState?: WhatsappHistoryState };
 export function ConversationSyncButton({ conversationId, onSynced }: {
   conversationId: string; onSynced: () => Promise<void>;
 }) {
@@ -20,6 +21,9 @@ export function ConversationSyncButton({ conversationId, onSynced }: {
         const response = await fetch(`/api/conversations/${conversationId}/sync`, { method, signal: controller.signal, cache: "no-store" });
         const body = await response.json() as { sync?: Sync; error?: { message?: string } };
         if (!response.ok || !body.sync) throw new Error(body.error?.message ?? "No se pudo actualizar el chat");
+        if (!controller.signal.aborted && body.sync.state === "running") {
+          setNotice(`Buscando mensajes anteriores… ${body.sync.messagesChecked} disponibles.`);
+        }
         return body.sync;
       };
       let sync = await read("POST");
@@ -34,7 +38,7 @@ export function ConversationSyncButton({ conversationId, onSynced }: {
       }
       await onSynced();
       if (controller.signal.aborted) return;
-      setNotice(sync.state === "completed" ? `Chat actualizado: ${sync.messagesChecked} mensajes revisados.`
+      setNotice(sync.state === "completed" ? whatsappHistoryNotice(sync.messagesChecked, sync.historyState)
         : sync.state === "running" ? "La sincronización continúa en el servidor; puedes seguir atendiendo."
         : sync.error ?? "No se pudo completar la sincronización de este chat");
     } catch (error) {

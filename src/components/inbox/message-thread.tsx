@@ -1,4 +1,5 @@
 "use client";
+import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -244,9 +245,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [actionMessageId, setActionMessageId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
-  const visibleMessages = messages.filter((m) => m.conversationId === conversationId);
-  const lastMessageId = messages[messages.length - 1]?.id;
-  const firstMessageId = messages[0]?.id;
+  const visibleMessages = messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m));
+  const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
+  const firstMessageId = visibleMessages[0]?.id;
   const olderAnchorRef = useRef<{ offset: number; firstId?: string } | null>(null);
 
   useEffect(() => {

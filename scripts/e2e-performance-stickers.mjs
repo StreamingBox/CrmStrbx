@@ -43,6 +43,7 @@ const messages = Array.from({ length: 160 }, (_, index) => ({ id: `msg_${String(
 const media = (assetId, status = "available") => ({ assetId, kind: "sticker", mimeType: "image/webp",
   fileName: null, fileSize: webp.length, caption: null, fetchStatus: status, payload: null });
 messages[158] = { ...messages[158], type: "sticker", text: null, media: media("asset_failed", "failed") };
+messages[157] = { ...messages[157], text: null }; // Aviso vacío heredado: se conserva en API, no se dibuja.
 const clients = new Set();
 const requests = [];
 const sends = [];
@@ -50,6 +51,7 @@ let galleryFailures = 1;
 let mediaFailures = 1;
 let activeLists = 0;
 let maxActiveLists = 0;
+let historyState = "complete";
 const json = (response, status, body) => { response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); response.end(JSON.stringify(body)); };
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
@@ -70,7 +72,7 @@ const server = http.createServer(async (request, response) => {
       syncedAt: new Date(Date.now() - 1000).toISOString() });
   }
   if (route.endsWith("/sync")) return json(response, request.method === "POST" ? 202 : 200,
-    { sync: { state: request.method === "POST" ? "running" : "completed", messagesChecked: 100 } });
+    { sync: { state: request.method === "POST" ? "running" : "completed", messagesChecked: 100, historyState } });
   if (route.endsWith("/messages/media") && request.method === "POST") {
     let body = ""; for await (const part of request) body += part;
     sends.push(JSON.parse(body));
@@ -119,11 +121,16 @@ try {
   }), "base64");
   await page.goto(`http://127.0.0.1:${address.port}/inbox`);
   await page.getByText("Cliente de prueba", { exact: true }).first().click();
-  await page.waitForFunction(() => document.querySelectorAll("[data-message-id]").length === 80);
+  await page.waitForFunction(() => document.querySelectorAll("[data-message-id]").length === 79);
+  assert.equal(await page.locator('[data-message-id="msg_157"]').count(), 0);
   await page.getByRole("button", { name: "Actualizar esta conversación desde WhatsApp", exact: true }).click();
   await page.getByText("Chat actualizado: 100 mensajes revisados.", { exact: true }).waitFor();
   assert.equal(requests.filter((item) => item.url.endsWith("/cv_fixture/sync") && item.method === "POST").length, 1);
   assert(!requests.some((item) => item.url.startsWith("/api/whatsapp-web/sync")), "El refresco individual no inicia una revisión global");
+  historyState = "partial";
+  await page.getByRole("button", { name: "Actualizar esta conversación desde WhatsApp", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Historial parcial" }).waitFor();
+  assert.equal(await page.getByText("Chat actualizado: 100 mensajes revisados.", { exact: true }).count(), 0);
   await page.waitForTimeout(300);
   const threadRequests = requests.filter((item) => /\/messages\?/.test(item.url)).length;
   for (let index = 0; index < 100; index++) for (const client of clients) client.write('event: conversation.updated\ndata: {"conversation":{"id":"cv_fixture"}}\n\n');
@@ -135,7 +142,7 @@ try {
   await page.getByLabel("Mensajes de la conversación", { exact: true }).evaluate((element) => { element.scrollTop = 0; });
   const anchorBefore = await page.locator('[data-message-id="msg_080"]').boundingBox();
   await page.getByRole("button", { name: "Cargar mensajes anteriores", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll("[data-message-id]").length === 160);
+  await page.waitForFunction(() => document.querySelectorAll("[data-message-id]").length === 159);
   const anchorAfter = await page.locator('[data-message-id="msg_080"]').boundingBox();
   assert(anchorBefore && anchorAfter && Math.abs(anchorBefore.y - anchorAfter.y) < 12, "Cargar anteriores conserva la posición visible");
   const failed = page.locator('[data-message-id="msg_158"]');
@@ -161,6 +168,7 @@ try {
   await page.locator('[data-message-id="msg_sent_sticker"] img').waitFor({ state: "visible" });
   assert.deepEqual(errors, [], "La interfaz no debe producir errores JavaScript");
   console.log(JSON.stringify({ ok: true, initialMessages: 80, olderMessages: 160, burstEvents: 100,
+    hiddenEmptyMessages: 1, partialHistoryNotice: "verified",
     targetedRefreshes: targeted.length, maxConcurrentLists: maxActiveLists, nativeStickerSends: sends.length,
     recoveryAndGalleryFailure: "verified", mobileScreenshot: path.join(artifactDir, "stickers-mobile.png") }));
 } catch (error) {

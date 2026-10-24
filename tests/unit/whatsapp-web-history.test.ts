@@ -23,7 +23,8 @@ describe("sincronización incremental de WhatsApp", () => {
     const makeMessage = (id: string) => ({ id: { _serialized: id }, from: "test@g.us", fromMe: false,
       isStatus: false, type: "chat", body: "Prueba", timestamp: 1, hasQuotedMsg: false, getChat: vi.fn().mockResolvedValue(chat) });
     const old = makeMessage("old"); const fresh = makeMessage("fresh");
-    chat.fetchMessages.mockResolvedValue([old, fresh]);
+    const notice = { ...makeMessage("notice"), type: "notification_template", body: "" };
+    chat.fetchMessages.mockResolvedValue([old, fresh, notice]);
     vi.mocked(knownWhatsappWebMessages).mockResolvedValue([
       { waMessageId: "web:account:old", mediaAssetId: "asset_old", fetchStatus: "failed" },
     ]);
@@ -34,6 +35,7 @@ describe("sincronización incremental de WhatsApp", () => {
     startWhatsappWebSync("org_test");
     await vi.waitFor(() => expect(whatsappWebSyncStatus("org_test").state).toBe("completed"));
     expect(old.getChat).not.toHaveBeenCalled();
+    expect(notice.getChat).not.toHaveBeenCalled();
     expect(ingestInboundMessage).toHaveBeenCalledOnce();
     expect(ingestInboundMessage).toHaveBeenCalledWith(expect.objectContaining({ waMessageId: "web:account:fresh", historicalSync: true }));
     expect(ensureAssetAvailable).toHaveBeenCalledWith("org_test", "asset_old", true);
@@ -47,7 +49,7 @@ describe("sincronización incremental de WhatsApp", () => {
     vi.stubEnv("WHATSAPP_TRANSPORT", "web");
     const chat = { id: { _serialized: "test@g.us" }, isGroup: true, unreadCount: 0,
       fetchMessages: vi.fn().mockResolvedValue([]) };
-    const client = { getChats: vi.fn(), syncHistory: vi.fn().mockResolvedValue(true), getChatById: vi.fn().mockResolvedValue(chat) };
+    const client = { getChats: vi.fn(), syncHistory: vi.fn().mockResolvedValue(false), getChatById: vi.fn().mockResolvedValue(chat) };
     vi.mocked(knownWhatsappWebMessages).mockResolvedValue([]);
     vi.stubGlobal("__strbxWhatsappWeb", new Map([["account", { accountId: "account", organizationId: "org_test",
       state: "ready", client, webChatIdsByPhone: new Map() }]]));
@@ -58,8 +60,10 @@ describe("sincronización incremental de WhatsApp", () => {
     startWhatsappWebConversationSync(input);
     expect(startWhatsappWebConversationSync({ ...input, organizationId: "org_other" })).toEqual({ error: "not_ready" });
     await vi.waitFor(() => expect(whatsappWebConversationSyncStatus("org_test", "cv_fixture").state).toBe("completed"));
-    expect(client.getChatById).toHaveBeenCalledOnce();
-    expect(chat.fetchMessages).toHaveBeenCalledWith({ limit: 100 });
+    expect(client.getChatById).toHaveBeenCalledTimes(3);
+    expect(chat.fetchMessages).toHaveBeenCalledWith({ limit: 0 });
+    expect(chat.fetchMessages).toHaveBeenCalledWith({ limit: 500 });
+    expect(whatsappWebConversationSyncStatus("org_test", "cv_fixture").historyState).toBe("unknown");
     expect(client.getChats).not.toHaveBeenCalled();
   });
 });
