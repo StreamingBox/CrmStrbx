@@ -25,6 +25,12 @@ de verdad.
   está agotado; solo stock positivo
   confirmado puede seleccionarse. Stock agotado o no verificable queda
   bloqueado.
+- En el inventario de un chat, se asigna al azar una cuenta disponible de stock
+  directo; si no hay stock directo, se usa una equivalencia activa. La lista
+  manual mantiene un orden estable y permite reemplazar la asignación automática.
+  Al refrescar se conserva la selección vigente si sigue disponible; al agregar
+  una cuenta al pedido se asigna otra al azar entre las que quedan. Las cuentas
+  ya agregadas quedan identificadas y no se pueden duplicar.
 - Un chat individual de WhatsApp puede recibir la entrega aunque el teléfono no
   esté visible, si el backend confirma que el contacto conserva un destino válido
   para el transporte configurado (teléfono, BSUID o identidad LID/JID). La UI no

@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.2 — Asignación automática de inventario en ventas por chat
+
+- Asigna al azar una cuenta de inventario y permite reemplazarla al elegir otra.
+- Conserva la asignación vigente al actualizar y asigna al azar la siguiente
+  cuenta libre después de agregar un producto al pedido.
+- La venta sigue esperando la confirmación explícita del operador.
+
 ## 1.10.1 — Historial parcial de WhatsApp
 
 - El refresco individual distingue historial completo, parcial, pendiente,

@@ -95,6 +95,37 @@ export function inventoryUsesFallback(
   return account.used_fallback || Number(account.platform_id) !== requestedPlatformId;
 }
 
+/** Asigna una cuenta disponible al azar, excepto si hay una selección manual vigente. */
+export function chooseInventoryAccount(
+  accounts: readonly StreamingBoxInventoryAccount[],
+  requestedPlatformId: number,
+  excludedAccountIds: readonly number[] = [],
+  selectedAccountId?: string
+): StreamingBoxInventoryAccount | null {
+  const excluded = new Set(excludedAccountIds);
+  const available = accounts.filter((account) => !excluded.has(account.id));
+  const selected = selectedAccountId
+    ? available.find((account) => String(account.id) === selectedAccountId)
+    : undefined;
+  if (selected) return selected;
+
+  const directStock = available.filter((account) => !inventoryUsesFallback(account, requestedPlatformId));
+  const candidates = directStock.length > 0 ? directStock : available;
+  if (candidates.length === 0) return null;
+  return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
+}
+
+export function sortInventoryAccounts(
+  accounts: readonly StreamingBoxInventoryAccount[],
+  requestedPlatformId: number
+): StreamingBoxInventoryAccount[] {
+  return [...accounts].sort((left, right) =>
+    Number(inventoryUsesFallback(left, requestedPlatformId)) - Number(inventoryUsesFallback(right, requestedPlatformId)) ||
+    Number(right.sale_priority) - Number(left.sale_priority) ||
+    left.id - right.id
+  );
+}
+
 type Page<T> = { items: T[]; total: number; page: number; totalPages: number };
 
 let refreshInFlight: Promise<boolean> | null = null;
