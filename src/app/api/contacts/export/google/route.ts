@@ -28,6 +28,7 @@ export const GET = withAuth(async (session, req: Request) => {
         schema.contact.organizationId,
         session.organizationId,
         eq(schema.contact.isGroup, false),
+        eq(schema.contact.excludeFromGoogleSync, false),
         includeArchived ? undefined : isNull(schema.contact.archivedAt)
       )
     )

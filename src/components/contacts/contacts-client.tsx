@@ -44,6 +44,7 @@ export function ContactsClient({
   const [stages, setStages] = useState<string[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<ContactDto | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   const [importando, setImportando] = useState(false);
   const [escribiendo, setEscribiendo] = useState<ContactDto | null>(null);
@@ -89,12 +90,20 @@ export function ContactsClient({
   }, [refetch]);
 
   async function patch(id: string, body: Record<string, unknown>) {
-    await fetch(`/api/contacts/${id}`, {
+    const response = await fetch(`/api/contacts/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => null);
+    if (!response?.ok) {
+      setNotice("No se pudo guardar el contacto. Inténtalo otra vez.");
+      return null;
+    }
+    const result = (await response.json().catch(() => null)) as {
+      googleNameRestoration?: "not_needed" | "restored" | "failed";
+    } | null;
     void refetch();
+    return result;
   }
 
   return (
@@ -165,6 +174,25 @@ export function ContactsClient({
         </div>
       </header>
 
+      {notice && (
+        <div
+          role="status"
+          className="mx-4 mt-3 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground sm:mx-6"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <span>{notice}</span>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Cerrar aviso"
+              onClick={() => setNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {googleContactsRedirectUri && (
           <GoogleContactsSync redirectUri={googleContactsRedirectUri} />
@@ -219,6 +247,9 @@ export function ContactsClient({
                     )}
                     {c.archivedAt && (
                       <Badge variant="secondary">Archivado</Badge>
+                    )}
+                    {c.excludeFromGoogleSync && (
+                      <Badge variant="outline">Personal · excluido de Google</Badge>
                     )}
                     {c.aiPaused && (
                       <Badge
@@ -289,9 +320,20 @@ export function ContactsClient({
       {editing && (
         <EditDialog
           contact={editing}
+          canExcludeFromGoogle={googleContactsRedirectUri !== null}
           onClose={() => setEditing(null)}
           onSave={async (patchBody) => {
-            await patch(editing.id, patchBody);
+            const result = await patch(editing.id, patchBody);
+            if (!result) return;
+            if (patchBody.excludeFromGoogleSync === true) {
+              setNotice(
+                result.googleNameRestoration === "failed"
+                  ? "Contacto marcado como personal y consecutivo liberado. Google no permitió restaurar el nombre; la exclusión quedó activa."
+                  : "Contacto marcado como personal. Se excluyó de Google y se liberó su consecutivo."
+              );
+            } else if (patchBody.excludeFromGoogleSync === false) {
+              setNotice("Contacto reactivado para Google; recibirá consecutivo al confirmarse la sincronización.");
+            }
             setEditing(null);
           }}
         />
@@ -353,16 +395,26 @@ export function ContactsClient({
 
 function EditDialog({
   contact,
+  canExcludeFromGoogle,
   onClose,
   onSave,
 }: {
   contact: ContactDto;
+  canExcludeFromGoogle: boolean;
   onClose: () => void;
-  onSave: (patch: { name: string; notes: string; aiPaused?: boolean }) => Promise<void>;
+  onSave: (patch: {
+    name: string;
+    notes: string;
+    aiPaused?: boolean;
+    excludeFromGoogleSync?: boolean;
+  }) => Promise<void>;
 }) {
   const [name, setName] = useState(contact.name);
   const [notes, setNotes] = useState(contact.notes ?? "");
   const [aiPaused, setAiPaused] = useState(contact.aiPaused ?? false);
+  const [excludeFromGoogleSync, setExcludeFromGoogleSync] = useState(
+    contact.excludeFromGoogleSync ?? false
+  );
 
   return (
     <div
@@ -411,6 +463,22 @@ function EditDialog({
               </span>
             </span>
           </label>
+          {canExcludeFromGoogle && (
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={excludeFromGoogleSync}
+                onChange={(e) => setExcludeFromGoogleSync(e.target.checked)}
+                className="mt-0.5 accent-primary"
+              />
+              <span>
+                Contacto personal: excluir de Google
+                <span className="block text-[11px] text-text-3">
+                  No se copiará ni tendrá consecutivo de cliente o revendedor. El chat queda en la Bandeja; si ya se migró, se restaura el nombre original en Google.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -425,6 +493,10 @@ function EditDialog({
                 // Solo si cambió: mandarlo siempre reescribiría el interruptor
                 // de la Bandeja cada vez que alguien corrige un nombre.
                 ...(aiPaused !== (contact.aiPaused ?? false) ? { aiPaused } : {}),
+                ...(canExcludeFromGoogle &&
+                excludeFromGoogleSync !== (contact.excludeFromGoogleSync ?? false)
+                  ? { excludeFromGoogleSync }
+                  : {}),
               })
             }
           >

@@ -1,0 +1,1 @@
+ALTER TABLE `contact` ADD `exclude_from_google_sync` boolean DEFAULT false NOT NULL;

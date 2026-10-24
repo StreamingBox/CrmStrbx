@@ -24,6 +24,7 @@ export function serializeContact(
       : null,
     phone: c.phone,
     isGroup: c.isGroup,
+    excludeFromGoogleSync: c.excludeFromGoogleSync,
     notes: c.notes,
     aiPaused: c.aiPaused,
     stageName,
