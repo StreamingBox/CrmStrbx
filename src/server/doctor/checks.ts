@@ -91,14 +91,14 @@ export function describeValue(key: string, value: string): string {
 }
 
 /** El mensaje de zod en español y sin el valor (zod no lo incluye, pero por si acaso). */
-export function translateIssue(issue: ZodIssue): string {
+export function translateIssue(issue: ZodIssue, missing = false): string {
   switch (issue.code) {
     case "invalid_type":
-      return issue.received === "undefined"
+      return missing
         ? "falta"
         : `tipo inválido (se esperaba ${issue.expected})`;
-    case "invalid_string":
-      return issue.validation === "url"
+    case "invalid_format":
+      return issue.format === "url"
         ? "no es una URL válida (debe empezar por http:// o https://)"
         : issue.message;
     case "too_small":
@@ -127,7 +127,7 @@ function checkVar(
     };
   }
   if (issue) {
-    return { status: "fail", label: key, detail: translateIssue(issue), fix: fixFor(key) };
+    return { status: "fail", label: key, detail: translateIssue(issue, value === undefined), fix: fixFor(key) };
   }
   const present = typeof value === "string" && value !== "";
   if (!present) {

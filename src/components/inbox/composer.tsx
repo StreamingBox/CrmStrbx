@@ -21,6 +21,7 @@ import {
   matchQuickReplyCommand,
 } from "@/lib/quick-replies";
 import { imageFileFromClipboard } from "@/lib/clipboard-image";
+import { StickerPicker } from "./sticker-picker";
 
 type QuickReply = { id: string; shortcut: string; body: string };
 type ActiveCommand = { start: number; query: string; cursor: number } | null;
@@ -55,6 +56,7 @@ export function Composer({
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [sendAsSticker, setSendAsSticker] = useState(false);
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -461,9 +463,11 @@ export function Composer({
             </button>
             {conversation.channel === "whatsapp" && (
               <button
-                onClick={() => stickerRef.current?.click()}
+                data-sticker-trigger
+                onClick={() => setStickerPickerOpen((open) => !open)}
                 aria-label="Elegir sticker"
-                title="Enviar sticker WebP (máximo 100 KB)"
+                aria-expanded={stickerPickerOpen}
+                title="Tus stickers de WhatsApp"
                 className="rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
               >
                 <Sticker className="h-[18px] w-[18px]" strokeWidth={1.7} />
@@ -471,6 +475,22 @@ export function Composer({
             )}
           </div>
         )}
+        {stickerPickerOpen && <StickerPicker
+          onClose={() => { setStickerPickerOpen(false); taRef.current?.focus(); }}
+          onImport={() => { setStickerPickerOpen(false); stickerRef.current?.click(); }}
+          onSend={async (stickerAssetId) => {
+            if (sending) return "Ya hay un envío en curso";
+            setSending(true);
+            try {
+              const error = await apiSend(`/api/conversations/${conversation.id}/messages/media`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ stickerAssetId }),
+              });
+              if (!error) onSent();
+              return error;
+            } finally { setSending(false); }
+          }}
+        />}
         {activeCommand && !file && (
           <div
             role="listbox"

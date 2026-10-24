@@ -18,7 +18,9 @@ import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
 import { ConversationSaleDialog } from "./conversation-sale-dialog";
+import { ConversationSyncButton } from "./conversation-sync-button";
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
+import { createCoalescedRefresh, mergeConversationUpdates } from "@/lib/inbox-refresh";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -41,6 +43,10 @@ type HiloCargado = {
   messages: MessageDto[];
   loading: boolean;
   error: boolean;
+  hasMore?: boolean;
+  before?: string | null;
+  loadingOlder?: boolean;
+  earlierError?: boolean;
 };
 
 /**
@@ -169,35 +175,50 @@ export function InboxClient({
   }, [playIncomingChatSound]);
   const lastFetchRef = useRef<string | null>(null);
   const conversationRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changedConversationIds = useRef(new Set<string>());
+  const detailRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tmpSeq = useRef(0);
   // Los envíos salen en fila: el compositor ya no espera, pero WhatsApp debe
   // recibir "hola" antes que el renglón siguiente. Sin esta cadena, dos POST
   // simultáneos pueden llegar a Meta en desorden.
   const sendQueue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const refetchConversations = useCallback(async () => {
-    const res = await fetch("/api/conversations").catch(() => null);
+  const refetchConversations = useMemo(() => createCoalescedRefresh(async (full) => {
+    const complete = full || !lastFetchRef.current || changedConversationIds.current.size > 100;
+    const ids = complete ? [] : [...changedConversationIds.current];
+    changedConversationIds.current.clear();
+    const since = complete ? null : lastFetchRef.current;
+    const url = ids.length ? `/api/conversations?ids=${encodeURIComponent(ids.join(","))}`
+      : since ? `/api/conversations?since=${encodeURIComponent(since)}` : "/api/conversations";
+    const res = await fetch(url, { cache: "no-store" }).catch(() => null);
     if (!res?.ok) {
+      lastFetchRef.current = null;
       setConversationLoadError(true);
       return;
     }
     try {
       const data = (await res.json()) as {
         conversations?: ConversationDto[];
+        syncedAt?: string;
       };
       if (!Array.isArray(data.conversations)) {
+        lastFetchRef.current = null;
         setConversationLoadError(true);
         return;
       }
-      setConversations(data.conversations);
+      const updates = data.conversations;
+      setConversations((current) => complete ? updates : mergeConversationUpdates(current, updates));
       setConversationLoadError(false);
-      lastFetchRef.current = new Date().toISOString();
+      if (!ids.length) lastFetchRef.current = data.syncedAt && Number.isFinite(Date.parse(data.syncedAt))
+        ? data.syncedAt : null;
     } catch {
+      lastFetchRef.current = null;
       setConversationLoadError(true);
     }
-  }, []);
+  }), []);
 
-  const scheduleConversationRefetch = useCallback(() => {
+  const scheduleConversationRefetch = useCallback((id?: string) => {
+    if (id) changedConversationIds.current.add(id);
     if (conversationRefreshTimer.current) return;
     conversationRefreshTimer.current = setTimeout(() => {
       conversationRefreshTimer.current = null;
@@ -206,19 +227,30 @@ export function InboxClient({
   }, [refetchConversations]);
   useEffect(() => () => {
     if (conversationRefreshTimer.current) clearTimeout(conversationRefreshTimer.current);
+    if (detailRefreshTimer.current) clearTimeout(detailRefreshTimer.current);
   }, []);
 
-  const refetchMessages = useCallback(async (conversationId: string, replace = false) => {
+  const scheduleDetailRefresh = useCallback(() => {
+    if (detailRefreshTimer.current) return;
+    detailRefreshTimer.current = setTimeout(() => {
+      detailRefreshTimer.current = null;
+      setDetailRev((value) => value + 1);
+    }, 250);
+  }, []);
+
+  const refetchMessages = useCallback(async (conversationId: string, replace = false, fullHistory = false) => {
     if (selectedIdRef.current !== conversationId) return;
     messageRequestRef.current?.abort();
     const request = new AbortController();
     messageRequestRef.current = request;
     const res = await fetch(
-      `/api/conversations/${conversationId}/messages`,
+      `/api/conversations/${conversationId}/messages${fullHistory ? "" : "?limit=80"}`,
       { signal: request.signal, cache: "no-store" }
     ).catch(() => null);
     const data = res?.ok
-      ? await res.json().catch(() => null) as { messages?: MessageDto[] } | null
+      ? await res.json().catch(() => null) as {
+          messages?: MessageDto[]; hasMore?: boolean; nextBefore?: string | null;
+        } | null
       : null;
     if (request.signal.aborted || selectedIdRef.current !== conversationId) return;
     setHilo((current) => {
@@ -227,6 +259,7 @@ export function InboxClient({
         return { ...current, loading: false, error: true };
       }
       return {
+        ...current,
         conversationId,
         messages: combinarMensajes(
           replace ? [] : current.messages.filter((m) => m.conversationId === conversationId),
@@ -234,9 +267,32 @@ export function InboxClient({
         ),
         loading: false,
         error: false,
+        ...((fullHistory || replace || current.messages.length === 0) ? {
+          hasMore: data.hasMore === true, before: data.nextBefore ?? null,
+        } : {}),
       };
     });
   }, []);
+
+  const loadEarlierMessages = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    if (!conversationId || hilo.conversationId !== conversationId || !hilo.before || hilo.loadingOlder) return;
+    setHilo((current) => ({ ...current, loadingOlder: true, earlierError: false }));
+    const response = await fetch(
+      `/api/conversations/${conversationId}/messages?limit=80&before=${encodeURIComponent(hilo.before)}`,
+      { cache: "no-store" }
+    ).catch(() => null);
+    const data = response?.ok ? await response.json().catch(() => null) as {
+      messages?: MessageDto[]; hasMore?: boolean; nextBefore?: string | null;
+    } | null : null;
+    setHilo((current) => {
+      if (current.conversationId !== conversationId || selectedIdRef.current !== conversationId) return current;
+      if (!Array.isArray(data?.messages)) return { ...current, loadingOlder: false, earlierError: true };
+      return { ...current, messages: combinarMensajes(current.messages, data.messages),
+        hasMore: data.hasMore === true, before: data.nextBefore ?? null,
+        loadingOlder: false, earlierError: false };
+    });
+  }, [hilo]);
 
   useEffect(() => {
     void refetchConversations();
@@ -301,9 +357,9 @@ export function InboxClient({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ markRead: true }),
         });
-        setDetailRev((v) => v + 1);
+        scheduleDetailRefresh();
       }
-      void refetchConversations();
+      scheduleConversationRefetch(conversationId);
     },
     onMessageStatus: ({ conversationId, messageId, status, error }) => {
       if (selectedIdRef.current !== conversationId) return;
@@ -321,6 +377,7 @@ export function InboxClient({
       }));
     },
     onMessageUpdated: ({ conversationId, message }) => {
+      scheduleConversationRefetch(conversationId);
       if (selectedIdRef.current !== conversationId) return;
       const updated = message as MessageDto;
       if (updated.conversationId !== conversationId) return;
@@ -330,16 +387,13 @@ export function InboxClient({
           existing.id === updated.id ? updated : existing
         ),
       }));
-      void refetchMessages(conversationId);
-      void refetchConversations();
     },
     onConversationUpdated: ({ conversation }) => {
-      scheduleConversationRefetch();
       const updatedId = (conversation as { id?: string } | null)?.id;
+      scheduleConversationRefetch(updatedId);
       // Los eventos de otros chats/grupos no deben cancelar la carga actual.
       if (updatedId && updatedId === selectedIdRef.current) {
-        void refetchMessages(updatedId);
-        setDetailRev((v) => v + 1);
+        scheduleDetailRefresh();
       }
     },
     onConversationCleared: ({ conversationId }) => {
@@ -369,7 +423,7 @@ export function InboxClient({
     },
     onReconnect: () => {
       // Catch-up tras reconexión (contrato sse.md): refetch completo.
-      void refetchConversations();
+      void refetchConversations(true);
       if (selectedIdRef.current) void refetchMessages(selectedIdRef.current);
       setDetailRev((v) => v + 1);
     },
@@ -585,7 +639,7 @@ export function InboxClient({
           onSelect={select}
           onRetry={() => void refetchConversations()}
           onWhatsappSyncFinished={() => {
-            void refetchConversations();
+            void refetchConversations(true);
             if (selectedIdRef.current) {
               void refetchMessages(selectedIdRef.current, true);
             }
@@ -677,6 +731,12 @@ export function InboxClient({
                   </p>
                 </div>
               </button>
+              {selected.channel === "whatsapp" && !selected.windowPolicyApplies && <ConversationSyncButton
+                key={selected.id} conversationId={selected.id} onSynced={async () => {
+                  await refetchMessages(selected.id);
+                  scheduleConversationRefetch(selected.id);
+                  scheduleDetailRefresh();
+                }} />}
               {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
                 <Button
                   type="button"
@@ -718,6 +778,11 @@ export function InboxClient({
               loading={hilo.conversationId === selected.id && hilo.loading}
               loadError={hilo.conversationId === selected.id && hilo.error}
               onRetry={() => void refetchMessages(selected.id)}
+              hasMore={hilo.hasMore}
+              loadingOlder={hilo.loadingOlder}
+              earlierError={hilo.earlierError}
+              onLoadEarlier={() => void loadEarlierMessages()}
+              onLoadQuoted={() => refetchMessages(selected.id, false, true)}
               onReply={(message) => {
                 setEditingMessage(null);
                 setReplyToMessage(message);

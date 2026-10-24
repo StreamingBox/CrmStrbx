@@ -47,6 +47,7 @@ jobs:
             google_contacts: "on"
 
     env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
       CHANNELS: ${{ matrix.config.channels }}
       AGENDA: ${{ matrix.config.agenda }}
       GOOGLE_CONTACTS_SYNC: ${{ matrix.config.google_contacts }}
@@ -61,7 +62,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 22.23.4
           cache: pnpm
 
       # `--frozen-lockfile` falla si el lockfile no cuadra con package.json,

@@ -6,10 +6,11 @@ export default defineConfig({
   // no es Next: sin esto compila el JSX al runtime clásico (`React.
   // createElement` sin importar React) y un componente no se puede dibujar
   // en una prueba (ver tests/unit/switch.test.ts).
-  esbuild: { jsx: "automatic" },
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     include: ["tests/unit/**/*.test.ts"],
     environment: "node",
+    maxWorkers: 2,
   },
   resolve: {
     alias: {

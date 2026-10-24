@@ -8,6 +8,8 @@ const { version } = JSON.parse(
 ) as { version: string };
 
 const nextConfig: NextConfig = {
+  // Los adjuntos autenticados usan <img>; no necesitan el optimizador público.
+  images: { unoptimized: true, dangerouslyAllowSVG: false },
   // standalone es para la imagen Docker (Linux). En Windows el trazado crea
   // symlinks que requieren permisos elevados, así que ahí se omite.
   output: process.platform === "win32" ? undefined : "standalone",

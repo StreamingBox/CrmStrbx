@@ -152,7 +152,8 @@ export function mediaInputFrom(msg: WebhookMessage): MediaInput | null {
 async function attachMediaAsset(
   organizationId: string,
   messageId: string,
-  media: MediaInput
+  media: MediaInput,
+  historicalSync = false
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
   try {
     const db = getDb();
@@ -198,7 +199,7 @@ async function attachMediaAsset(
       .where(eq(schema.message.id, messageId));
     if (asset.fetchStatus === "pending") {
       // Descarga in-process, sin bloquear la ingesta; on-demand reintenta.
-      void ensureAssetAvailable(organizationId, asset.id).catch(() => {});
+      void ensureAssetAvailable(organizationId, asset.id, historicalSync).catch(() => {});
     }
     return asset;
   } catch (err) {
@@ -488,13 +489,13 @@ export async function ingestManualOutboundMessage(input: {
   if (!message) return; // duplicado
 
   const asset = input.media
-    ? await attachMediaAsset(input.organizationId, message.id, input.media)
+    ? await attachMediaAsset(input.organizationId, message.id, input.media, input.historicalSync)
     : null;
 
   // Solo lastMessageAt: un mensaje del negocio NUNCA abre la ventana de 24 h.
   await db
     .update(schema.conversation)
-    .set({ lastMessageAt: waTimestamp, updatedAt: new Date() })
+    .set({ lastMessageAt: sql`greatest(coalesce(${schema.conversation.lastMessageAt}, ${waTimestamp}), ${waTimestamp})`, updatedAt: new Date() })
     .where(eq(schema.conversation.id, conversation.id));
 
   if (!input.historicalSync) {
@@ -755,14 +756,14 @@ export async function ingestInboundMessage(input: {
   if (!message) return; // duplicado
 
   const asset = input.media
-    ? await attachMediaAsset(organizationId, message.id, input.media)
+    ? await attachMediaAsset(organizationId, message.id, input.media, input.historicalSync)
     : null;
 
   await db
     .update(schema.conversation)
     .set({
-      lastInboundAt: waTimestamp,
-      lastMessageAt: waTimestamp,
+      lastInboundAt: sql`greatest(coalesce(${schema.conversation.lastInboundAt}, ${waTimestamp}), ${waTimestamp})`,
+      lastMessageAt: sql`greatest(coalesce(${schema.conversation.lastMessageAt}, ${waTimestamp}), ${waTimestamp})`,
       ...(input.historicalSync
         ? {}
         : { unreadCount: sql`${schema.conversation.unreadCount} + 1` }),
