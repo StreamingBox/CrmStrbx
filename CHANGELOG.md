@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.7 — Imágenes dentro de la conversación
+
+- Abre imágenes y stickers en una vista ampliada dentro del CRM, sin crear una
+  pestaña nueva.
+- Permite cerrar la vista tocando fuera de la imagen o con Escape.
+
 ## 1.10.6 — Exclusión rápida de contactos personales
 
 - Guarda la exclusión y libera el consecutivo sin esperar a que Google termine
