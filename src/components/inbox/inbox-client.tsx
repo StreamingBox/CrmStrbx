@@ -542,6 +542,32 @@ export function InboxClient({
     [messages, refetchMessages, refetchConversations]
   );
 
+  const deleteWhatsappMessage = useCallback(async (message: MessageDto): Promise<string | null> => {
+    const conversationId = message.conversationId;
+    const response = await fetch(
+      `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}/delete`,
+      { method: "POST" }
+    ).catch(() => null);
+    if (!response) return "Sin conexión con el servidor";
+    const payload = await response.json().catch(() => null) as {
+      message?: MessageDto;
+      error?: { message?: string };
+    } | null;
+    if (!response.ok) return payload?.error?.message ?? "No se pudo eliminar el mensaje para todos";
+    if (!payload?.message) return "WhatsApp eliminó el mensaje, pero la respuesta del CRM llegó incompleta. Actualiza el chat.";
+
+    setHilo((current) => current.conversationId !== conversationId
+      ? current
+      : {
+          ...current,
+          messages: current.messages.map((existing) =>
+            existing.id === payload.message!.id ? payload.message! : existing
+          ),
+        });
+    void refetchConversations();
+    return null;
+  }, [refetchConversations]);
+
   const patchConversation = useCallback(
     async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
       if (!selectedIdRef.current) return;
@@ -793,6 +819,7 @@ export function InboxClient({
                 setEditingMessage(message);
                 setComposerFocusRequest((request) => request + 1);
               }}
+              onDelete={deleteWhatsappMessage}
             />
             <Composer
               // 028: uno por conversación. Sin la llave, el borrador, el adjunto

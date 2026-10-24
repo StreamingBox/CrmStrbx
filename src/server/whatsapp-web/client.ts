@@ -23,6 +23,7 @@ import {
   ingestManualOutboundMessage,
   syncWhatsappWebUnreadCount,
   ingestWhatsappWebMessageEdit,
+  ingestWhatsappWebMessageRevocation,
   type WhatsappReplySnapshot,
   type MediaInput,
 } from "@/server/inbox/ingest";
@@ -35,6 +36,7 @@ import { knownWhatsappWebMessages, prioritizeWhatsappChats } from "./history";
 import { reconcileWhatsappEcho } from "./echo";
 import { ensureAssetAvailable } from "@/server/whatsapp/media";
 import { isWhatsappSystemNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
+import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 
 export type WhatsappWebState =
@@ -679,6 +681,23 @@ export async function startWhatsappWeb(
       console.error("[whatsapp-web] no se pudo sincronizar una edición:", error);
     });
   });
+  client.on("message_revoke_everyone", (message, revokedMessage) => {
+    if (current.client !== client || !current.organizationId || message.isStatus) return;
+    const targetKey = revokedMessage?.id ?? message.protocolMessageKey;
+    if (!targetKey) return;
+    const originalId = revokedMessage
+      ? serializedWebMessageId(revokedMessage)
+      : whatsappWebMessageId(targetKey);
+    void ingestWhatsappWebMessageRevocation({
+      organizationId: current.organizationId,
+      waMessageId: `web:${current.accountId}:${originalId}`,
+      placeholder: (revokedMessage?.fromMe ?? message.protocolMessageKey?.fromMe)
+        ? "Eliminaste este mensaje."
+        : "Este mensaje fue eliminado para todos.",
+    }).catch((error: unknown) => {
+      console.error("[whatsapp-web] no se pudo sincronizar la eliminación:", error);
+    });
+  });
   client.on("unread_count", (chat) => {
     if (current.client !== client || current.state !== "ready") return;
     void syncWhatsappWebChatUnreadCount(current, client, chat).catch((error: unknown) => {
@@ -864,6 +883,51 @@ export async function editWhatsappWebMessage(input: {
   } finally {
     current.crmEditIds.delete(input.waMessageId);
   }
+}
+
+/** Revoca un mensaje propio para todos; nunca cae en "eliminar solo para mí". */
+export async function deleteWhatsappWebMessageForEveryone(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageId: string;
+}): Promise<void> {
+  const message = await whatsappWebMessageForReaction(input);
+  if (!message.fromMe) {
+    throw new Error("Solo puedes eliminar para todos los mensajes enviados desde esta línea");
+  }
+
+  const sentAt = Number(message.timestamp) * 1000;
+  const age = Date.now() - sentAt;
+  if (!Number.isFinite(sentAt) || age < 0 || age > WHATSAPP_MESSAGE_DELETE_WINDOW_MS) {
+    throw new Error("WhatsApp solo permite eliminar para todos dentro de las primeras 48 horas");
+  }
+
+  const client = readyClient(input.accountId);
+  const page = (client as Client & {
+    pupPage?: { evaluate<T>(expression: string): Promise<T> };
+  }).pupPage;
+  if (!page) throw new Error("La sesión de WhatsApp Web no está lista para eliminar mensajes");
+
+  // Message.delete(true) cae silenciosamente en eliminación local cuando
+  // WhatsApp no permite revocar. Comprobamos la misma capacidad antes de
+  // llamarlo para garantizar que no desaparezca solo de nuestro dispositivo.
+  const serializedId = serializedWebMessageId(message);
+  const canRevoke = await page.evaluate<boolean>(`(async () => {
+    const id = ${JSON.stringify(serializedId)};
+    const messages = window.require('WAWebCollections').Msg;
+    const target = messages.get(id) || (await messages.getMessagesById([id]))?.messages?.[0];
+    return Boolean(target && window.require('WAWebMsgActionCapability').canSenderRevokeMsg(target));
+  })()`);
+  if (!canRevoke) {
+    throw new Error("WhatsApp no permite eliminar este mensaje para todos; no se borró de tu chat");
+  }
+
+  const deleteForEveryone = message.delete as unknown as (
+    everyone?: boolean,
+    clearMedia?: boolean
+  ) => Promise<boolean | void>;
+  const deleted = await deleteForEveryone.call(message, true, true);
+  if (deleted === false) throw new Error("WhatsApp no confirmó la eliminación para todos");
 }
 
 export async function sendWhatsappWebMedia(input: {

@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.8 — Eliminar mensajes de WhatsApp para todos
+
+- Añade la acción **Eliminar para todos** en mensajes salientes propios de
+  WhatsApp Web dentro de las primeras 48 horas.
+- Verifica la capacidad real de revocación antes de ejecutar la acción para
+  evitar borrar el mensaje solo del dispositivo del negocio.
+- Refleja la eliminación en el CRM y sincroniza revocaciones iniciadas desde
+  WhatsApp Web; limpia la copia local del adjunto cuando ya no se comparte.
+
 ## 1.10.7 — Imágenes dentro de la conversación
 
 - Abre imágenes y stickers en una vista ampliada dentro del CRM, sin crear una
