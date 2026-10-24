@@ -32,6 +32,13 @@ import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
 import { GoogleContactsSync } from "./google-contacts-sync";
 
+type ContactPatchResult =
+  | {
+      ok: true;
+      googleNameRestoration?: "not_needed" | "restored" | "failed";
+    }
+  | { ok: false; message: string };
+
 export function ContactsClient({
   googleContactsRedirectUri,
 }: {
@@ -89,21 +96,47 @@ export function ContactsClient({
     return () => clearTimeout(t);
   }, [refetch]);
 
-  async function patch(id: string, body: Record<string, unknown>) {
+  async function patch(
+    id: string,
+    body: Record<string, unknown>
+  ): Promise<ContactPatchResult> {
     const response = await fetch(`/api/contacts/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => null);
-    if (!response?.ok) {
-      setNotice("No se pudo guardar el contacto. Inténtalo otra vez.");
-      return null;
+    if (!response) {
+      return {
+        ok: false,
+        message: "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+      };
     }
     const result = (await response.json().catch(() => null)) as {
+      contact?: ContactDto;
+      error?: { message?: string };
       googleNameRestoration?: "not_needed" | "restored" | "failed";
     } | null;
+    if (!response.ok) {
+      return {
+        ok: false,
+        message:
+          result?.error?.message ??
+          `No se pudo guardar el contacto (error ${response.status}). Inténtalo de nuevo.`,
+      };
+    }
+    if (!result?.contact) {
+      return {
+        ok: false,
+        message: "El servidor no confirmó el guardado. Inténtalo de nuevo.",
+      };
+    }
     void refetch();
-    return result;
+    return {
+      ok: true,
+      ...(result.googleNameRestoration
+        ? { googleNameRestoration: result.googleNameRestoration }
+        : {}),
+    };
   }
 
   return (
@@ -324,7 +357,7 @@ export function ContactsClient({
           onClose={() => setEditing(null)}
           onSave={async (patchBody) => {
             const result = await patch(editing.id, patchBody);
-            if (!result) return;
+            if (!result.ok) return result;
             if (patchBody.excludeFromGoogleSync === true) {
               setNotice(
                 result.googleNameRestoration === "failed"
@@ -335,6 +368,7 @@ export function ContactsClient({
               setNotice("Contacto reactivado para Google; recibirá consecutivo al confirmarse la sincronización.");
             }
             setEditing(null);
+            return result;
           }}
         />
       )}
@@ -407,7 +441,7 @@ function EditDialog({
     notes: string;
     aiPaused?: boolean;
     excludeFromGoogleSync?: boolean;
-  }) => Promise<void>;
+  }) => Promise<ContactPatchResult>;
 }) {
   const [name, setName] = useState(contact.name);
   const [notes, setNotes] = useState(contact.notes ?? "");
@@ -415,11 +449,39 @@ function EditDialog({
   const [excludeFromGoogleSync, setExcludeFromGoogleSync] = useState(
     contact.excludeFromGoogleSync ?? false
   );
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  async function handleSave() {
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const result = await onSave({
+        name: name.trim(),
+        notes,
+        // Solo si cambió: mandarlo siempre reescribiría el interruptor
+        // de la Bandeja cada vez que alguien corrige un nombre.
+        ...(aiPaused !== (contact.aiPaused ?? false) ? { aiPaused } : {}),
+        ...(canExcludeFromGoogle &&
+        excludeFromGoogleSync !== (contact.excludeFromGoogleSync ?? false)
+          ? { excludeFromGoogleSync }
+          : {}),
+      });
+      if (!result.ok) setSaveError(result.message);
+    } catch {
+      setSaveError("No se pudo guardar el contacto. Inténtalo de nuevo.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-overlay p-4"
-      onClick={onClose}
+      onClick={() => {
+        if (!saving) onClose();
+      }}
     >
       <div
         className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-5 shadow-xl"
@@ -480,27 +542,22 @@ function EditDialog({
             </label>
           )}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {saveError && (
+            <p role="alert" className="mr-auto max-w-[60%] text-xs text-destructive">
+              {saveError}
+            </p>
+          )}
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
           <Button
-            disabled={!name.trim()}
-            onClick={() =>
-              void onSave({
-                name: name.trim(),
-                notes,
-                // Solo si cambió: mandarlo siempre reescribiría el interruptor
-                // de la Bandeja cada vez que alguien corrige un nombre.
-                ...(aiPaused !== (contact.aiPaused ?? false) ? { aiPaused } : {}),
-                ...(canExcludeFromGoogle &&
-                excludeFromGoogleSync !== (contact.excludeFromGoogleSync ?? false)
-                  ? { excludeFromGoogleSync }
-                  : {}),
-              })
-            }
+            type="button"
+            disabled={!name.trim() || saving}
+            aria-busy={saving}
+            onClick={() => void handleSave()}
           >
-            Guardar
+            {saving ? "Guardando…" : "Guardar"}
           </Button>
         </div>
       </div>
