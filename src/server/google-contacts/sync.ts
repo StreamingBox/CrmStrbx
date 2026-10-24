@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 import {
   asc,
   eq,
+  inArray,
   isNotNull,
   or,
+  sql,
   type InferSelectModel,
 } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
@@ -92,6 +94,7 @@ async function googleContactsOrganizationPollDelay(
 
 const runningOrganizations = new Set<string>();
 const inFlightContactSync = new Set<string>();
+const scheduledPersonalGoogleRestorations = new Set<string>();
 const lastGoogleWriteAt = new Map<string, number>();
 
 function contactSyncKey(organizationId: string, contactId: string): string {
@@ -247,17 +250,45 @@ async function compactSuccessfulContactNumbers(organizationId: string): Promise<
           )
         );
     }
-    for (const contact of clients) {
+    if (clients.length > 0) {
+      const assignments = sql.join(
+        clients.map((contact, index) => sql`WHEN ${contact.id} THEN ${index + 1}`),
+        sql` `
+      );
       await tx
         .update(schema.contact)
-        .set({ clientNumber: (desiredById.get(contact.id)!.clientNumber)!, resellerNumber: null, updatedAt: now })
-        .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, contact.id)));
+        .set({
+          clientNumber: sql<number>`CASE ${schema.contact.id} ${assignments} ELSE NULL END`,
+          resellerNumber: null,
+          updatedAt: now,
+        })
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            inArray(schema.contact.id, clients.map((contact) => contact.id))
+          )
+        );
     }
-    for (const contact of resellers) {
+    if (resellers.length > 0) {
+      const assignments = sql.join(
+        resellers.map((contact, index) => sql`WHEN ${contact.id} THEN ${index + 1}`),
+        sql` `
+      );
       await tx
         .update(schema.contact)
-        .set({ clientNumber: null, resellerNumber: desiredById.get(contact.id)!.resellerNumber!, updatedAt: now })
-        .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, contact.id)));
+        .set({
+          clientNumber: null,
+          resellerNumber: sql<number>`CASE ${schema.contact.id} ${assignments} ELSE NULL END`,
+          updatedAt: now,
+        })
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            inArray(schema.contact.id, resellers.map((contact) => contact.id))
+          )
+        );
     }
     await tx
       .delete(schema.recycledContactNumber)
@@ -620,13 +651,77 @@ async function restorePersonalGoogleContact(
   }
 }
 
+/** Restaura el nombre en Google sin alargar la petición que excluye el contacto. */
+function schedulePersonalGoogleContactRestoration(
+  organizationId: string,
+  contactId: string
+): void {
+  const key = contactSyncKey(organizationId, contactId);
+  if (scheduledPersonalGoogleRestorations.has(key)) return;
+  scheduledPersonalGoogleRestorations.add(key);
+
+  void (async () => {
+    try {
+      const syncFinished = await waitForContactSync(organizationId, contactId);
+      if (!syncFinished) {
+        const retry = setTimeout(() => {
+          scheduledPersonalGoogleRestorations.delete(key);
+          schedulePersonalGoogleContactRestoration(organizationId, contactId);
+        }, ACTIVE_SYNC_POLL_MS);
+        retry.unref?.();
+        return;
+      }
+
+      const [contact] = await getDb()
+        .select()
+        .from(schema.contact)
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            eq(schema.contact.id, contactId)
+          )
+        )
+        .limit(1);
+      if (!contact?.excludeFromGoogleSync) return;
+
+      const [state] = await getDb()
+        .select()
+        .from(schema.googleContactsSync)
+        .where(
+          scoped(
+            schema.googleContactsSync.organizationId,
+            organizationId,
+            eq(schema.googleContactsSync.contactId, contactId)
+          )
+        )
+        .limit(1);
+      if (state?.googleResourceName) {
+        await restorePersonalGoogleContact(organizationId, contact, state);
+      }
+    } catch {
+      console.error("[google-contacts] no se pudo programar la restauración personal");
+    } finally {
+      scheduledPersonalGoogleRestorations.delete(key);
+    }
+  })();
+}
+
+function scheduleGoogleContactsRefresh(organizationId: string): void {
+  void enqueueGoogleContactsChanges(organizationId)
+    .then(() => processAllPendingGoogleContacts(organizationId))
+    .catch(() => {
+      console.error("[google-contacts] no se pudo actualizar la cola tras excluir un contacto");
+    });
+}
+
 export async function setContactGoogleSyncExclusion(
   organizationId: string,
   contactId: string,
   excluded: boolean
 ): Promise<{
   contact: ContactRow;
-  googleNameRestoration: "not_needed" | "restored" | "failed";
+  googleNameRestoration: "not_needed" | "restored" | "failed" | "pending";
 } | null> {
   const db = getDb();
   const [contact] = await db
@@ -655,7 +750,6 @@ export async function setContactGoogleSyncExclusion(
           )
         );
     }
-    const syncFinished = await waitForContactSync(organizationId, contactId);
     const [currentContact] = await db
       .select()
       .from(schema.contact)
@@ -686,7 +780,6 @@ export async function setContactGoogleSyncExclusion(
       )
       .limit(1);
     if (!updatedContact) return null;
-    await enqueueGoogleContactsChanges(organizationId);
     const [state] = await db
       .select()
       .from(schema.googleContactsSync)
@@ -698,9 +791,13 @@ export async function setContactGoogleSyncExclusion(
         )
       )
       .limit(1);
-    const googleNameRestoration = !syncFinished && state?.googleResourceName
-      ? "failed"
-      : await restorePersonalGoogleContact(organizationId, updatedContact, state);
+    const syncInFlight = inFlightContactSync.has(
+      contactSyncKey(organizationId, contactId)
+    );
+    schedulePersonalGoogleContactRestoration(organizationId, contactId);
+    scheduleGoogleContactsRefresh(organizationId);
+    const googleNameRestoration =
+      state?.googleResourceName || syncInFlight ? "pending" : "not_needed";
     return { contact: updatedContact, googleNameRestoration };
   }
 
@@ -731,7 +828,6 @@ export async function setContactGoogleSyncExclusion(
         )
       );
   }
-  await enqueueGoogleContactsChanges(organizationId);
   const [updatedContact] = await db
     .select()
     .from(schema.contact)
@@ -743,9 +839,9 @@ export async function setContactGoogleSyncExclusion(
       )
     )
     .limit(1);
-  return updatedContact
-    ? { contact: updatedContact, googleNameRestoration: "not_needed" }
-    : null;
+  if (!updatedContact) return null;
+  scheduleGoogleContactsRefresh(organizationId);
+  return { contact: updatedContact, googleNameRestoration: "not_needed" };
 }
 
 function safeErrorMessage(error: unknown): string {

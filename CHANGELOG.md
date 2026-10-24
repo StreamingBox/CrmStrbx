@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.6 — Exclusión rápida de contactos personales
+
+- Guarda la exclusión y libera el consecutivo sin esperar a que Google termine
+  una sincronización o restaure el nombre.
+- Compacta los consecutivos con actualizaciones por lote y evita asignar un
+  número a un contacto que acaba de marcarse como personal.
+- Continúa la restauración del nombre y la sincronización de etiquetas en
+  segundo plano.
+
 ## 1.10.5 — Piloto comercial de WhatsApp limitado por teléfono
 
 - Añade una plantilla de Asistente comercial que responde con el conocimiento

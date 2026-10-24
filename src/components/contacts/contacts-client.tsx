@@ -35,7 +35,7 @@ import { GoogleContactsSync } from "./google-contacts-sync";
 type ContactPatchResult =
   | {
       ok: true;
-      googleNameRestoration?: "not_needed" | "restored" | "failed";
+      googleNameRestoration?: "not_needed" | "restored" | "failed" | "pending";
     }
   | { ok: false; message: string };
 
@@ -138,7 +138,7 @@ export function ContactsClient({
     const result = (await response.json().catch(() => null)) as {
       contact?: ContactDto;
       error?: { message?: string };
-      googleNameRestoration?: "not_needed" | "restored" | "failed";
+      googleNameRestoration?: "not_needed" | "restored" | "failed" | "pending";
     } | null;
     if (!response.ok) {
       return {
@@ -394,7 +394,9 @@ export function ContactsClient({
               setNotice(
                 result.googleNameRestoration === "failed"
                   ? "Contacto marcado como personal y consecutivo liberado. Google no permitió restaurar el nombre; la exclusión quedó activa."
-                  : "Contacto marcado como personal. Se excluyó de Google y se liberó su consecutivo."
+                  : result.googleNameRestoration === "pending"
+                    ? "Contacto marcado como personal y consecutivo liberado. La restauración del nombre en Google sigue en segundo plano."
+                    : "Contacto marcado como personal. Se excluyó de Google y se liberó su consecutivo."
               );
             } else if (patchBody.excludeFromGoogleSync === false) {
               setNotice("Contacto reactivado para Google; recibirá consecutivo al confirmarse la sincronización.");

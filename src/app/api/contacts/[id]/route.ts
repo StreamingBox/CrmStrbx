@@ -138,6 +138,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     | "not_needed"
     | "restored"
     | "failed"
+    | "pending"
     | undefined;
   if (body.data.excludeFromGoogleSync !== undefined) {
     const result = await setContactGoogleSyncExclusion(
