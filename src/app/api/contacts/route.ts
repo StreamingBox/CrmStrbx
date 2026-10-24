@@ -1,4 +1,4 @@
-import { desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
@@ -16,14 +16,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/**
- * Búsqueda tolerante en SQL, espejo de `matchesQuery` del cliente:
- * - nombre sin acentos ni mayúsculas (`translate`, sin depender de la
- *   extensión `unaccent`, que exigiría privilegios en la BD);
- * - teléfono por DÍGITOS, para poder teclearlo como se ve ("+52 555 000…").
- */
-const UNACCENT_FROM = "áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ";
-const UNACCENT_TO = "aaaaaeeeeiiiiooooouuuuncAAAAAEEEEIIIIOOOOOUUUUNC";
+/** Búsqueda por nombre sin distinguir acentos y por dígitos del teléfono. */
 
 export const GET = withAuth(async (session, req: Request) => {
   const url = new URL(req.url);
@@ -62,12 +55,26 @@ export const GET = withAuth(async (session, req: Request) => {
   const search =
     q && q.length > 0
       ? or(
-          sql`lower(translate(${schema.contact.name}, ${UNACCENT_FROM}, ${UNACCENT_TO}))
-              like ${`%${qLike}%`}`,
+          // MariaDB no ofrece TRANSLATE(). Usa una collation Unicode
+          // que ignora acentos, disponible en MySQL y MariaDB, para que
+          // "jose" también encuentre "José".
+          sql`convert(lower(${schema.contact.name}) using utf8mb4) collate utf8mb4_unicode_ci
+              like convert(${`%${qLike}%`} using utf8mb4) collate utf8mb4_unicode_ci`,
           // Un dígito suelto barrería el directorio entero: mínimo 3.
           qDigits.length >= 3
-            ? sql`regexp_replace(coalesce(${schema.contact.phone}, ''), '\\D', '')
-                  like ${`%${qDigits}%`}`
+            ? or(
+                sql`regexp_replace(coalesce(${schema.contact.phone}, ''), '[^0-9]', '')
+                    like ${`%${qDigits}%`}`,
+                // En algunos chats el teléfono existe en la identidad de
+                // WhatsApp aunque `phone` esté vacío. No interpretar BSUIDs
+                // ni identidades de otros canales como números telefónicos.
+                and(
+                  eq(schema.contact.channel, "whatsapp"),
+                  sql`${schema.contact.waIdentity} not like 'bsuid:%'`,
+                  sql`regexp_replace(coalesce(${schema.contact.waIdentity}, ''), '[^0-9]', '')
+                      like ${`%${qDigits}%`}`
+                )
+              )
             : undefined,
           qDigits.length >= 1
             ? sql`cast(coalesce(${schema.contact.clientNumber}, 0) as char) like ${`%${qDigits}%`}`
