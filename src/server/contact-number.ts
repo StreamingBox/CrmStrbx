@@ -121,7 +121,10 @@ export async function assignContactNumberAfterGoogleSync(
       .for("update")
       .limit(1);
     if (!contact) throw new Error("No se encontró el contacto para asignarle consecutivo");
-    if (contact.isGroup) return contact;
+    // Una exclusión personal puede llegar mientras Google está creando o
+    // actualizando el contacto. El número no se asigna si la marca cambió
+    // mientras la sincronización esperaba la respuesta remota.
+    if (contact.isGroup || contact.excludeFromGoogleSync) return contact;
 
     if (contact.isReseller) {
       let resellerNumber = contact.resellerNumber;
