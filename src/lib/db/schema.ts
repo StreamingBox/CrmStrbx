@@ -233,6 +233,8 @@ export const contact = mysqlTable(
     phone: text("phone"),
     /** 043: chat de grupo de WhatsApp; no es un cliente ni consume consecutivo. */
     isGroup: boolean("is_group").notNull().default(false),
+    /** 055: contacto personal; no se sincroniza con Google ni consume consecutivo. */
+    excludeFromGoogleSync: boolean("exclude_from_google_sync").notNull().default(false),
     /** Business-Scoped User ID si se conoce (003). */
     waUserId: text("wa_user_id"),
     name: text("name").notNull(),

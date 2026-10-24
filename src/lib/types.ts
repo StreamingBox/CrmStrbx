@@ -161,6 +161,8 @@ export type ContactDto = {
   /** null en contactos que llegaron solo con BSUID (003). */
   phone: string | null;
   isGroup: boolean;
+  /** 055 — Persona personal: no se exporta a Google ni consume consecutivo. */
+  excludeFromGoogleSync?: boolean;
   notes: string | null;
   /** Etapa del embudo del lead asociado; null si el contacto no tiene lead. */
   stageName: string | null;

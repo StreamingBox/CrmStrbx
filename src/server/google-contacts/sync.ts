@@ -37,6 +37,7 @@ const ACTIVE_SYNC_POLL_MS = 15_000;
 const IDLE_SYNC_POLL_MS = 60 * 60 * 1_000;
 const CRM_FIELD_PREFIX = "Strbx CRM · ";
 const NOTES_MARKER = "--- Notas Strbx CRM ---";
+const PERSONAL_EXCLUSION_REASON = "Excluido manualmente (personal)";
 const RETRY_MINUTES = [1, 5, 15, 60, 360] as const;
 
 type ContactRow = InferSelectModel<typeof schema.contact>;
@@ -90,7 +91,21 @@ async function googleContactsOrganizationPollDelay(
 }
 
 const runningOrganizations = new Set<string>();
+const inFlightContactSync = new Set<string>();
 const lastGoogleWriteAt = new Map<string, number>();
+
+function contactSyncKey(organizationId: string, contactId: string): string {
+  return `${organizationId}:${contactId}`;
+}
+
+async function waitForContactSync(organizationId: string, contactId: string): Promise<boolean> {
+  const key = contactSyncKey(organizationId, contactId);
+  const deadline = Date.now() + 45_000;
+  while (inFlightContactSync.has(key) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return !inFlightContactSync.has(key);
+}
 
 async function waitForGoogleWrite(organizationId: string): Promise<void> {
   const previous = lastGoogleWriteAt.get(organizationId);
@@ -154,6 +169,7 @@ export async function releaseNumbersForUnmigratedContacts(organizationId: string
     const state = stateByContact.get(contact.id);
     const alreadyMigrated =
       !contact.isGroup &&
+      !contact.excludeFromGoogleSync &&
       state?.status === "synced" &&
       Boolean(state.googleResourceName) &&
       state.contentHash === projectionFor(contact).hash;
@@ -187,6 +203,7 @@ async function compactSuccessfulContactNumbers(organizationId: string): Promise<
       const state = stateByContact.get(contact.id);
       return (
         !contact.isGroup &&
+        !contact.excludeFromGoogleSync &&
         state?.status === "synced" &&
         Boolean(state.googleResourceName) &&
         state.contentHash === projectionFor(contact).hash
@@ -318,6 +335,16 @@ export async function enqueueGoogleContactsChanges(
   let queued = 0;
   for (const item of projections) {
     const previous = stateByContact.get(item.contact.id);
+    if (item.contact.excludeFromGoogleSync) {
+      if (
+        previous?.status !== "skipped" ||
+        previous.contentHash !== item.hash ||
+        previous.lastError !== PERSONAL_EXCLUSION_REASON
+      ) {
+        await saveSkipped(organizationId, item, PERSONAL_EXCLUSION_REASON);
+      }
+      continue;
+    }
     if (!item.phone) {
       const reason = "No tiene un teléfono internacional válido";
       if (previous?.status !== "skipped" || previous.contentHash !== item.hash || previous.lastError !== reason) {
@@ -524,6 +551,203 @@ async function updateGoogleContact(
   }
 }
 
+async function restorePersonalGoogleContact(
+  organizationId: string,
+  contact: ContactRow,
+  state: SyncRow | undefined
+): Promise<"not_needed" | "restored" | "failed"> {
+  if (!state?.googleResourceName) return "not_needed";
+  try {
+    const client = await createGooglePeopleClient(organizationId);
+    if (!client) return "failed";
+    const current = await client.getContact(state.googleResourceName);
+    const originalName =
+      current.userDefined?.find(
+        (field) => field.key === `${CRM_FIELD_PREFIX}Nombre original`
+      )?.value?.trim() || contact.name.trim();
+    if (!originalName) return "failed";
+
+    const phoneNumbers = (current.phoneNumbers ?? [])
+      .filter((entry) => typeof entry.value === "string" && entry.value.trim())
+      .map((entry) => ({
+        value: entry.value!.trim(),
+        ...(typeof entry.type === "string" && entry.type
+          ? { type: entry.type }
+          : {}),
+      }));
+    const userDefined = (current.userDefined ?? [])
+      .filter(
+        (field) =>
+          typeof field.key === "string" &&
+          field.key.trim().length > 0 &&
+          typeof field.value === "string" &&
+          field.value.trim().length > 0 &&
+          !field.key.startsWith(CRM_FIELD_PREFIX)
+      )
+      .map(({ key, value }) => ({ key: key!, value: value! }));
+    const oldBiography = current.biographies?.[0]?.value ?? "";
+    const biography = googleContactBiography(oldBiography, null);
+
+    await waitForGoogleWrite(organizationId);
+    const restored = await client.updateContact({
+      resourceName: state.googleResourceName,
+      metadata: googleContactMetadataForUpdate(current),
+      names: [{ givenName: originalName }],
+      phoneNumbers,
+      biographies: biography ? [biography] : [],
+      userDefined,
+    });
+    await getDb()
+      .update(schema.googleContactsSync)
+      .set({
+        googleEtag: sourceEtag(restored) ?? sourceEtag(current),
+        updatedAt: new Date(),
+      })
+      .where(
+        scoped(
+          schema.googleContactsSync.organizationId,
+          organizationId,
+          eq(schema.googleContactsSync.id, state.id)
+        )
+      );
+    return "restored";
+  } catch (error) {
+    console.error(
+      "[google-contacts] no se pudo restaurar el nombre personal:",
+      error instanceof GooglePeopleError ? error.reason : "fallo interno"
+    );
+    return "failed";
+  }
+}
+
+export async function setContactGoogleSyncExclusion(
+  organizationId: string,
+  contactId: string,
+  excluded: boolean
+): Promise<{
+  contact: ContactRow;
+  googleNameRestoration: "not_needed" | "restored" | "failed";
+} | null> {
+  const db = getDb();
+  const [contact] = await db
+    .select()
+    .from(schema.contact)
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        organizationId,
+        eq(schema.contact.id, contactId)
+      )
+    )
+    .limit(1);
+  if (!contact || contact.isGroup) return null;
+
+  if (excluded) {
+    if (!contact.excludeFromGoogleSync) {
+      await db
+        .update(schema.contact)
+        .set({ excludeFromGoogleSync: true, updatedAt: new Date() })
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            eq(schema.contact.id, contactId)
+          )
+        );
+    }
+    const syncFinished = await waitForContactSync(organizationId, contactId);
+    const [currentContact] = await db
+      .select()
+      .from(schema.contact)
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          organizationId,
+          eq(schema.contact.id, contactId)
+        )
+      )
+      .limit(1);
+    if (!currentContact) return null;
+    await saveSkipped(
+      organizationId,
+      projectionFor({ ...currentContact, excludeFromGoogleSync: true }),
+      PERSONAL_EXCLUSION_REASON
+    );
+    await compactSuccessfulContactNumbers(organizationId);
+    const [updatedContact] = await db
+      .select()
+      .from(schema.contact)
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          organizationId,
+          eq(schema.contact.id, contactId)
+        )
+      )
+      .limit(1);
+    if (!updatedContact) return null;
+    await enqueueGoogleContactsChanges(organizationId);
+    const [state] = await db
+      .select()
+      .from(schema.googleContactsSync)
+      .where(
+        scoped(
+          schema.googleContactsSync.organizationId,
+          organizationId,
+          eq(schema.googleContactsSync.contactId, contactId)
+        )
+      )
+      .limit(1);
+    const googleNameRestoration = !syncFinished && state?.googleResourceName
+      ? "failed"
+      : await restorePersonalGoogleContact(organizationId, updatedContact, state);
+    return { contact: updatedContact, googleNameRestoration };
+  }
+
+  if (contact.excludeFromGoogleSync) {
+    await db
+      .update(schema.contact)
+      .set({ excludeFromGoogleSync: false, updatedAt: new Date() })
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          organizationId,
+          eq(schema.contact.id, contactId)
+        )
+      );
+    await db
+      .update(schema.googleContactsSync)
+      .set({
+        status: "pending",
+        lastError: null,
+        retryAt: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        scoped(
+          schema.googleContactsSync.organizationId,
+          organizationId,
+          eq(schema.googleContactsSync.contactId, contactId)
+        )
+      );
+  }
+  await enqueueGoogleContactsChanges(organizationId);
+  const [updatedContact] = await db
+    .select()
+    .from(schema.contact)
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        organizationId,
+        eq(schema.contact.id, contactId)
+      )
+    )
+    .limit(1);
+  return updatedContact
+    ? { contact: updatedContact, googleNameRestoration: "not_needed" }
+    : null;
+}
+
 function safeErrorMessage(error: unknown): string {
   if (!(error instanceof GooglePeopleError)) return "Fallo temporal de sincronización";
   if (error.status === 401 || error.status === 403) return "Google requiere reconectar la cuenta";
@@ -612,6 +836,7 @@ async function listPending(organizationId: string, limit: number) {
         organizationId,
         eq(schema.contact.organizationId, organizationId),
         eq(schema.contact.isGroup, false),
+        eq(schema.contact.excludeFromGoogleSync, false),
         eq(schema.googleContactsSync.status, "pending")
       )
     )
@@ -673,17 +898,41 @@ export async function processGoogleContactsBatch(
     const result = { ...zero };
     let credentialFailed = false;
 
-    for (const { state, contact } of pending) {
+    for (const { state, contact: queuedContact } of pending) {
       result.processed++;
-      let projection = projectionFor(contact);
-      if (!projection.phone) {
-        await setSkipped(state, projection, "No tiene un teléfono internacional válido");
-        result.skipped++;
-        continue;
-      }
-
+      const syncKey = contactSyncKey(organizationId, queuedContact.id);
+      inFlightContactSync.add(syncKey);
       let googleResourceName = state.googleResourceName;
       try {
+        const [latestContact] = await getDb()
+          .select()
+          .from(schema.contact)
+          .where(
+            scoped(
+              schema.contact.organizationId,
+              organizationId,
+              eq(schema.contact.id, queuedContact.id)
+            )
+          )
+          .limit(1);
+        if (!latestContact) continue;
+        const contact = latestContact;
+        if (contact.excludeFromGoogleSync) {
+          await saveSkipped(
+            organizationId,
+            projectionFor(contact),
+            PERSONAL_EXCLUSION_REASON
+          );
+          result.skipped++;
+          continue;
+        }
+        let projection = projectionFor(contact);
+        if (!projection.phone) {
+          await setSkipped(state, projection, "No tiene un teléfono internacional válido");
+          result.skipped++;
+          continue;
+        }
+
         let current: GooglePerson | null = null;
         if (state.googleResourceName) {
           try {
@@ -727,6 +976,36 @@ export async function processGoogleContactsBatch(
         }
 
         let finalPerson = current;
+        const [latestAfterGoogleWrite] = await getDb()
+          .select()
+          .from(schema.contact)
+          .where(
+            scoped(
+              schema.contact.organizationId,
+              organizationId,
+              eq(schema.contact.id, contact.id)
+            )
+          )
+          .limit(1);
+        if (latestAfterGoogleWrite?.excludeFromGoogleSync) {
+          await setSynced(state, finalPerson, projection);
+          if (finalPerson.resourceName) {
+            mappedResourceNames.set(finalPerson.resourceName, contact.id);
+          }
+          await saveSkipped(
+            organizationId,
+            projectionFor(latestAfterGoogleWrite),
+            PERSONAL_EXCLUSION_REASON
+          );
+          await compactSuccessfulContactNumbers(organizationId);
+          await restorePersonalGoogleContact(organizationId, latestAfterGoogleWrite, {
+            ...state,
+            googleResourceName: finalPerson.resourceName ?? googleResourceName,
+          });
+          result.skipped++;
+          continue;
+        }
+
         const numberIsAssigned = contact.isReseller
           ? contact.resellerNumber !== null
           : contact.clientNumber !== null;
@@ -746,7 +1025,7 @@ export async function processGoogleContactsBatch(
         if (created) result.created++;
         else result.updated++;
       } catch (error) {
-        await setError(state, error, contact.id, googleResourceName);
+        await setError(state, error, queuedContact.id, googleResourceName);
         result.errors++;
         if (error instanceof GooglePeopleError) {
           if (error.status === 401 || error.status === 403) {
@@ -762,6 +1041,8 @@ export async function processGoogleContactsBatch(
           // restantes siguen pendientes y se retoman en la siguiente revisión.
           break;
         }
+      } finally {
+        inFlightContactSync.delete(syncKey);
       }
     }
     if (result.processed > 0 && !credentialFailed) {
@@ -787,9 +1068,12 @@ export async function googleContactsSyncSummary(organizationId: string) {
     .from(schema.googleContactsSync)
     .where(scoped(schema.googleContactsSync.organizationId, organizationId));
   const counts = { pending: 0, synced: 0, skipped: 0, error: 0 };
+  let total = 0;
   let latestError: string | null = null;
   let transientErrors = 0;
   for (const row of rows) {
+    if (row.lastError === PERSONAL_EXCLUSION_REASON) continue;
+    total++;
     counts[row.status]++;
     if (row.status === "error" && row.lastError) {
       latestError = row.lastError;
@@ -802,7 +1086,7 @@ export async function googleContactsSyncSummary(organizationId: string) {
       }
     }
   }
-  return { ...counts, total: rows.length, latestError, transientErrors };
+  return { ...counts, total, latestError, transientErrors };
 }
 
 async function processAllPendingGoogleContacts(organizationId: string): Promise<void> {

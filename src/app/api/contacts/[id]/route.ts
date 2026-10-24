@@ -11,6 +11,9 @@ import {
 import { upsertFicha } from "@/server/bot/ficha";
 import { pauseConversations } from "@/server/contacts-import";
 import { cuentaComoAnuncio } from "@/lib/anuncios";
+import { canConfigure } from "@/lib/auth/roles";
+import { googleContactsEnabled } from "@/server/google-contacts/flag";
+import { setContactGoogleSyncExclusion } from "@/server/google-contacts/sync";
 import {
   anuncioDelContacto,
   repararImagenSiFalta,
@@ -54,6 +57,8 @@ const patchSchema = z.object({
   /** 027 — El agente no le responde a esta persona; se lleva a su conversación. */
   aiPaused: z.boolean().optional(),
   archived: z.boolean().optional(),
+  /** 055 — No migrar el contacto personal a Google ni asignarle consecutivo. */
+  excludeFromGoogleSync: z.boolean().optional(),
   /**
    * Parche de la ficha: solo las claves que cambian. `null` borra una clave.
    * No es un reemplazo — el agente sigue escribiendo mientras el dueño
@@ -67,6 +72,14 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   const { id } = await ctx.params;
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.response;
+  if (body.data.excludeFromGoogleSync !== undefined) {
+    if (!googleContactsEnabled()) {
+      return apiError(404, "feature_disabled", "Función desactivada");
+    }
+    if (!canConfigure(session.role)) {
+      return apiError(403, "forbidden", "Solo el propietario o administrador puede excluir contactos");
+    }
+  }
 
   // La ficha va por su propia puerta —la MISMA que usa el cerebro externo en
   // `PUT /api/bot/ficha`— para heredar el merge y las cotas. Escribirla aquí
@@ -121,7 +134,35 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     await pauseConversations(session.organizationId, [id], body.data.aiPaused);
   }
   const anuncio = await anuncioDelContacto(session.organizationId, id);
+  let googleNameRestoration:
+    | "not_needed"
+    | "restored"
+    | "failed"
+    | undefined;
+  if (body.data.excludeFromGoogleSync !== undefined) {
+    const result = await setContactGoogleSyncExclusion(
+      session.organizationId,
+      id,
+      body.data.excludeFromGoogleSync
+    );
+    if (!result) return apiError(404, "not_found", "Contacto no encontrado");
+    googleNameRestoration = result.googleNameRestoration;
+  }
+  const [latest] = body.data.excludeFromGoogleSync === undefined
+    ? [updated[0]]
+    : await db
+        .select()
+        .from(schema.contact)
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            session.organizationId,
+            eq(schema.contact.id, id)
+          )
+        )
+        .limit(1);
   return Response.json({
-    contact: serializeContact(updated[0], null, null, cuentaComoAnuncio(anuncio)),
+    contact: serializeContact(latest ?? updated[0], null, null, cuentaComoAnuncio(anuncio)),
+    ...(googleNameRestoration !== undefined ? { googleNameRestoration } : {}),
   });
 });

@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.9.3 — Excluir contactos personales de Google
+
+- Permite marcar contactos personales para que no se copien a Google ni al CSV,
+  y para que no consuman consecutivos de cliente o revendedor.
+- Libera y compacta consecutivos al excluir; al volver a incluir, solo asigna
+  número después de confirmar la sincronización.
+- Si el contacto ya se copió, restaura el nombre original disponible en el CRM
+  y retira los campos agregados por Strbx CRM sin borrar la persona de Google.
+
 ## 1.9.2 — Sesión persistente en Android
 
 - Añade al inicio de sesión la opción «Mantener sesión iniciada»; la sesión

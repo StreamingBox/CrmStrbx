@@ -10,6 +10,7 @@ export type GoogleExportContact = {
   isReseller?: boolean;
   resellerNumber?: number | null;
   isGroup: boolean;
+  excludeFromGoogleSync?: boolean;
 };
 
 const GOOGLE_CONTACT_HEADERS = [
@@ -71,7 +72,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 /** CSV con los nombres de columna de la plantilla de importación de Google. */
 export function googleContactsCsv(contacts: GoogleExportContact[]): string {
   const rows = contacts
-    .filter((contact) => !contact.isGroup)
+    .filter((contact) => !contact.isGroup && !contact.excludeFromGoogleSync)
     .map((contact) => {
       const label = googleContactLabel(contact);
       return [
