@@ -31,11 +31,20 @@ export function phoneCountryFlag(phone: string | null): string | null {
   return parseInternationalContactPhone(phone)?.countryFlag ?? null;
 }
 
-/** No infiere país para identidades de WhatsApp con JID (`@c.us`, `@lid`). */
+/**
+ * Obtiene la bandera del número conocido del contacto. WhatsApp añade un JID
+ * (`@c.us`) al identificador telefónico, pero eso no debe ocultar el teléfono
+ * que ya tenemos guardado. Si falta el campo `phone`, solo se recuperan JID
+ * numéricos de teléfono; los LID no revelan un país y no se deben adivinar.
+ */
 export function contactCountryFlag(
   phone: string | null,
   identity: string | null
 ): string | null {
-  if (identity?.includes("@")) return null;
-  return phoneCountryFlag(phone);
+  const storedPhoneFlag = phoneCountryFlag(phone);
+  if (storedPhoneFlag) return storedPhoneFlag;
+
+  if (!identity) return null;
+  const match = /^(\d{7,15})@(c\.us|s\.whatsapp\.net)$/.exec(identity);
+  return match ? phoneCountryFlag(match[1]!) : null;
 }

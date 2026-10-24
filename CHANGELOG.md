@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.10 — Bandera del país en Contactos
+
+- Muestra la bandera al final del renglón del teléfono del contacto.
+- Detecta el país desde el teléfono guardado aunque WhatsApp lo represente con
+  un JID numérico (`@c.us` o `@s.whatsapp.net`); no infiere país desde LID.
+
 ## 1.10.9 — Actualización de la app Android
 
 - Publica el APK con `versionCode` 6 y la firma existente para permitir actualizar

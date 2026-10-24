@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
 import { ContactNumberLabel } from "@/components/contact-number-label";
+import { CountryFlag } from "@/components/country-flag";
 import { formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -300,7 +301,7 @@ export function ContactsClient({
                     <span className="truncate text-sm font-medium">
                       <ContactNumberLabel
                         clientNumber={c.clientNumber}
-                        countryFlag={c.countryFlag}
+                        countryFlag={null}
                         name={c.name}
                         isReseller={c.isReseller}
                         resellerNumber={c.resellerNumber}
@@ -334,9 +335,12 @@ export function ContactsClient({
                       </Badge>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {c.clientNumber !== null ? `${c.name} · ` : ""}{formatPhone(c.phone)}
-                    {c.notes ? ` · ${c.notes.slice(0, 60)}` : ""}
+                  <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                    <span className="truncate">
+                      {c.clientNumber !== null ? `${c.name} · ` : ""}{formatPhone(c.phone)}
+                      {c.notes ? ` · ${c.notes.slice(0, 60)}` : ""}
+                    </span>
+                    <CountryFlag flag={c.countryFlag} />
                   </p>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
