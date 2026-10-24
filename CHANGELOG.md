@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.4 — Búsqueda de contactos compatible con MariaDB
+
+- Corrige la búsqueda por nombre, que fallaba al usar una función SQL no
+  disponible en MariaDB.
+- Permite buscar teléfonos en el campo de teléfono o en la identidad de
+  WhatsApp, y muestra errores de carga en vez de conservar resultados viejos.
+
 ## 1.10.3 — Ventas desde el chat, vencimientos y APK
 
 - Al confirmar una venta desde un chat, mueve el contacto a **Cliente** y

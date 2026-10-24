@@ -52,10 +52,12 @@ export function ContactsClient({
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<ContactDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   const [importando, setImportando] = useState(false);
   const [escribiendo, setEscribiendo] = useState<ContactDto | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const contactsRequestRef = useRef<AbortController | null>(null);
 
   // Mismo rescate que en la Bandeja: lo tecleado antes de que hidrate el JS
   // se perdía en silencio. Ver conversation-list.tsx.
@@ -74,12 +76,30 @@ export function ContactsClient({
   }, []);
 
   const refetch = useCallback(async () => {
+    contactsRequestRef.current?.abort();
+    const controller = new AbortController();
+    contactsRequestRef.current = controller;
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (stage !== "all") params.set("stage", stage);
     if (showArchived) params.set("archived", "true");
-    const res = await fetch(`/api/contacts?${params}`).catch(() => null);
-    if (!res?.ok) return;
+    setLoadError(null);
+    const res = await fetch(`/api/contacts?${params}`, {
+      signal: controller.signal,
+    }).catch(() => null);
+    if (controller.signal.aborted) return;
+    if (!res) {
+      setLoadError(
+        "No se pudo conectar para cargar los contactos. Inténtalo de nuevo."
+      );
+      return;
+    }
+    if (!res.ok) {
+      setLoadError(
+        `No se pudieron cargar los contactos (error ${res.status}). Inténtalo de nuevo.`
+      );
+      return;
+    }
     const data = (await res.json()) as { contacts: ContactDto[] };
     // A quién llamar primero: alta arriba, sin prioridad al final. El orden lo
     // decide esta lista, no el servidor, porque es una preferencia de trabajo y
@@ -89,12 +109,16 @@ export function ContactsClient({
         (a, b) => priorityRank(a.priority ?? null) - priorityRank(b.priority ?? null)
       )
     );
+    setLoadError(null);
   }, [query, stage, showArchived]);
 
   useEffect(() => {
+    contactsRequestRef.current?.abort();
     const t = setTimeout(() => void refetch(), 250);
     return () => clearTimeout(t);
   }, [refetch]);
+
+  useEffect(() => () => contactsRequestRef.current?.abort(), []);
 
   async function patch(
     id: string,
@@ -229,6 +253,14 @@ export function ContactsClient({
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {googleContactsRedirectUri && (
           <GoogleContactsSync redirectUri={googleContactsRedirectUri} />
+        )}
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {loadError}
+          </div>
         )}
         {contacts.length === 0 ? (
           query.trim() || stage !== "all" ? (
