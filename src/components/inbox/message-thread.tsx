@@ -2,6 +2,7 @@
 import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   Check,
@@ -18,6 +19,7 @@ import {
   Sticker,
   Sparkles,
   UserRound,
+  X,
 } from "lucide-react";
 import type { MessageDto, MessageMediaDto } from "@/lib/types";
 import {
@@ -58,7 +60,10 @@ type ContactPayload = {
 };
 
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
-function MediaBlock({ media }: { media: MessageMediaDto }) {
+function MediaBlock({ media, onImageOpen }: {
+  media: MessageMediaDto;
+  onImageOpen: (src: string, alt: string) => void;
+}) {
   const [retrying, setRetrying] = useState(false);
   const [recovered, setRecovered] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -150,20 +155,24 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
   }
 
   if (media.kind === "image" || media.kind === "sticker") {
+    const alt = media.caption ?? mediaLabel(media.kind);
     return (
-      <a
-        href={src} target="_blank" rel="noreferrer noopener" title={media.kind === "sticker" ? "Ver sticker" : "Ver completa"}
-        className={cn("block max-w-full overflow-hidden rounded-md", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
+      <button
+        type="button"
+        onClick={() => onImageOpen(src, alt)}
+        aria-label={media.kind === "sticker" ? "Ampliar sticker" : "Ampliar imagen"}
+        title={media.kind === "sticker" ? "Ver sticker" : "Ver imagen"}
+        className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-md p-0 text-left", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
-          alt={media.caption ?? mediaLabel(media.kind)}
+          alt={alt}
           className="block h-full w-full object-contain"
           loading="lazy"
           onError={() => setImageError(true)}
         />
-      </a>
+      </button>
     );
   }
   if (media.kind === "video") {
@@ -242,6 +251,8 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [reactionLoading, setReactionLoading] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [reactionError, setReactionError] = useState<string | null>(null);
+  const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
+  const imageCloseButtonRef = useRef<HTMLButtonElement>(null);
   const [actionMessageId, setActionMessageId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
@@ -249,6 +260,28 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
   const firstMessageId = visibleMessages[0]?.id;
   const olderAnchorRef = useRef<{ offset: number; firstId?: string } | null>(null);
+
+  useEffect(() => {
+    if (!imagePreview) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setImagePreview(null);
+    };
+    document.addEventListener("keydown", closeOnEscape, true);
+    imageCloseButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape, true);
+      previousFocus?.focus();
+    };
+  }, [imagePreview]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 15_000);
@@ -380,6 +413,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   }, [scrollToLatest]);
 
   return (
+    <>
     <div
       ref={scrollRef}
       aria-label="Mensajes de la conversación"
@@ -491,7 +525,10 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                 )}
                 {m.media ? (
                   <span className="block">
-                    <MediaBlock media={m.media} />
+                    <MediaBlock
+                      media={m.media}
+                      onImageOpen={(src, alt) => setImagePreview({ src, alt })}
+                    />
                     {m.media.kind !== "sticker" && m.media.caption && (
                       <span className="mt-1 block whitespace-pre-wrap break-words">
                         <WhatsAppText text={m.media.caption} />
@@ -712,5 +749,39 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         })}
       </div>
     </div>
+    {imagePreview && typeof document !== "undefined" && createPortal(
+      <div
+        className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-3 sm:p-8"
+        onClick={() => setImagePreview(null)}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista ampliada de imagen"
+          className="relative flex h-full w-full items-center justify-center"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            ref={imageCloseButtonRef}
+            type="button"
+            aria-label="Cerrar imagen"
+            title="Cerrar"
+            onClick={() => setImagePreview(null)}
+            className="absolute right-0 top-0 z-10 rounded-full bg-black/60 p-2 text-white transition-colors hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <X className="h-6 w-6" strokeWidth={2} />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={imagePreview.src}
+            alt={imagePreview.alt}
+            className="max-h-[calc(100dvh-2rem)] max-w-[min(94vw,90rem)] select-none object-contain sm:max-h-[calc(100dvh-4rem)]"
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
   );
 }
