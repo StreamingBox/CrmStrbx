@@ -1,6 +1,6 @@
 {
   "name": "strbx-crm",
-  "version": "1.10.2",
+  "version": "1.10.3",
   "description": "Strbx CRM de WhatsApp self-hosted con bandeja, pipeline y sesiones WhatsApp Web",
   "license": "MIT",
   "type": "module",
@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node --env-file=.env scripts/e2e-selftest.mjs",
+    "test:e2e:ventas": "node --env-file=.env.e2e-058 scripts/e2e-chat-sale-reminders.mjs",
     "test:e2e:calendario": "node --env-file=.env scripts/e2e-calendario.mjs",
     "test:e2e:resultados": "node --env-file=.env scripts/e2e-resultados.mjs",
     "eval:silencios": "esbuild scripts/eval-silencios.ts --bundle --platform=node --format=esm --outfile=.tmp-eval-silencios.mjs --alias:@=./src --log-level=warning && node --env-file=.env .tmp-eval-silencios.mjs",

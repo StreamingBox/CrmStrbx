@@ -11,6 +11,7 @@ export async function register(): Promise<void> {
       encryptLegacySecrets,
       resumeDispatch,
       startGoogleContactsSyncWorker,
+      startSalesReminderWorkerIfEnabled,
     } =
       await import("./instrumentation-node");
     await checkMediaDir();
@@ -18,5 +19,6 @@ export async function register(): Promise<void> {
     await encryptLegacySecrets();
     resumeDispatch();
     startGoogleContactsSyncWorker();
+    startSalesReminderWorkerIfEnabled();
   }
 }

@@ -1,0 +1,295 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { newId } from "@/lib/db/ids";
+import { scoped } from "@/lib/db/tenant";
+import { moveLeadToStage } from "@/server/leads/stage-history";
+import { createLeadForContact } from "@/server/inbox/lead-activity";
+import { publish } from "@/server/events/bus";
+import { saleReminderDates } from "@/server/sales-reminders/dates";
+import { usesWhatsappWeb } from "@/server/whatsapp/transport";
+import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
+
+export type ChatSaleRegistration = {
+  organizationId: string;
+  actorUserId: string;
+  conversationId: string;
+  orderId: number;
+  orderCode: string;
+  items: Array<{
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    platformName: string;
+    durationDays: number;
+  }>;
+};
+
+export type ChatSaleRegistrationResult =
+  | {
+      ok: true;
+      registered: number;
+      leadMoved: boolean;
+      leadReason?: "lead_unavailable" | "client_stage_unavailable";
+      reminders: Array<{
+        subscriptionId: number;
+        remindOn: string;
+        expiresOn: string;
+      }>;
+    }
+  | { ok: false; reason: "conversation_not_found" | "sale_conflict" };
+
+export async function registerChatSale(
+  input: ChatSaleRegistration
+): Promise<ChatSaleRegistrationResult> {
+  const db = getDb();
+  const [conversation] = await db
+    .select({
+      id: schema.conversation.id,
+      contactId: schema.conversation.contactId,
+      isTest: schema.conversation.isTest,
+      channel: schema.conversation.channel,
+      isGroup: schema.contact.isGroup,
+      whatsappWebAccountId: schema.conversation.whatsappWebAccountId,
+    })
+    .from(schema.conversation)
+    .innerJoin(
+      schema.contact,
+      and(
+        eq(schema.contact.id, schema.conversation.contactId),
+        eq(schema.contact.organizationId, schema.conversation.organizationId)
+      )
+    )
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        input.organizationId,
+        eq(schema.conversation.id, input.conversationId),
+        eq(schema.conversation.channel, "whatsapp"),
+        eq(schema.conversation.isTest, false)
+      )
+    )
+    .limit(1);
+
+  if (!conversation || conversation.isTest || conversation.isGroup) {
+    return { ok: false, reason: "conversation_not_found" };
+  }
+
+  const soldAt = new Date();
+  const sourceWhatsappWebAccountId = usesWhatsappWeb()
+    ? conversation.whatsappWebAccountId
+    : null;
+  const sourcePhoneNumberId = usesWhatsappWeb()
+    ? null
+    : await getPhoneNumberIdByOrg(input.organizationId);
+  const scheduled = input.items.map((item) => ({
+    ...item,
+    ...saleReminderDates(soldAt, item.durationDays),
+  }));
+  const subscriptionIds = scheduled.map((item) => item.subscriptionId);
+  const createdAt = new Date();
+
+  const registration = await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({
+        subscriptionId: schema.saleReminder.subscriptionId,
+        conversationId: schema.saleReminder.conversationId,
+        sourceWhatsappWebAccountId: schema.saleReminder.sourceWhatsappWebAccountId,
+        sourcePhoneNumberId: schema.saleReminder.sourcePhoneNumberId,
+        orderId: schema.saleReminder.orderId,
+      })
+      .from(schema.saleReminder)
+      .where(
+        scoped(
+          schema.saleReminder.organizationId,
+          input.organizationId,
+          inArray(schema.saleReminder.subscriptionId, subscriptionIds)
+        )
+      );
+
+    if (
+      existing.some(
+        (row) =>
+          row.conversationId !== input.conversationId ||
+          row.orderId !== input.orderId ||
+          row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+          row.sourcePhoneNumberId !== sourcePhoneNumberId
+      )
+    ) {
+      return { ok: false as const, reason: "sale_conflict" as const };
+    }
+
+    await tx
+      .insert(schema.saleReminder)
+      .values(
+        scheduled.map((item) => ({
+          id: newId("saleReminder"),
+          organizationId: input.organizationId,
+          conversationId: input.conversationId,
+          sourceWhatsappWebAccountId,
+          sourcePhoneNumberId,
+          orderId: input.orderId,
+          orderCode: input.orderCode,
+          subscriptionId: item.subscriptionId,
+          accountId: item.accountId,
+          platformPriceId: item.platformPriceId,
+          platformName: item.platformName,
+          durationDays: item.durationDays,
+          soldOn: item.soldOn,
+          expiresOn: item.expiresOn,
+          remindOn: item.remindOn,
+          status: "pending" as const,
+          createdAt,
+          updatedAt: createdAt,
+        }))
+      )
+      .onDuplicateKeyUpdate({ set: { updatedAt: createdAt } });
+
+    const stored = await tx
+      .select({
+        subscriptionId: schema.saleReminder.subscriptionId,
+        conversationId: schema.saleReminder.conversationId,
+        sourceWhatsappWebAccountId: schema.saleReminder.sourceWhatsappWebAccountId,
+        sourcePhoneNumberId: schema.saleReminder.sourcePhoneNumberId,
+        orderId: schema.saleReminder.orderId,
+        remindOn: schema.saleReminder.remindOn,
+        expiresOn: schema.saleReminder.expiresOn,
+      })
+      .from(schema.saleReminder)
+      .where(
+        scoped(
+          schema.saleReminder.organizationId,
+          input.organizationId,
+          inArray(schema.saleReminder.subscriptionId, subscriptionIds)
+        )
+      );
+
+    if (
+      stored.length !== scheduled.length ||
+      stored.some(
+        (row) =>
+          row.conversationId !== input.conversationId ||
+          row.orderId !== input.orderId ||
+          row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+          row.sourcePhoneNumberId !== sourcePhoneNumberId
+      )
+    ) {
+      return { ok: false as const, reason: "sale_conflict" as const };
+    }
+
+    return {
+      ok: true as const,
+      inserted: scheduled.length - existing.length,
+      reminders: stored.map(({ subscriptionId, remindOn, expiresOn }) => ({
+        subscriptionId,
+        remindOn,
+        expiresOn,
+      })),
+    };
+  });
+
+  if (!registration.ok) return registration;
+
+  let [lead] = await db
+    .select({ id: schema.lead.id, stageId: schema.lead.stageId })
+    .from(schema.lead)
+    .where(
+      scoped(
+        schema.lead.organizationId,
+        input.organizationId,
+        eq(schema.lead.contactId, conversation.contactId)
+      )
+    )
+    .limit(1);
+  if (lead) {
+    await db
+      .update(schema.lead)
+      .set({ lastActivityAt: soldAt, updatedAt: new Date() })
+      .where(
+        scoped(
+          schema.lead.organizationId,
+          input.organizationId,
+          eq(schema.lead.id, lead.id)
+        )
+      );
+  } else {
+    // El chat puede existir desde antes de que se haya creado el lead.
+    await createLeadForContact({
+      organizationId: input.organizationId,
+      contactId: conversation.contactId,
+      at: soldAt,
+      source: "sistema",
+      actorUserId: input.actorUserId,
+    });
+    [lead] = await db
+      .select({ id: schema.lead.id, stageId: schema.lead.stageId })
+      .from(schema.lead)
+      .where(
+        scoped(
+          schema.lead.organizationId,
+          input.organizationId,
+          eq(schema.lead.contactId, conversation.contactId)
+        )
+      )
+      .limit(1);
+  }
+  if (!lead) {
+    return {
+      ok: true,
+      registered: registration.inserted,
+      leadMoved: false,
+      leadReason: "lead_unavailable",
+      reminders: registration.reminders,
+    };
+  }
+
+  const stages = await db
+    .select({ id: schema.pipelineStage.id, name: schema.pipelineStage.name, kind: schema.pipelineStage.kind })
+    .from(schema.pipelineStage)
+    .where(scoped(schema.pipelineStage.organizationId, input.organizationId))
+    .orderBy(asc(schema.pipelineStage.position));
+  const clientStage =
+    stages.find(
+      (stage) =>
+        stage.kind !== "lost" && stage.name.trim().toLocaleLowerCase("es") === "cliente"
+    ) ??
+    stages.find((stage) => stage.kind === "won");
+
+  if (!clientStage) {
+    return {
+      ok: true,
+      registered: registration.inserted,
+      leadMoved: false,
+      leadReason: "client_stage_unavailable",
+      reminders: registration.reminders,
+    };
+  }
+
+  const moved = await moveLeadToStage({
+    organizationId: input.organizationId,
+    leadId: lead.id,
+    toStageId: clientStage.id,
+    actorUserId: input.actorUserId,
+    source: "sistema",
+  });
+  if (!moved.ok) {
+    return {
+      ok: true,
+      registered: registration.inserted,
+      leadMoved: false,
+      leadReason: "lead_unavailable",
+      reminders: registration.reminders,
+    };
+  }
+
+  publish(input.organizationId, {
+    type: "conversation.updated",
+    data: { conversation: { id: conversation.id } },
+  });
+
+  return {
+    ok: true,
+    registered: registration.inserted,
+    leadMoved: true,
+    reminders: registration.reminders,
+  };
+}

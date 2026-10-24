@@ -2,6 +2,21 @@ plugins {
     id 'com.android.application'
 }
 
+def firebaseValue = { String name ->
+    providers.gradleProperty(name)
+            .orElse(providers.environmentVariable(name))
+            .getOrElse("")
+}
+def firebaseApiKey = firebaseValue("FIREBASE_API_KEY")
+def firebaseAppId = firebaseValue("FIREBASE_APP_ID")
+def firebaseProjectId = firebaseValue("FIREBASE_PROJECT_ID")
+def firebaseSenderId = firebaseValue("FIREBASE_SENDER_ID")
+def firebaseConfigured = [firebaseApiKey, firebaseAppId, firebaseProjectId, firebaseSenderId]
+        .every { !it.trim().isEmpty() }
+def buildConfigString = { String value ->
+    '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+}
+
 android {
     namespace 'co.strbx.crm'
     compileSdk 36
@@ -15,7 +30,19 @@ android {
         applicationId 'co.strbx.crm'
         minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName '1.9.2'
+        versionCode 5
+        versionName '1.10.3'
+        buildConfigField 'boolean', 'FIREBASE_CONFIGURED', firebaseConfigured.toString()
+        buildConfigField 'String', 'FIREBASE_API_KEY', buildConfigString(firebaseApiKey)
+        buildConfigField 'String', 'FIREBASE_APP_ID', buildConfigString(firebaseAppId)
+        buildConfigField 'String', 'FIREBASE_PROJECT_ID', buildConfigString(firebaseProjectId)
+        buildConfigField 'String', 'FIREBASE_SENDER_ID', buildConfigString(firebaseSenderId)
     }
+
+    buildFeatures { buildConfig true }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:35.0.2')
+    implementation 'com.google.firebase:firebase-messaging'
 }

@@ -23,6 +23,7 @@ import {
 } from "@/server/attribution/referral";
 import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
+import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
@@ -540,6 +541,11 @@ export async function ingestManualOutboundMessage(input: {
         isGroup: contact.isGroup,
       },
     });
+    if (!contact.isGroup) {
+      void notifyAndroidDevices(input.organizationId, {
+        kind: "new_message",
+      }).catch(() => {});
+    }
   }
   publish(input.organizationId, {
     type: "conversation.updated",
@@ -780,6 +786,11 @@ export async function ingestInboundMessage(input: {
         isGroup: contact.isGroup,
       },
     });
+    if (!contact.isGroup) {
+      void notifyAndroidDevices(organizationId, {
+        kind: "new_message",
+      }).catch(() => {});
+    }
   }
   if (input.webReceivedAt !== undefined) {
     const eventToInboxMs = Date.now() - input.webReceivedAt;

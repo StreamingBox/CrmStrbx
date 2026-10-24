@@ -6,6 +6,7 @@ import { iniciarWorker, tanda } from "@/server/dispatch/worker";
 import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
 import { googleContactsEnabled } from "@/server/google-contacts/flag";
 import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync";
+import { startSalesReminderWorker } from "@/server/sales-reminders/worker";
 
 let googleContactsTimer: ReturnType<typeof setTimeout> | null = null;
 let googleContactsWorkerBusy = false;
@@ -143,4 +144,9 @@ export function startGoogleContactsSyncWorker(): void {
   };
   void run();
   console.log("[boot] sincronización automática CRM → Google Contacts activa");
+}
+
+/** 058 — Automatiza los recordatorios de vencimiento asociados a ventas. */
+export function startSalesReminderWorkerIfEnabled(): void {
+  startSalesReminderWorker();
 }
