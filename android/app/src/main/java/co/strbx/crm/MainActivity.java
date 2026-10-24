@@ -1,9 +1,11 @@
 package co.strbx.crm;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -21,13 +23,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.messaging.FirebaseMessaging;
+
 public final class MainActivity extends Activity {
     private static final String CRM_HOST = "crm.strbx.com.co";
     private static final String START_URL = "https://crm.strbx.com.co/login";
+    private static final String INBOX_URL = "https://crm.strbx.com.co/inbox";
+    private static final String OPEN_INBOX_ACTION = "co.strbx.crm.OPEN_INBOX";
     private static final String STATE_WEBVIEW = "crm-webview-state";
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private boolean permissionDialogShowing;
+    private boolean tokenRequestRunning;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,13 +52,28 @@ public final class MainActivity extends Activity {
         setContentView(webView);
         configureWebView();
 
-        if (savedInstanceState != null && savedInstanceState.getBundle(STATE_WEBVIEW) != null) {
+        if (openedFromNotification()) {
+            webView.loadUrl(INBOX_URL);
+        } else if (savedInstanceState != null && savedInstanceState.getBundle(STATE_WEBVIEW) != null) {
             Bundle webViewState = savedInstanceState.getBundle(STATE_WEBVIEW);
             if (webView.restoreState(webViewState) == null) {
                 webView.loadUrl(START_URL);
             }
         } else {
             webView.loadUrl(START_URL);
+        }
+    }
+
+    private boolean openedFromNotification() {
+        return getIntent() != null && OPEN_INBOX_ACTION.equals(getIntent().getAction());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (OPEN_INBOX_ACTION.equals(intent.getAction()) && webView != null) {
+            webView.loadUrl(INBOX_URL);
         }
     }
 
@@ -101,6 +126,12 @@ public final class MainActivity extends Activity {
                             Toast.LENGTH_LONG).show();
                 }
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                syncNotificationsForAuthenticatedPage(url);
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -132,6 +163,80 @@ public final class MainActivity extends Activity {
     }
 
     private static final int FILE_CHOOSER_REQUEST = 1301;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 1402;
+
+    private void syncNotificationsForAuthenticatedPage(String url) {
+        if (!BuildConfig.FIREBASE_CONFIGURED) return;
+        Uri uri = Uri.parse(url);
+        if (!isCrmOrigin(uri) || "/login".equals(uri.getPath())) return;
+        CrmMessagingService.createChannels(this);
+
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            if (permissionDialogShowing) return;
+            boolean alreadyAsked = getPreferences(MODE_PRIVATE)
+                    .getBoolean("notification-permission-asked", false);
+            if (alreadyAsked) return;
+            permissionDialogShowing = true;
+            new AlertDialog.Builder(this)
+                    .setTitle("Activar notificaciones")
+                    .setMessage("Recibe un aviso cuando llegue un mensaje nuevo o se envíe un recordatorio de vencimiento.")
+                    .setNegativeButton("Ahora no", (dialog, which) -> {
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putBoolean("notification-permission-asked", true).apply();
+                        permissionDialogShowing = false;
+                    })
+                    .setPositiveButton("Continuar", (dialog, which) -> {
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putBoolean("notification-permission-asked", true).apply();
+                        permissionDialogShowing = false;
+                        requestPermissions(
+                                new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                                NOTIFICATION_PERMISSION_REQUEST);
+                    })
+                    .setOnCancelListener(dialog -> permissionDialogShowing = false)
+                    .show();
+            return;
+        }
+        registerPushToken();
+    }
+
+    private void registerPushToken() {
+        if (!BuildConfig.FIREBASE_CONFIGURED || tokenRequestRunning) return;
+        tokenRequestRunning = true;
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this, new FirebaseOptions.Builder()
+                        .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                        .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                        .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                        .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)
+                        .build());
+            }
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                tokenRequestRunning = false;
+                return;
+            }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                tokenRequestRunning = false;
+                if (task.isSuccessful()) PushRegistration.sync(task.getResult());
+            });
+        } catch (RuntimeException exception) {
+            tokenRequestRunning = false;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            registerPushToken();
+        }
+    }
 
     private boolean routeNavigation(Uri uri) {
         String scheme = uri.getScheme();
@@ -229,6 +334,14 @@ public final class MainActivity extends Activity {
         // Android suspenda o recupere el proceso de la app.
         CookieManager.getInstance().flush();
         super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null && webView.getUrl() != null) {
+            syncNotificationsForAuthenticatedPage(webView.getUrl());
+        }
     }
 
     @Override

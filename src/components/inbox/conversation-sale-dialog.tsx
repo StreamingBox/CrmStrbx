@@ -40,6 +40,17 @@ import { isAuthorizedSalesOperator } from "@/lib/streaming-box-sales/operator";
 
 type Phase = "idle" | "loading" | "ready" | "signed-out" | "forbidden" | "wrong-account" | "error";
 type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
+type SaleRegistrationPayload = {
+  orderId: number;
+  orderCode: string;
+  items: Array<{
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    platformName: string;
+    durationDays: number;
+  }>;
+};
 
 function active(value: unknown, status?: string) {
   if (value !== undefined) return value === true || value === 1 || value === "1" || value === "active";
@@ -104,6 +115,10 @@ export function ConversationSaleDialog({
   const [saleError, setSaleError] = useState("");
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
+  const [saleRegistrationPayload, setSaleRegistrationPayload] = useState<SaleRegistrationPayload | null>(null);
+  const [saleRegistrationError, setSaleRegistrationError] = useState("");
+  const [saleRegistrationBusy, setSaleRegistrationBusy] = useState(false);
+  const [saleRegistrationSummary, setSaleRegistrationSummary] = useState<{ reminders: number } | null>(null);
   const [deliveryBusy, setDeliveryBusy] = useState(false);
   const [deliveryError, setDeliveryError] = useState("");
   const [deliveryMayHaveBeenSent, setDeliveryMayHaveBeenSent] = useState(false);
@@ -327,6 +342,13 @@ export function ConversationSaleDialog({
         operator.id
       );
       setSaleResult(result);
+      const registrationPayload = buildSaleRegistrationPayload(result, cart);
+      setSaleRegistrationPayload(registrationPayload);
+      if (!registrationPayload) {
+        setSaleRegistrationError("La venta se confirmó, pero Streaming Box no devolvió los datos de suscripción para registrar el seguimiento. No repitas la venta; revisa el pedido y contacta soporte.");
+        return;
+      }
+      if (!(await registerConfirmedSale(registrationPayload))) return;
       if (!result.deliveryMessage?.trim()) {
         setDeliveryUnavailable(true);
         setDeliveryError("La venta sí se registró, pero Streaming Box no devolvió el texto de entrega. No repitas la venta; consulta el pedido en Streaming Box.");
@@ -343,6 +365,90 @@ export function ConversationSaleDialog({
       );
       setSaleOutcomeUnknown(uncertain);
       if (status === 401) setPhase("signed-out");
+    } finally {
+      setSaleBusy(false);
+    }
+  }
+
+  function buildSaleRegistrationPayload(
+    result: StreamingBoxSaleResult,
+    selectedCart: SaleCartLine[]
+  ): SaleRegistrationPayload | null {
+    if (!Number.isSafeInteger(result.orderId) || result.orderId <= 0 || !result.orderCode?.trim()) {
+      return null;
+    }
+    const singleCartLine = selectedCart.length === 1 ? selectedCart[0] : null;
+    const soldItems = result.items?.length
+      ? result.items
+      : result.subscriptionId && singleCartLine
+        ? [{
+            subscriptionId: result.subscriptionId,
+            accountId: singleCartLine.account.id,
+            platformPriceId: singleCartLine.price.id,
+            deliveredPlatformName: result.deliveredPlatformName ?? singleCartLine.platform.name,
+          }]
+        : [];
+    const items = soldItems.map((sold, index): SaleRegistrationPayload["items"][number] | null => {
+      const cartLine = selectedCart.find((line) => line.account.id === sold.accountId)
+        ?? selectedCart.find((line) => line.price.id === sold.platformPriceId)
+        ?? (selectedCart.length === soldItems.length ? selectedCart[index] : undefined);
+      if (!cartLine || !Number.isSafeInteger(sold.subscriptionId) || sold.subscriptionId <= 0) return null;
+      return {
+        subscriptionId: sold.subscriptionId,
+        accountId: sold.accountId,
+        platformPriceId: sold.platformPriceId,
+        platformName: sold.deliveredPlatformName || cartLine.platform.name,
+        durationDays: cartLine.price.days,
+      };
+    });
+    const completeItems = items.filter(
+      (item): item is SaleRegistrationPayload["items"][number] => item !== null
+    );
+    if (completeItems.length !== selectedCart.length) return null;
+    return { orderId: result.orderId, orderCode: result.orderCode.trim(), items: completeItems };
+  }
+
+  async function registerConfirmedSale(payload: SaleRegistrationPayload): Promise<boolean> {
+    setSaleRegistrationBusy(true);
+    setSaleRegistrationError("");
+    try {
+      const response = await fetch(`/api/conversations/${conversation.id}/sales`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => null) as {
+        leadMoved?: boolean;
+        reminders?: unknown[];
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        setSaleRegistrationError(data?.error?.message ?? "La venta quedó hecha en Streaming Box, pero el CRM no pudo registrar el cliente y su recordatorio. No repitas la venta.");
+        return false;
+      }
+      if (!data?.leadMoved) {
+        setSaleRegistrationError("La venta quedó registrada, pero el CRM no pudo mover el chat a Cliente. Puedes reintentar el registro sin volver a cobrar.");
+        return false;
+      }
+      setSaleRegistrationSummary({ reminders: data.reminders?.length ?? payload.items.length });
+      setSaleRegistrationError("");
+      return true;
+    } catch {
+      setSaleRegistrationError("La venta quedó hecha, pero se perdió la conexión al registrar el seguimiento. No repitas la venta; reintenta solo el registro del CRM.");
+      return false;
+    } finally {
+      setSaleRegistrationBusy(false);
+    }
+  }
+
+  async function retrySaleRegistration() {
+    if (!saleRegistrationPayload || saleRegistrationBusy || saleBusy) return;
+    setSaleBusy(true);
+    try {
+      const registered = await registerConfirmedSale(saleRegistrationPayload);
+      if (registered && saleResult?.deliveryMessage?.trim()) {
+        await sendDelivery(saleResult.deliveryMessage);
+      }
     } finally {
       setSaleBusy(false);
     }
@@ -762,6 +868,28 @@ export function ConversationSaleDialog({
                 ))}
               </div>
             </div>
+            {saleRegistrationSummary && (
+              <p role="status" className="text-sm text-emerald-700">
+                Chat movido a Cliente. {saleRegistrationSummary.reminders} recordatorio(s) de vencimiento programado(s).
+              </p>
+            )}
+            {saleRegistrationError && (
+              <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p>{saleRegistrationError}</p>
+                {saleRegistrationPayload && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3"
+                    disabled={saleRegistrationBusy || saleBusy}
+                    onClick={() => void retrySaleRegistration()}
+                  >
+                    {saleRegistrationBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    Reintentar registro CRM
+                  </Button>
+                )}
+              </div>
+            )}
             {deliverySent ? (
               <div role="status" className="rounded-lg border border-emerald-600/40 p-3 text-sm">
                 <p className="font-semibold">Datos enviados a {title}</p>

@@ -51,6 +51,7 @@ completo del producto.**
 | `052-ventas-multiples-enlaces` | Ciclo completo | Pedido atómico de varios productos/plataformas de Streaming Box desde Ventas o un chat, con entrega agrupada y enlaces HTTP(S) tocables en mensajes |
 | `053-responder-editar-whatsapp-web` | Ciclo completo | Citar mensajes y editar textos propios de WhatsApp Web, con sincronización del CRM por SSE |
 | `054-borradores-por-conversacion` | Ligero | Conserva el texto sin enviar de cada chat al cambiar de conversación, solo en memoria de la Bandeja |
+| `058-ventas-recordatorios-notificaciones` | Ciclo completo | Mueve ventas confirmadas a Cliente, programa avisos de vencimiento por WhatsApp y prepara notificaciones Android push cifradas y opcionales |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

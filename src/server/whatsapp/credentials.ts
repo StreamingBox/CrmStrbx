@@ -72,6 +72,18 @@ export async function getCredentialsByOrg(
   return rows[0] ? toCredentials(rows[0]) : null;
 }
 
+/** Lee solo el ID de la línea para fijar el origen de recordatorios. */
+export async function getPhoneNumberIdByOrg(
+  organizationId: string
+): Promise<string | null> {
+  const rows = await getDb()
+    .select({ phoneNumberId: schema.metaCredentials.phoneNumberId })
+    .from(schema.metaCredentials)
+    .where(scoped(schema.metaCredentials.organizationId, organizationId))
+    .limit(1);
+  return rows[0]?.phoneNumberId ?? null;
+}
+
 export async function saveCredentials(input: {
   organizationId: string;
   wabaId: string;

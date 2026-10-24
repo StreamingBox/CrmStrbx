@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  date as mysqlDate,
   datetime as timestamp,
   index,
   int as integer,
@@ -597,6 +598,94 @@ export const conversationTagAssignment = mysqlTable(
     index("conversation_tag_assignment_org_tag_idx").on(
       t.organizationId,
       t.tagId
+    ),
+  ]
+);
+
+/** 058 — Programación idempotente de recordatorios para ventas del CRM. */
+export const saleReminder = mysqlTable(
+  "sale_reminder",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    /** Línea de WhatsApp Web que recibió el chat al confirmar la venta. */
+    sourceWhatsappWebAccountId: text("source_whatsapp_web_account_id"),
+    /** Línea de Cloud API que recibió el chat al confirmar la venta. */
+    sourcePhoneNumberId: text("source_phone_number_id"),
+    orderId: integer("order_id").notNull(),
+    orderCode: text("order_code").notNull(),
+    subscriptionId: integer("subscription_id").notNull(),
+    accountId: integer("account_id").notNull(),
+    platformPriceId: integer("platform_price_id").notNull(),
+    platformName: text("platform_name").notNull(),
+    durationDays: integer("duration_days").notNull(),
+    soldOn: mysqlDate("sold_on", { mode: "string" }).notNull(),
+    expiresOn: mysqlDate("expires_on", { mode: "string" }).notNull(),
+    remindOn: mysqlDate("remind_on", { mode: "string" }).notNull(),
+    status: text("status", {
+      enum: ["pending", "sending", "sent", "needs_review", "skipped"],
+    })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at"),
+    leaseUntil: timestamp("lease_until"),
+    attemptedAt: timestamp("attempted_at"),
+    sentAt: timestamp("sent_at"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("sale_reminder_org_subscription_uq").on(
+      t.organizationId,
+      t.subscriptionId
+    ),
+    index("sale_reminder_org_status_date_idx").on(
+      t.organizationId,
+      t.status,
+      t.remindOn,
+      t.nextAttemptAt
+    ),
+    index("sale_reminder_org_conv_date_idx").on(
+      t.organizationId,
+      t.conversationId,
+      t.expiresOn
+    ),
+  ]
+);
+
+/** 058 — Token FCM cifrado; nunca se almacena ni devuelve en claro. */
+export const pushDevice = mysqlTable(
+  "push_device",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    tokenCipher: text("token_cipher").notNull(),
+    tokenIv: text("token_iv").notNull(),
+    tokenTag: text("token_tag").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    lastSeenAt: timestamp("last_seen_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("push_device_token_hash_uq").on(t.tokenHash),
+    index("push_device_org_user_enabled_idx").on(
+      t.organizationId,
+      t.userId,
+      t.enabled
     ),
   ]
 );

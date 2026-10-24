@@ -71,6 +71,20 @@
       "when": 1792800039893,
       "tag": "0009_contact_personal_google_exclusion",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1792875318434,
+      "tag": "0010_sales_reminders_android_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1792876399050,
+      "tag": "0011_pin_sale_reminder_whatsapp_line",
+      "breakpoints": true
     }
   ]
 }

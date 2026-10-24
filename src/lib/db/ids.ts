@@ -44,6 +44,8 @@ const prefixes = {
   // Sesiones persistentes de WhatsApp Web
   whatsappWebAccount: "waweb",
   recycledContactNumber: "cnum",
+  saleReminder: "srem",
+  pushDevice: "pdev",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

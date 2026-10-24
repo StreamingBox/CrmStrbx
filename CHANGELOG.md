@@ -1,5 +1,15 @@
 # Cambios de Strbx CRM
 
+## 1.10.3 — Ventas desde el chat, vencimientos y APK
+
+- Al confirmar una venta desde un chat, mueve el contacto a **Cliente** y
+  programa un recordatorio de vencimiento por la misma conversación.
+- Evita duplicar el recordatorio cuando se reintenta el registro de una venta.
+- Añade soporte FCM opcional para notificaciones Android genéricas. Requiere
+  vincular Firebase en la VPS y compilar la APK con el mismo proyecto.
+- Actualiza la APK con el mismo certificado y un `versionCode` mayor para
+  permitir su actualización.
+
 ## 1.10.2 — Asignación automática de inventario en ventas por chat
 
 - Asigna al azar una cuenta de inventario y permite reemplazarla al elegir otra.
