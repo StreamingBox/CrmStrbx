@@ -10,9 +10,9 @@ describe("bandera del país del contacto", () => {
     expect(phoneCountryFlag("14155552671")).toBe("🇺🇸");
   });
 
-  it("omite la bandera si la identidad es un JID con @", () => {
-    expect(contactCountryFlag("573247700307", "573247700307@c.us")).toBeNull();
-    expect(contactCountryFlag("573247700307", "123456789@lid")).toBeNull();
+  it("usa el teléfono aunque la identidad sea un JID numérico y omite LID", () => {
+    expect(contactCountryFlag("573247700307", "573247700307@c.us")).toBe("🇨🇴");
+    expect(contactCountryFlag(null, "123456789@lid")).toBeNull();
   });
 
   it("mantiene la bandera para identidades sin @ y omite países desconocidos", () => {
