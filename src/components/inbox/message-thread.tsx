@@ -14,6 +14,7 @@ import {
   PencilLine,
   SmilePlus,
   Smartphone,
+  Sticker,
   Sparkles,
   UserRound,
 } from "lucide-react";
@@ -57,7 +58,12 @@ type ContactPayload = {
 
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
 function MediaBlock({ media }: { media: MessageMediaDto }) {
-  const src = `/api/media/${media.assetId}`;
+  const [retrying, setRetrying] = useState(false);
+  const [recovered, setRecovered] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const [retryError, setRetryError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const src = `/api/media/${media.assetId}${revision ? `?retry=${revision}` : ""}`;
 
   if (media.kind === "location") {
     const loc = (media.payload ?? {}) as LocationPayload;
@@ -120,14 +126,24 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
     );
   }
 
-  if (media.fetchStatus !== "available") {
+  if ((media.fetchStatus !== "available" && !recovered) || imageError) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-text-3">
-        <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />
+      <span className="inline-flex max-w-56 flex-wrap items-center gap-1.5 text-text-3">
+        {media.kind === "sticker" ? <Sticker className="h-6 w-6" /> : <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />}
         {mediaLabel(media.kind)}
-        {media.fetchStatus === "failed"
+        {media.fetchStatus === "failed" || imageError
           ? " — contenido no disponible"
           : " — descargando…"}
+        <button type="button" disabled={retrying} className="text-xs underline disabled:opacity-50"
+          onClick={() => {
+            setRetrying(true); setRetryError(false);
+            void fetch(`/api/media/${media.assetId}`, { cache: "no-store" }).then(async (response) => {
+              if (!response.ok) throw new Error("No disponible");
+              await response.arrayBuffer();
+              setRecovered(true); setImageError(false); setRevision(Date.now());
+            }).catch(() => setRetryError(true)).finally(() => setRetrying(false));
+          }}>{retrying ? "Recuperando…" : "Reintentar descarga"}</button>
+        {retryError && <span role="alert" className="text-xs text-danger-text">WhatsApp todavía no entregó el archivo.</span>}
       </span>
     );
   }
@@ -135,7 +151,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
   if (media.kind === "image" || media.kind === "sticker") {
     return (
       <a
-        href={src} target="_blank" rel="noreferrer noopener" title="Ver completa"
+        href={src} target="_blank" rel="noreferrer noopener" title={media.kind === "sticker" ? "Ver sticker" : "Ver completa"}
         className={cn("block max-w-full overflow-hidden rounded-md", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -144,6 +160,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
           alt={media.caption ?? mediaLabel(media.kind)}
           className="block h-full w-full object-contain"
           loading="lazy"
+          onError={() => setImageError(true)}
         />
       </a>
     );
@@ -199,7 +216,7 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
@@ -208,6 +225,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   reactionsEnabled?: boolean;
   onReply?: (message: MessageDto) => void;
   onEdit?: (message: MessageDto) => void;
+  hasMore?: boolean;
+  loadingOlder?: boolean;
+  earlierError?: boolean;
+  onLoadEarlier?: () => void;
+  onLoadQuoted?: () => Promise<void>;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -224,20 +246,28 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
   const visibleMessages = messages.filter((m) => m.conversationId === conversationId);
   const lastMessageId = messages[messages.length - 1]?.id;
+  const firstMessageId = messages[0]?.id;
+  const olderAnchorRef = useRef<{ offset: number; firstId?: string } | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  const scrollToMessage = useCallback((messageId: string) => {
+  const scrollToMessage = useCallback(async (messageId: string) => {
+    const findTarget = () => Array.from(scrollRef.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])
+      .find((node) => node.dataset.messageId === messageId);
+    if (!findTarget() && onLoadQuoted) {
+      await onLoadQuoted();
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+    }
     const nodes = scrollRef.current?.querySelectorAll<HTMLElement>("[data-message-id]");
     const target = nodes ? Array.from(nodes).find((node) => node.dataset.messageId === messageId) : null;
     if (!target) return;
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     target.classList.add("rounded-xl", "ring-2", "ring-brand");
     window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 1600);
-  }, []);
+  }, [onLoadQuoted]);
 
   useEffect(() => {
     if (!reactionMessageId || !reactionsEnabled) return;
@@ -321,8 +351,20 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   }, []);
 
   useLayoutEffect(() => {
+    const anchor = olderAnchorRef.current;
+    const viewport = scrollRef.current;
+    if (anchor && viewport) {
+      if (firstMessageId !== anchor.firstId) {
+        const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]"))
+          .find((node) => node.dataset.messageId === anchor.firstId);
+        if (item) viewport.scrollTop += item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset;
+        lastScrollTopRef.current = viewport.scrollTop;
+        olderAnchorRef.current = null;
+      } else if (!loadingOlder) olderAnchorRef.current = null;
+      return;
+    }
     if (followingRef.current) scrollToLatest();
-  }, [messages.length, lastMessageId, scrollToLatest]);
+  }, [messages.length, firstMessageId, lastMessageId, loadingOlder, scrollToLatest]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -353,6 +395,21 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       className="thread-bg conversation-viewport min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 sm:px-[6%]"
     >
       <div ref={contentRef} className="flow-root min-h-full space-y-[3px]">
+        {hasMore && <div className="mb-3 text-center">
+          <button type="button" disabled={loadingOlder} className="rounded-full border bg-background px-4 py-2 text-xs text-text-2 disabled:opacity-50"
+            onClick={() => {
+              const viewport = scrollRef.current;
+              const item = viewport?.querySelector<HTMLElement>("[data-message-id]");
+              if (viewport && item) olderAnchorRef.current = {
+                offset: item.getBoundingClientRect().top - viewport.getBoundingClientRect().top, firstId: firstMessageId,
+              };
+              followingRef.current = false;
+              onLoadEarlier?.();
+            }}>
+            {loadingOlder ? "Cargando anteriores…" : "Cargar mensajes anteriores"}
+          </button>
+          {earlierError && <p role="alert" className="mt-1 text-xs text-danger-text">No se pudieron cargar. Puedes reintentar.</p>}
+        </div>}
         {loading && <p role="status" className="py-4 text-center text-sm text-text-3">Cargando mensajes…</p>}
         {loadError && <div role="alert" className="py-4 text-center text-sm text-danger-text">
           No se pudieron cargar los mensajes. <button className="underline" onClick={onRetry}>Reintentar</button>
@@ -393,7 +450,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     // Burbujas del mockup de la landing: el cliente entra en
                     // verde WhatsApp, el CRM contesta con el lavado del acento.
                     "max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
-                    out
+                    m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
                       : "border-bubble-in-border bg-bubble-in",
                     !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
@@ -434,7 +491,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                 {m.media ? (
                   <span className="block">
                     <MediaBlock media={m.media} />
-                    {m.media.caption && (
+                    {m.media.kind !== "sticker" && m.media.caption && (
                       <span className="mt-1 block whitespace-pre-wrap break-words">
                         <WhatsAppText text={m.media.caption} />
                       </span>

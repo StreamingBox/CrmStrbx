@@ -108,6 +108,13 @@ desconectar no elimina los contactos ya creados en Google.
 
 ## Actualizar el CRM
 
+Para una base MySQL externa que ofrezca certificados de una CA pública, agrega
+`ssl-mode=VERIFY_IDENTITY` a los parámetros de `DATABASE_URL` (con `?` si no
+hay parámetros, o `&` si ya existen). Runtime, migraciones, doctor y Drizzle
+verifican certificado y nombre del servidor. No se admite desactivar esa
+verificación como alternativa. Prueba el certificado antes de recrear la app;
+una base local sin TLS conserva su configuración sin ese parámetro.
+
 ```bash
 cd /opt/strbx/sites/crm
 git pull --ff-only

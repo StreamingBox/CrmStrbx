@@ -10,6 +10,7 @@ import {
 import { isForbiddenUploadMime } from "@/server/whatsapp/media-headers";
 import { publish } from "@/server/events/bus";
 import { scoped } from "@/lib/db/tenant";
+import { MediaDownloadQueue } from "./media-queue";
 
 /**
  * 008 — Única frontera de media con la Graph API (constitución II: todo el
@@ -81,7 +82,7 @@ export class MediaValidationError extends Error {
  * documento (#78): el navegador de quien los abra los trataría como una
  * página, y se servirían desde el origen del CRM.
  */
-export function validateOutgoing(mime: string, sizeBytes: number, sendAsSticker = false) {
+export function validateOutgoing(mime: string, sizeBytes: number, sendAsSticker = false, animatedSticker = false) {
   if (!/^[\w.-]+\/[\w.+-]+$/.test(mime)) {
     throw new MediaValidationError("unsupported_type", "Tipo de archivo no reconocido");
   }
@@ -95,7 +96,9 @@ export function validateOutgoing(mime: string, sizeBytes: number, sendAsSticker 
     throw new MediaValidationError("unsupported_type", "Los stickers deben ser imágenes WebP");
   }
   const kind = sendAsSticker ? "sticker" : kindFromMime(mime);
-  const limit = MEDIA_LIMITS[kind];
+  const limit = kind === "sticker" && animatedSticker
+    ? { maxBytes: 500 * 1024, label: "sticker animado (webp, máx. 500 KB)" }
+    : MEDIA_LIMITS[kind];
   if (sizeBytes > limit.maxBytes) {
     throw new MediaValidationError(
       "too_large",
@@ -202,30 +205,19 @@ export async function downloadGraphMedia(
  * media. Nunca lanza hacia el webhook: el que llama decide qué hacer con el
  * resultado. Devuelve el asset actualizado o null si no se pudo.
  */
-const mediaFetchesInFlight = new Map<
-  string,
-  Promise<typeof schema.mediaAsset.$inferSelect | null>
->();
+const mediaGlobal = globalThis as unknown as { __strbxMediaDownloads?: MediaDownloadQueue };
 
 export function ensureAssetAvailable(
   organizationId: string,
-  assetId: string
+  assetId: string,
+  background = false
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
-  const key = `${organizationId}:${assetId}`;
-  const inFlight = mediaFetchesInFlight.get(key);
-  if (inFlight) return inFlight;
-
-  const work = ensureAssetAvailableOnce(organizationId, assetId);
-  mediaFetchesInFlight.set(key, work);
-  void work.then(
-    () => {
-      if (mediaFetchesInFlight.get(key) === work) mediaFetchesInFlight.delete(key);
-    },
-    () => {
-      if (mediaFetchesInFlight.get(key) === work) mediaFetchesInFlight.delete(key);
-    }
+  mediaGlobal.__strbxMediaDownloads ??= new MediaDownloadQueue(3);
+  return mediaGlobal.__strbxMediaDownloads.enqueue(
+    `${organizationId}:${assetId}`,
+    () => ensureAssetAvailableOnce(organizationId, assetId),
+    background
   );
-  return work;
 }
 
 async function ensureAssetAvailableOnce(
@@ -286,15 +278,19 @@ async function ensureAssetAvailableOnce(
       .from(schema.mediaAsset)
       .where(eq(schema.mediaAsset.id, assetId))
       .limit(1);
-    if (webMessageId) {
-      const messages = await db.select({ conversationId: schema.message.conversationId })
+    if (updated[0]) {
+      const messages = await db.select()
         .from(schema.message)
         .where(scoped(schema.message.organizationId, organizationId,
           eq(schema.message.mediaAssetId, assetId)))
         .limit(1);
-      if (messages[0]) publish(organizationId, {
-        type: "conversation.updated", data: { conversation: { id: messages[0].conversationId } },
-      });
+      if (messages[0]) {
+        const { serializeMessage } = await import("@/server/inbox/ingest");
+        publish(organizationId, { type: "message.updated", data: {
+          conversationId: messages[0].conversationId,
+          message: serializeMessage(messages[0], updated[0]),
+        } });
+      }
     }
     return updated[0] ?? null;
   } catch (err) {
@@ -303,6 +299,16 @@ async function ensureAssetAvailableOnce(
       .update(schema.mediaAsset)
       .set({ fetchStatus: "failed", fetchError: message, updatedAt: new Date() })
       .where(eq(schema.mediaAsset.id, assetId));
+    const [linked] = await db.select().from(schema.message).where(scoped(
+      schema.message.organizationId, organizationId, eq(schema.message.mediaAssetId, assetId)
+    )).limit(1);
+    if (linked) {
+      const { serializeMessage } = await import("@/server/inbox/ingest");
+      publish(organizationId, { type: "message.updated", data: {
+        conversationId: linked.conversationId,
+        message: serializeMessage(linked, { ...asset, fetchStatus: "failed" }),
+      } });
+    }
     console.warn(`[media] descarga del asset ${assetId} falló: ${message}`);
     return null;
   }

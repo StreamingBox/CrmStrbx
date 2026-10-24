@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/mysql2/migrator";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mysqlConnectionOptions } from "../src/lib/db/connection.ts";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -35,18 +36,11 @@ if (!migrationsFolder) {
 }
 
 const maxAttempts = 15;
+const connectionOptions = mysqlConnectionOptions(connectionString, 1);
 for (let attempt = 1; attempt <= maxAttempts; attempt++) {
   const pool = mysql.createPool({
-    host: url.hostname,
-    port: Number(url.port || 3306),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.replace(/^\//, "")),
-    connectionLimit: 1,
-    waitForConnections: true,
+    ...connectionOptions,
     connectTimeout: 8_000,
-    timezone: "Z",
-    charset: "utf8mb4",
   });
 
   try {

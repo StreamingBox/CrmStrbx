@@ -4,7 +4,7 @@ import {
 } from "@/server/channels/capabilities";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
-import { getConversation, listMessages } from "@/server/inbox/queries";
+import { getConversation, listMessages, listMessagePage } from "@/server/inbox/queries";
 import { serializeMessage } from "@/server/inbox/ingest";
 import { SendError, sendStructured, sendText } from "@/server/inbox/send";
 
@@ -18,6 +18,16 @@ export const GET = withAuth(async (session, req: Request, ctx: Params) => {
   if (!row) return apiError(404, "not_found", "Conversación no encontrada");
 
   const url = new URL(req.url);
+  if (url.searchParams.has("limit")) {
+    const query = z.object({
+      limit: z.coerce.number().int().min(1).max(100),
+      before: z.string().regex(/^[\w-]{1,64}$/).optional(),
+    }).safeParse({ limit: url.searchParams.get("limit"), before: url.searchParams.get("before") ?? undefined });
+    if (!query.success) return apiError(422, "invalid_query", "Página de mensajes inválida");
+    const page = await listMessagePage(session.organizationId, id, query.data.limit, query.data.before);
+    return Response.json({ messages: page.rows.map((r) => serializeMessage(r.message, r.media)),
+      hasMore: page.hasMore, nextBefore: page.nextBefore });
+  }
   const sinceParam = url.searchParams.get("since");
   const since = sinceParam ? new Date(sinceParam) : undefined;
   const messages = await listMessages(

@@ -31,6 +31,9 @@ import {
   whatsappGroupName,
 } from "@/lib/whatsapp-groups";
 import { cacheWhatsappProfilePicture } from "./profile-pictures";
+import { knownWhatsappWebMessages, prioritizeWhatsappChats } from "./history";
+import { reconcileWhatsappEcho } from "./echo";
+import { ensureAssetAvailable } from "@/server/whatsapp/media";
 
 export type WhatsappWebState =
   | "disabled"
@@ -108,6 +111,7 @@ export type WhatsappWebChatAction =
 const globalForWhatsappWeb = globalThis as unknown as {
   __strbxWhatsappWeb?: Map<string, Runtime>;
   __strbxWhatsappWebSyncJobs?: Map<string, WhatsappWebSyncJob>;
+  __strbxWhatsappWebConversationSyncJobs?: Map<string, WhatsappWebSyncJob>;
 };
 
 const LEGACY_ACCOUNT_ID = "strbx-crm";
@@ -200,6 +204,54 @@ function syncStatus(job?: WhatsappWebSyncJob): WhatsappWebSyncStatus {
 
 export function whatsappWebSyncStatus(organizationId: string): WhatsappWebSyncStatus {
   return syncStatus(whatsappWebSyncJobs().get(organizationId));
+}
+
+function conversationSyncJobs() {
+  globalForWhatsappWeb.__strbxWhatsappWebConversationSyncJobs ??= new Map();
+  return globalForWhatsappWeb.__strbxWhatsappWebConversationSyncJobs;
+}
+
+export function whatsappWebConversationSyncStatus(organizationId: string, conversationId: string) {
+  return syncStatus(conversationSyncJobs().get(`${organizationId}:${conversationId}`));
+}
+
+export function startWhatsappWebConversationSync(input: {
+  organizationId: string; conversationId: string; accountId: string;
+  identity: string; phone: string | null; isGroup: boolean;
+}): { sync: WhatsappWebSyncStatus } | { error: "not_ready" | "busy" } {
+  const current = runtimes().get(input.accountId);
+  if (!whatsappWebEnabled() || !current || current.organizationId !== input.organizationId
+    || current.state !== "ready" || !current.client) return { error: "not_ready" };
+  const jobs = conversationSyncJobs();
+  const key = `${input.organizationId}:${input.conversationId}`;
+  const previous = jobs.get(key);
+  if (previous?.state === "running") return { sync: syncStatus(previous) };
+  for (const [id, job] of jobs) {
+    if (job.finishedAt && Date.parse(job.finishedAt) < Date.now() - 5 * 60_000) jobs.delete(id);
+  }
+  if ([...jobs.values()].filter((job) => job.organizationId === input.organizationId && job.state === "running").length >= 2) {
+    return { error: "busy" };
+  }
+  const job: WhatsappWebSyncJob = { ...syncStatus(), organizationId: input.organizationId,
+    state: "running", startedAt: new Date().toISOString(), accounts: 1, chatsFound: 1 };
+  jobs.set(key, job);
+  const client = current.client;
+  void (async () => {
+    try {
+      const chatId = input.isGroup ? input.identity : await resolveWebChatId(current, client,
+        whatsappWebRecipient(input.identity, input.phone, input.isGroup));
+      if (typeof client.syncHistory === "function") await client.syncHistory(chatId).catch(() => false);
+      const chat = await client.getChatById(chatId);
+      job.messagesChecked = await importWhatsappChatHistory(current, client, chat, 100);
+      await syncWhatsappWebChatUnreadCount(current, client, chat);
+      job.chatsProcessed = 1;
+      job.state = "completed";
+    } catch {
+      job.errors = 1; job.state = "failed";
+      job.error = "No se pudo actualizar este chat. Revisa que su línea de WhatsApp siga conectada.";
+    } finally { job.finishedAt = new Date().toISOString(); }
+  })();
+  return { sync: syncStatus(job) };
 }
 
 /** Inicia una revisión idempotente del historial reciente de las sesiones listas. */
@@ -472,6 +524,8 @@ export async function startWhatsappWeb(
         : path.join(whatsappDataPath, "web-cache", accountId),
     },
     puppeteer: {
+      protocol: "cdp",
+      protocolTimeout: 60_000,
       headless: true,
       ...(executablePath ? { executablePath } : {}),
       args: [
@@ -527,22 +581,26 @@ export async function startWhatsappWeb(
       }).then(() => {
         if (current.client !== client) return;
         current.state = "ready";
+        void import("@/server/whatsapp/stickers")
+          .then(({ retryWhatsappStickers }) => retryWhatsappStickers(organizationId, accountId))
+          .catch(() => console.warn("[whatsapp-web] no se pudieron recuperar los stickers pendientes"));
         void (async () => {
-          await syncWhatsappWebGroups(current, client).catch((error: unknown) => {
+          const chats = await client.getChats();
+          await syncWhatsappWebGroups(current, client, chats).catch((error: unknown) => {
             console.warn(
               `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
               error instanceof Error ? error.message : error
             );
           });
-          await syncWhatsappWebUnreadCounts(current, client).catch((error: unknown) => {
+          await syncWhatsappWebUnreadCounts(current, client, chats).catch((error: unknown) => {
             console.warn(
               `[whatsapp-web] no se pudieron sincronizar los no leídos de ${accountId}:`,
               error instanceof Error ? error.message : error
             );
           });
-        })();
-        void syncWhatsappWebProfilePictures(current, client).catch(() => {
-          console.warn(`[whatsapp-web] no se pudieron sincronizar algunas fotos de ${accountId}`);
+          await syncWhatsappWebProfilePictures(current, client, chats);
+        })().catch(() => {
+          console.warn(`[whatsapp-web] no se pudo completar la revisión inicial de ${accountId}`);
         });
       });
     }).catch((error: unknown) => {
@@ -612,19 +670,15 @@ export async function startWhatsappWeb(
     // adjuntos. Espera esa operación para no etiquetar un envío del CRM como
     // respuesta del celular ni duplicarlo en la base.
     const pendingSends = [...current.pendingSends];
-    const timer = setTimeout(() => {
-      void Promise.allSettled(pendingSends).then(async () => {
-        if (current.client !== client) return;
-        if (current.crmOutboundIds.has(waMessageId)) return;
-        await ingestWebManualMessage(current, message);
-      }).catch((error: unknown) => {
+    void reconcileWhatsappEcho(pendingSends,
+      () => current.client === client && !current.crmOutboundIds.has(waMessageId),
+      () => ingestWebManualMessage(current, message)
+    ).catch((error: unknown) => {
         console.error(
           "[whatsapp-web] no se pudo ingresar el mensaje manual:",
           error
         );
-      });
-    }, 2500);
-    timer.unref?.();
+    });
   });
 
   void client
@@ -1077,7 +1131,7 @@ async function runWhatsappWebSync(
     }
 
     try {
-      const chats = await client.getChats();
+      const chats = prioritizeWhatsappChats(await client.getChats());
       job.chatsFound += chats.length;
       await syncWhatsappWebGroups(current, client, chats);
 
@@ -1090,17 +1144,7 @@ async function runWhatsappWebSync(
         const batch = chats.slice(offset, offset + 3);
         await Promise.all(batch.map(async (chat) => {
           try {
-            const messages = await chat.fetchMessages({ limit: 20 });
-            job.messagesChecked += messages.length;
-            messages.sort((left, right) => left.timestamp - right.timestamp);
-            for (const message of messages) {
-              if (current.client !== client || message.isStatus) continue;
-              if (message.fromMe) {
-                await ingestWebManualMessage(current, message, true);
-              } else {
-                await ingestWebMessage(current, message, 0, true);
-              }
-            }
+            job.messagesChecked += await importWhatsappChatHistory(current, client, chat, 20);
           } catch {
             job.errors += 1;
           } finally {
@@ -1119,6 +1163,29 @@ async function runWhatsappWebSync(
 
   job.state = job.errors > 0 && job.chatsProcessed === 0 ? "failed" : "completed";
   job.finishedAt = new Date().toISOString();
+}
+
+async function importWhatsappChatHistory(
+  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number
+) {
+  if (!current.organizationId || current.client !== client) throw new Error("Sesión desconectada");
+  const messages = await chat.fetchMessages({ limit });
+  const known = await knownWhatsappWebMessages(current.organizationId,
+    messages.map((message) => `web:${current.accountId}:${serializedWebMessageId(message)}`));
+  const existingIds = new Set(known.map((message) => message.waMessageId));
+  for (const existing of known) {
+    if (existing.mediaAssetId && existing.fetchStatus !== "available") {
+      void ensureAssetAvailable(current.organizationId, existing.mediaAssetId, true).catch(() => {});
+    }
+  }
+  messages.sort((left, right) => left.timestamp - right.timestamp);
+  for (const message of messages) {
+    if (current.client !== client) throw new Error("Sesión desconectada");
+    if (message.isStatus || existingIds.has(`web:${current.accountId}:${serializedWebMessageId(message)}`)) continue;
+    if (message.fromMe) await ingestWebManualMessage(current, message, true);
+    else await ingestWebMessage(current, message, 0, true);
+  }
+  return messages.length;
 }
 
 async function syncWhatsappWebChatUnreadCount(
@@ -1357,10 +1424,11 @@ async function whatsappReplySnapshot(
 /** Cachea en segundo plano las fotos existentes de chats individuales. */
 async function syncWhatsappWebProfilePictures(
   current: Runtime,
-  client: Client
+  client: Client,
+  knownChats?: Awaited<ReturnType<Client["getChats"]>>
 ): Promise<void> {
   if (!current.organizationId || current.client !== client) return;
-  const chats = await client.getChats();
+  const chats = knownChats ?? await client.getChats();
   const individualChats = chats.filter(
     (chat) =>
       !chat.isGroup &&

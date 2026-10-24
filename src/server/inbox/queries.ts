@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { replyWindow } from "@/server/inbox/window";
@@ -97,20 +97,22 @@ function aAnuncioDeLista(
 
 export async function listConversations(
   organizationId: string,
-  since?: Date
+  since?: Date,
+  ids?: string[]
 ): Promise<ConversationDto[]> {
   const db = getDb();
   const previewSql = sql<string | null>`(
     select coalesce(m.text, m.type)
     from message m
-    where m.conversation_id = ${schema.conversation.id}
+    where m.organization_id = ${organizationId}
+      and m.conversation_id = ${schema.conversation.id}
     order by m.created_at desc
     limit 1
   )`;
   const stageSql = sql<string | null>`(
     select s.name from lead l
     join pipeline_stage s on s.id = l.stage_id
-    where l.contact_id = ${schema.contact.id}
+    where l.organization_id = ${organizationId} and l.contact_id = ${schema.contact.id}
     limit 1
   )`;
 
@@ -135,7 +137,8 @@ export async function listConversations(
         schema.conversation.organizationId,
         organizationId,
         eq(schema.conversation.isTest, false),
-        since ? gt(schema.conversation.updatedAt, since) : undefined
+        ids?.length ? inArray(schema.conversation.id, ids) : undefined,
+        since && !ids?.length ? or(gt(schema.conversation.updatedAt, since), gt(schema.contact.updatedAt, since)) : undefined
       )
     )
     .orderBy(desc(sql`coalesce(${schema.conversation.lastMessageAt}, ${schema.conversation.createdAt})`));
@@ -226,6 +229,44 @@ export async function listMessages(
       asc(schema.message.createdAt),
       asc(schema.message.id)
     );
+}
+
+/** Página estable por la misma cronología que presenta el hilo, sin OFFSET. */
+export async function listMessagePage(
+  organizationId: string,
+  conversationId: string,
+  limit: number,
+  before?: string
+) {
+  const db = getDb();
+  const time = sql<Date>`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`;
+  let cursor;
+  if (before) {
+    [cursor] = await db.select().from(schema.message).where(scoped(
+      schema.message.organizationId, organizationId,
+      eq(schema.message.conversationId, conversationId), eq(schema.message.id, before)
+    )).limit(1);
+    if (!cursor) return { rows: [], hasMore: false, nextBefore: null };
+  }
+  const cursorTime = cursor?.waTimestamp ?? cursor?.createdAt;
+  const rows = await db.select({ message: schema.message, media: schema.mediaAsset })
+    .from(schema.message)
+    .leftJoin(schema.mediaAsset, and(
+      eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+      eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+    ))
+    .where(scoped(schema.message.organizationId, organizationId,
+      eq(schema.message.conversationId, conversationId),
+      cursor && cursorTime ? or(
+        lt(time, cursorTime),
+        and(eq(time, cursorTime), lt(schema.message.createdAt, cursor.createdAt)),
+        and(eq(time, cursorTime), eq(schema.message.createdAt, cursor.createdAt), lt(schema.message.id, cursor.id))
+      ) : undefined
+    ))
+    .orderBy(desc(time), desc(schema.message.createdAt), desc(schema.message.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit).reverse();
+  return { rows: page, hasMore: rows.length > limit, nextBefore: page[0]?.message.id ?? null };
 }
 
 export function serializeConversation(

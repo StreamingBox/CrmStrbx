@@ -1,5 +1,24 @@
 # Cambios de Strbx CRM
 
+## 1.10.0 — Sincronización ágil, actualización de chat y biblioteca de stickers
+
+- Agrupa refrescos por SSE, evita consultas simultáneas y carga solo las
+  conversaciones modificadas; reconectar conserva la reconciliación completa.
+- Abre los últimos 80 mensajes y permite cargar anteriores conservando posición.
+- Añade «Actualizar chat» por la línea de la conversación, sin sincronizar las demás.
+- La revisión de historial descarta duplicados por lotes y prioriza no leídos;
+  elimina una espera fija de 2,5 segundos para mensajes enviados desde el celular.
+- Limita descargas simultáneas, da prioridad a archivos abiertos y actualiza la
+  burbuja cuando termina la descarga. Los fallos permiten reintentar.
+- Añade biblioteca visual de stickers importados de chats, sin duplicados en el
+  selector, envío nativo, transparencia y soporte de WebP animado hasta 500 KB.
+- Actualiza Next.js, Sharp, Drizzle, Zod y herramientas afectadas por avisos de
+  seguridad; fija Node 22.23.4 y deshabilita el instalador ZIP de Chromium.
+- Permite TLS con verificación de identidad para la base externa, también en
+  migraciones y herramientas, mediante `ssl-mode=VERIFY_IDENTITY`.
+- Documenta mediciones, avisos residuales y evaluación de Go y de retención del
+  historial en `docs/analisis-rendimiento-seguridad-2026-10-24.md`.
+
 ## 1.9.4 — Guardado de contactos en MariaDB
 
 - Corrige la búsqueda de contactos por teléfono en MariaDB, que provocaba un

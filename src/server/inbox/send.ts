@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { isAnimatedWebp } from "@/lib/stickers";
 import { graphRequest, MetaApiError, normalizeRecipient } from "@/lib/meta/client";
 import { destinatarioMeta, type Destinatario } from "@/lib/meta/destinatario";
 import { publish } from "@/server/events/bus";
@@ -641,7 +642,8 @@ export async function sendMediaMessage(input: {
   const kind = validateOutgoing(
     input.file.mimeType,
     input.file.data.byteLength,
-    input.sendAsSticker
+    input.sendAsSticker,
+    input.sendAsSticker ? isAnimatedWebp(input.file.data) : false
   );
 
   const target = await prepareSend(input.conversationId, input.organizationId);
