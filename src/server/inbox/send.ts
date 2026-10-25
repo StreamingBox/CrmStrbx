@@ -440,7 +440,7 @@ async function persistOutbound(input: {
   status: "pending" | "sent" | "failed";
   error?: string | null;
   aiGenerated?: boolean;
-  origin: "ai" | "operator";
+  origin: "ai" | "operator" | "template";
   mediaAssetId?: string | null;
   media?: typeof schema.mediaAsset.$inferSelect | null;
   replyTo?: {
@@ -504,6 +504,9 @@ export async function sendText(input: {
   text: string;
   aiGenerated?: boolean;
   replyToMessageId?: string;
+  /** Automatizaciones de texto guardado, sin generación de IA. */
+  origin?: "template";
+  expectedWhatsappWebAccountId?: string;
 }): Promise<SendResult> {
   const target = await prepareSend(
     input.conversationId,
@@ -512,6 +515,9 @@ export async function sendText(input: {
   );
   const { credentials } = target;
   const canal = target.conversation.channel;
+  if (input.expectedWhatsappWebAccountId && target.whatsappWebAccountId !== input.expectedWhatsappWebAccountId) {
+    throw new SendError("not_connected", "La línea original del envío cambió");
+  }
 
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
@@ -618,7 +624,7 @@ export async function sendText(input: {
         ? "pending"
         : "sent",
     aiGenerated: input.aiGenerated,
-    origin: input.aiGenerated ? "ai" : "operator",
+    origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
     replyTo,
   });
 

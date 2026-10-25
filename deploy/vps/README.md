@@ -106,6 +106,18 @@ contactos individuales con teléfono internacional válido; grupos y números
 ambiguos se omiten. Los secretos OAuth quedan cifrados en MariaDB y
 desconectar no elimina los contactos ya creados en Google.
 
+### Activar el saludo inicial de Marketplace
+
+Tras aplicar `0012_marketplace_greeting`, configura el campo **Saludo** de Agente o la
+respuesta rápida `/saludo` y añade `MARKETPLACE_GREETING=on` al `.env` del CRM.
+Recrea la app con Compose. El estado y el texto aparecen en Agente.
+
+Esta automatización de texto guardado no necesita un cerebro ni una llave de IA.
+Se aplica a primeras consultas genéricas con enlace de Marketplace en chats
+individuales de WhatsApp Web, independientemente del piloto del agente de IA.
+No revisa chats antiguos al activarla. Cada intención conserva su línea original;
+una entrega incierta queda para revisión, sin reenvío automático.
+
 ## Actualizar el CRM
 
 Para una base MySQL externa que ofrezca certificados de una CA pública, agrega

@@ -51,6 +51,7 @@ export function AgentClient() {
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [agendaEnabled, setAgendaEnabled] = useState(false);
   const [autoReplyAllowlist, setAutoReplyAllowlist] = useState<string[] | null>(null);
+  const [marketplaceGreeting, setMarketplaceGreeting] = useState<{ enabled: boolean; text: string | null; needsReview: number } | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   // «Quién responde»: se refresca solo, porque la última llamada del cerebro
   // externo y su /health cambian sin que nadie toque esta pantalla.
@@ -72,6 +73,7 @@ export function AgentClient() {
     ]).catch(() => [null, null, null]);
     if (p) {
       setProfile(p.profile);
+      setMarketplaceGreeting(p.marketplaceGreeting ?? null);
       setAiConfigured(p.aiConfigured);
       setAiMensaje(p.aiMensaje ?? null);
       setAgendaEnabled(p.agendaEnabled === true);
@@ -205,11 +207,30 @@ export function AgentClient() {
 
       {autoReplyAllowlist !== null && (
         <div className="mx-4 mt-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm sm:mx-6">
-          <strong>Prueba limitada:</strong>{" "}
+          <strong>Prueba del agente de IA limitada:</strong>{" "}
           {autoReplyAllowlist.length > 0
-            ? `el agente solo puede responder automáticamente a ${autoReplyAllowlist.join(", ")}. Los demás chats quedan para atención manual.`
+            ? `el agente solo puede responder automáticamente a ${autoReplyAllowlist.join(", ")}.`
             : "la lista de prueba no contiene números válidos; el envío automático queda bloqueado."}
         </div>
+      )}
+      {marketplaceGreeting?.enabled && (
+        <Card className="mx-4 mt-4 sm:mx-6">
+          <CardHeader>
+            <CardTitle>Saludo automático de Marketplace</CardTitle>
+            <CardDescription>
+              Envía el saludo guardado una sola vez a nuevas consultas de disponibilidad con enlace de Marketplace,
+              desde la línea que recibió el chat. Funciona también con el agente de IA apagado.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {marketplaceGreeting.text
+              ? <p className="whitespace-pre-wrap rounded-md border bg-muted p-3 text-sm">{marketplaceGreeting.text}</p>
+              : <p role="alert" className="text-sm text-warning-text">Configura el campo Saludo o la respuesta rápida /saludo para poder enviarlo.</p>}
+            <p className="text-xs text-muted-foreground">Usa el campo Saludo; si está vacío, usa la respuesta rápida /saludo. Omite grupos, chats en pausa y conversaciones ya respondidas.</p>
+            {marketplaceGreeting.needsReview > 0 && <p role="alert" className="text-sm text-warning-text">{marketplaceGreeting.needsReview} saludo(s) requieren revisión porque no se pudo confirmar su envío.</p>}
+            <Link href="/settings/templates" className="text-sm text-brand-text underline">Editar respuestas rápidas</Link>
+          </CardContent>
+        </Card>
       )}
       {presetError && (
         <p role="alert" className="mx-4 mt-3 text-sm text-danger-text sm:mx-6">

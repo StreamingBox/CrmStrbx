@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.19 — Saludo inicial efectivo para Marketplace
+
+- Envía el saludo guardado ante una primera consulta genérica con enlace de Facebook Marketplace, incluso sin un agente de IA conectado.
+- Conserva una intención única por conversación, respeta pausas y la línea de origen, y omite conversaciones respondidas e importaciones históricas.
+- Reintenta únicamente desconexiones previas al envío; los resultados inciertos quedan para revisión y no se repiten automáticamente.
+- Muestra en Agente el texto del saludo y el estado de esta automatización, activada con `MARKETPLACE_GREETING=on`.
+
 ## 1.10.18 — Navegación más rápida
 
 - El menú consulta solo el total de no leídos, sin descargar todas las conversaciones por cada evento.

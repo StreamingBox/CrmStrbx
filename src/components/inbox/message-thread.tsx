@@ -587,9 +587,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   {m.aiGenerated && (
                     <span
                       className="inline-flex items-center gap-0.5 text-[10px] font-medium text-brand-ink"
-                      title="Respuesta generada por IA"
+                      title={m.origin === "template" ? "Respuesta automática con texto guardado" : "Respuesta generada por IA"}
                     >
-                      <Sparkles className="h-3 w-3" strokeWidth={1.7} /> IA
+                      <Sparkles className="h-3 w-3" strokeWidth={1.7} /> {m.origin === "template" ? "Auto" : "IA"}
                     </span>
                   )}
                   {m.origin === "manual" && (

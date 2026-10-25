@@ -7,6 +7,7 @@ import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
 import { googleContactsEnabled } from "@/server/google-contacts/flag";
 import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync";
 import { startSalesReminderWorker } from "@/server/sales-reminders/worker";
+export { startMarketplaceGreetingWorker } from "@/server/marketplace-greeting/worker";
 
 let googleContactsTimer: ReturnType<typeof setTimeout> | null = null;
 let googleContactsWorkerBusy = false;

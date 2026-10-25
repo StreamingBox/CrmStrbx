@@ -1603,6 +1603,22 @@ export const dispatch = mysqlTable(
   ]
 );
 
+/** 062 — Una única intención de saludo por conversación, incluso tras reinicios. */
+export const marketplaceGreeting = mysqlTable("marketplace_greeting", {
+  conversationId: text("conversation_id").primaryKey().references(() => conversation.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  inboundMessageId: text("inbound_message_id").notNull().references(() => message.id, { onDelete: "cascade" }),
+  sourceWhatsappWebAccountId: text("source_whatsapp_web_account_id").notNull(),
+  status: text("status", { enum: ["pending", "sending", "sent", "skipped", "needs_review"] }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  leaseUntil: timestamp("lease_until"),
+  outgoingMessageId: text("outgoing_message_id").references(() => message.id, { onDelete: "set null" }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("marketplace_greeting_org_due_idx").on(t.organizationId, t.status, t.nextAttemptAt)]);
+
 /* ============================================================
  * 047 — Sincronización unidireccional con Google Contacts
  * ============================================================ */
