@@ -31,12 +31,13 @@ export function canEditWhatsappWebMessage(
 /** Es una ayuda de interfaz; WhatsApp Web decide al final si puede revocarlo. */
 export function canDeleteWhatsappWebMessageForEveryone(
   message: Pick<MessageDto, "direction" | "type" | "status" | "createdAt">,
-  now = Date.now()
+  now = Date.now(),
+  isGroup = false
 ): boolean {
   const sentAt = Date.parse(message.createdAt);
   const age = now - sentAt;
   return (
-    message.direction === "out" &&
+    (message.direction === "out" || (isGroup && message.direction === "in")) &&
     message.type !== "revoked" &&
     message.status !== "pending" &&
     message.status !== "failed" &&

@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.13 — Acciones de mensaje contextuales y borrado para todos
+
+- Muestra las acciones del mensaje solo al tocarlo en móvil o hacer clic derecho
+  en escritorio; se ocultan al tocar fuera.
+- Permite a administradores de grupos borrar para todos mensajes de participantes,
+  usando las capacidades de revocación que confirma WhatsApp Web.
+- Mantiene intacto el chat cuando WhatsApp no autoriza la revocación.
+
 ## 1.10.12 — Cerrar vista ampliada al tocar fuera
 
 - Al tocar fuera de una imagen ampliada, se cierra la vista y vuelve el chat.

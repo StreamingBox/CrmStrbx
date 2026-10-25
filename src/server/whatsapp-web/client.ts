@@ -892,10 +892,6 @@ export async function deleteWhatsappWebMessageForEveryone(input: {
   waMessageId: string;
 }): Promise<void> {
   const message = await whatsappWebMessageForReaction(input);
-  if (!message.fromMe) {
-    throw new Error("Solo puedes eliminar para todos los mensajes enviados desde esta línea");
-  }
-
   const sentAt = Number(message.timestamp) * 1000;
   const age = Date.now() - sentAt;
   if (!Number.isFinite(sentAt) || age < 0 || age > WHATSAPP_MESSAGE_DELETE_WINDOW_MS) {
@@ -916,10 +912,18 @@ export async function deleteWhatsappWebMessageForEveryone(input: {
     const id = ${JSON.stringify(serializedId)};
     const messages = window.require('WAWebCollections').Msg;
     const target = messages.get(id) || (await messages.getMessagesById([id]))?.messages?.[0];
-    return Boolean(target && window.require('WAWebMsgActionCapability').canSenderRevokeMsg(target));
+    if (!target) return false;
+    const capability = window.require('WAWebMsgActionCapability');
+    return Boolean(capability.canSenderRevokeMsg(target) || capability.canAdminRevokeMsg(target));
   })()`);
   if (!canRevoke) {
-    throw new Error("WhatsApp no permite eliminar este mensaje para todos; no se borró de tu chat");
+    if (!message.fromMe && !message.id.remote.endsWith("@g.us")) {
+      throw new Error("En un chat individual solo puedes eliminar para todos los mensajes que enviaste desde esta línea.");
+    }
+    if (!message.fromMe) {
+      throw new Error("WhatsApp solo permite eliminar mensajes de otras personas si esta línea es administradora del grupo.");
+    }
+    throw new Error("WhatsApp no autorizó eliminar este mensaje para todos. El mensaje sigue intacto en el chat.");
   }
 
   const deleteForEveryone = message.delete as unknown as (
