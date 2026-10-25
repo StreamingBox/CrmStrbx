@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.12 — Cerrar vista ampliada al tocar fuera
+
+- Al tocar fuera de una imagen ampliada, se cierra la vista y vuelve el chat.
+
 ## 1.10.11 — Calendario de recordatorios de venta
 
 - Añade el calendario mensual para consultar vencimientos, recordatorios programados,

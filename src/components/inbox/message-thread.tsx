@@ -852,7 +852,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
           aria-modal="true"
           aria-label="Vista ampliada de imagen"
           className="relative flex h-full w-full items-center justify-center"
-          onClick={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setImagePreview(null);
+          }}
         >
           <button
             ref={imageCloseButtonRef}
