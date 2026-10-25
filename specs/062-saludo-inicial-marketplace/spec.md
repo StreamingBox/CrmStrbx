@@ -26,6 +26,8 @@ tiene la respuesta rápida `/saludo` configurada.
 - Solo se reintenta una desconexión conocida previa al envío. Un envío incierto
   o un reinicio durante la entrega queda para revisión, sin repetición automática.
 - El saludo queda en el chat como plantilla y se informa su configuración en Agente.
+- El servidor reanuda al arrancar las sesiones QR con conexión automática habilitada;
+  la recepción y el saludo no esperan a que el operador abra una pantalla.
 
 ## Criterios
 

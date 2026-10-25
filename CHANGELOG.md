@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.20 — Reanudar WhatsApp tras el despliegue
+
+- Recupera al arrancar las sesiones QR con conexión automática habilitada, sin esperar a que alguien abra una pantalla del CRM.
+- Comparte la reanudación con las navegaciones para evitar iniciar dos veces una sesión y mantiene desconectadas las cuentas apagadas manualmente.
+- Permite recibir mensajes y ejecutar el saludo de Marketplace después de un reinicio con el navegador cerrado.
+
 ## 1.10.19 — Saludo inicial efectivo para Marketplace
 
 - Envía el saludo guardado ante una primera consulta genérica con enlace de Facebook Marketplace, incluso sin un agente de IA conectado.
