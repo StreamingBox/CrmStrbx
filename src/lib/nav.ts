@@ -4,6 +4,7 @@ import {
   ChartColumn,
   FlaskConical,
   Inbox,
+  KeyRound,
   Kanban,
   ListChecks,
   Settings,
@@ -74,6 +75,7 @@ export function appNavGroups({
   if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
   if (streamingBoxSales && canConfigure(role)) {
     trabajo.push({ href: "/sales", label: "Ventas", icon: ShoppingCart });
+    trabajo.push({ href: "/codes", label: "Códigos", icon: KeyRound });
     trabajo.push({ href: "/reminders", label: "Recordatorios", icon: CalendarClock });
   }
 

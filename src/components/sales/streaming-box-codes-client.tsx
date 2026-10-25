@@ -1,0 +1,336 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Clipboard,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  LoaderCircle,
+  LogOut,
+  ShieldCheck,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  currentUser,
+  login,
+  logout,
+  StreamingBoxApiError,
+} from "@/lib/streaming-box-sales/api";
+import {
+  requestStreamingBoxCode,
+  type StreamingBoxCodeAction,
+  type StreamingBoxCodeResult,
+} from "@/lib/streaming-box-codes/api";
+
+type AuthPhase = "checking" | "signed-out" | "ready" | "forbidden";
+
+const CODE_PLATFORMS = [
+  { slug: "chat-gpt-cuenta-personal-solo-un-dispositivo", label: "ChatGPT Cuenta Personal", icon: "🤖" },
+  { slug: "spotify", label: "Spotify", icon: "🎵" },
+  { slug: "netflix", label: "Netflix", icon: "🎬" },
+  { slug: "prime", label: "Prime Video", icon: "📦" },
+  { slug: "disney", label: "Disney+", icon: "✨" },
+  { slug: "youtube-premium-totp", label: "YouTube", icon: "▶" },
+] as const;
+
+function apiMessage(error: unknown) {
+  if (error instanceof StreamingBoxApiError) return error.message;
+  return "No se pudo completar la solicitud. Revisa la conexión con Streaming Box.";
+}
+
+function safeNetflixApprovalUrl(rawUrl: string | undefined) {
+  try {
+    const url = new URL(String(rawUrl || ""));
+    const action = String(url.searchParams.get("action") || "").trim().toLowerCase();
+    const rejected = ["reject", "rejected", "deny", "denied", "cancel", "cancelled", "rechazar"].includes(action);
+    if (
+      url.protocol !== "https:" ||
+      !["netflix.com", "www.netflix.com"].includes(url.hostname.toLowerCase()) ||
+      url.pathname.toLowerCase() !== "/ilum" ||
+      !url.searchParams.get("code")?.trim() ||
+      rejected
+    ) return "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+export function StreamingBoxCodesClient() {
+  const [authPhase, setAuthPhase] = useState<AuthPhase>("checking");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [connectionError, setConnectionError] = useState("");
+  const [subscriptionId, setSubscriptionId] = useState("");
+  const [selectedPlatform, setSelectedPlatform] = useState<string>("");
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
+  const [requestError, setRequestError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  const selected = useMemo(
+    () => CODE_PLATFORMS.find((platform) => platform.slug === selectedPlatform) ?? null,
+    [selectedPlatform]
+  );
+
+  const acceptSession = useCallback(async () => {
+    const session = await currentUser();
+    if (session.user.role.toLowerCase() !== "admin") {
+      await logout().catch(() => undefined);
+      setAuthPhase("forbidden");
+      setAccountEmail("");
+      return;
+    }
+    setConnectionError("");
+    setAccountEmail(session.user.email);
+    setAuthPhase("ready");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void currentUser()
+      .then((session) => {
+        if (!active) return;
+        if (session.user.role.toLowerCase() !== "admin") {
+          setAuthPhase("forbidden");
+          return;
+        }
+        setAccountEmail(session.user.email);
+        setAuthPhase("ready");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setConnectionError(
+          error instanceof StreamingBoxApiError && error.status === 401
+            ? ""
+            : apiMessage(error)
+        );
+        setAuthPhase("signed-out");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (result?.type !== "totp") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [result]);
+
+  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!email.trim() || !password) return;
+    const submittedPassword = password;
+    setPassword("");
+    setLoginBusy(true);
+    setConnectionError("");
+    try {
+      await login(email.trim(), submittedPassword);
+      await acceptSession();
+    } catch (error) {
+      setConnectionError(apiMessage(error));
+      setAuthPhase("signed-out");
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    await logout().catch(() => undefined);
+    setAuthPhase("signed-out");
+    setAccountEmail("");
+    setResult(null);
+    setSubscriptionId("");
+  }
+
+  async function handleRequest(action: StreamingBoxCodeAction = "code") {
+    if (!selected || requestBusy) return;
+    setRequestBusy(true);
+    setRequestError("");
+    setResult(null);
+    setCopied(false);
+    try {
+      const response = await requestStreamingBoxCode(selected.slug, subscriptionId, action);
+      if (response.ok === false) {
+        setRequestError(response.message || "No se pudo obtener el código.");
+      } else {
+        setResult(response);
+      }
+    } catch (error) {
+      setRequestError(apiMessage(error));
+    } finally {
+      setRequestBusy(false);
+    }
+  }
+
+  async function copyValue(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setRequestError("No se pudo copiar. Selecciona el código y cópialo manualmente.");
+    }
+  }
+
+  const totpSeconds = result?.type === "totp" && result.expiresAt
+    ? Math.min(30, Math.max(0, Math.ceil((result.expiresAt - now) / 1000)))
+    : null;
+  const approvalUrl = result?.type === "approval_link"
+    ? safeNetflixApprovalUrl(result.approvalUrl)
+    : "";
+
+  return (
+    <main className="mx-auto w-full max-w-5xl p-4 sm:p-6 lg:p-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-tint text-brand-ink">
+            <KeyRound className="h-5 w-5" aria-hidden />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold">Códigos de acceso</h1>
+            <p className="text-sm text-muted-foreground">Solicita códigos de pedidos activos de Streaming Box.</p>
+          </div>
+        </div>
+        {authPhase === "ready" && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="text-muted-foreground">{accountEmail}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
+              <LogOut className="mr-2 h-4 w-4" aria-hidden /> Salir
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {authPhase === "checking" ? (
+        <Card><CardContent className="flex items-center gap-3 py-8 text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> Verificando la sesión de Streaming Box…</CardContent></Card>
+      ) : authPhase === "forbidden" ? (
+        <Card><CardContent className="flex items-start gap-3 py-6"><ShieldCheck className="mt-0.5 h-5 w-5 text-amber-500" aria-hidden /><p>Esta función necesita una sesión de administrador de Streaming Box. Cierra esa sesión e inicia con la cuenta administradora.</p></CardContent></Card>
+      ) : authPhase === "signed-out" ? (
+        <Card className="mx-auto max-w-lg">
+          <CardHeader><CardTitle>Conectar con Streaming Box</CardTitle></CardHeader>
+          <CardContent>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <label className="block space-y-1.5 text-sm font-medium">Correo<Input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+              <label className="block space-y-1.5 text-sm font-medium">Contraseña<Input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+              {(connectionError || requestError) && <p role="alert" className="text-sm text-destructive">{connectionError || requestError}</p>}
+              <Button className="w-full" disabled={loginBusy} type="submit">{loginBusy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Conectando…</> : "Entrar"}</Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
+          <Card>
+            <CardHeader><CardTitle>Solicitar código</CardTitle></CardHeader>
+            <CardContent className="space-y-5">
+              <label className="block space-y-1.5 text-sm font-medium">
+                ID de suscripción
+                <Input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="Ej. 8147"
+                  value={subscriptionId}
+                  onChange={(event) => setSubscriptionId(event.target.value.replace(/\D/g, ""))}
+                  onKeyDown={(event) => { if (event.key === "Enter" && selected && selected.slug !== "netflix") { event.preventDefault(); void handleRequest(); } }}
+                />
+                <span className="block text-xs font-normal text-muted-foreground">Usa el número que aparece junto a “ID” en la entrega. No ingreses el código ORD-…</span>
+              </label>
+
+              <div>
+                <p className="mb-2 text-sm font-medium">Plataforma</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {CODE_PLATFORMS.map((platform) => {
+                    const active = selectedPlatform === platform.slug;
+                    return (
+                      <button
+                        key={platform.slug}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); }}
+                        className={`flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center transition-colors ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
+                      >
+                        <span className="text-2xl" aria-hidden>{platform.icon}</span>
+                        <span className="text-xs font-semibold">{platform.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {selected && (selected.slug === "netflix" ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Tipo de solicitud</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      ["code", "Inicio"],
+                      ["approve", "Aprobar"],
+                      ["temporary", "Temporal"],
+                    ] as const).map(([action, label]) => (
+                      <Button key={action} type="button" disabled={!subscriptionId.trim() || requestBusy} variant="outline" onClick={() => void handleRequest(action)}>
+                        {requestBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}{label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <Button type="button" className="w-full" disabled={!subscriptionId.trim() || requestBusy} onClick={() => void handleRequest()}>
+                  {requestBusy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Consultando…</> : <><KeyRound className="mr-2 h-4 w-4" aria-hidden /> Pedir código</>}
+                </Button>
+              ))}
+
+              {selected?.slug === "disney" && <p className="text-xs text-muted-foreground">Disney permite un código por compra y solo dentro de la ventana autorizada por el servicio.</p>}
+              {selected?.slug === "youtube-premium-totp" && <p className="text-xs text-muted-foreground">El código temporal cambia cada 30 segundos. Consulta el ID de suscripción, no el número ORD.</p>}
+              {requestError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-soft bg-danger-tint p-3 text-sm text-danger-text"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{requestError}</div>}
+            </CardContent>
+          </Card>
+
+          <Card className="h-fit">
+            <CardHeader><CardTitle>Resultado</CardTitle></CardHeader>
+            <CardContent>
+              {requestBusy ? (
+                <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-6 w-6 animate-spin text-brand-ink" aria-hidden />Consultando el proveedor de códigos…</div>
+              ) : result ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold"><Check className="h-4 w-4 text-emerald-500" aria-hidden />{result.platform || selected?.label} · #{result.orderNumber || subscriptionId.replace(/^#/, "")}</div>
+                  {approvalUrl ? (
+                    <div className="space-y-3 rounded-xl border border-border bg-subtle p-4">
+                      <p className="text-sm">Netflix requiere aprobar el inicio de sesión desde el dispositivo del cliente.</p>
+                      <a className="inline-flex items-center gap-2 text-sm font-semibold text-brand-ink underline" href={approvalUrl} target="_blank" rel="noopener noreferrer">Abrir aprobación segura <ExternalLink className="h-4 w-4" aria-hidden /></a>
+                      <Button type="button" variant="outline" className="w-full" onClick={() => void copyValue(approvalUrl)}>{copied ? <Check className="mr-2 h-4 w-4" aria-hidden /> : <Copy className="mr-2 h-4 w-4" aria-hidden />}{copied ? "Copiado" : "Copiar enlace"}</Button>
+                    </div>
+                  ) : result.code ? (
+                    <div className="rounded-xl border border-border bg-subtle p-4">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{result.type === "totp" ? "Código temporal" : "Código de acceso"}</p>
+                      <div className="flex items-center justify-between gap-3">
+                        <code className="break-all text-2xl font-bold tracking-widest">{result.code}</code>
+                        <Button type="button" size="icon" variant="outline" aria-label="Copiar código" onClick={() => void copyValue(result.code!)}>{copied ? <Check className="h-4 w-4" aria-hidden /> : <Clipboard className="h-4 w-4" aria-hidden />}</Button>
+                      </div>
+                      {totpSeconds !== null && <p className="mt-3 text-xs text-muted-foreground">{totpSeconds > 0 ? `Válido durante ${totpSeconds} s` : "El código expiró; vuelve a consultarlo."}</p>}
+                      {result.type === "totp" && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => void handleRequest()}>Actualizar código</Button>}
+                      {copied && <p className="mt-2 text-xs text-success-text">Copiado al portapapeles.</p>}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-border p-3 text-sm">La solicitud se completó, pero el proveedor no devolvió un código para mostrar.</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">El código se muestra solo en esta pantalla y no se guarda en el CRM.</p>
+                </div>
+              ) : (
+                <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"><KeyRound className="h-7 w-7" aria-hidden />Ingresa el ID, elige una plataforma y solicita el código.</div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </main>
+  );
+}

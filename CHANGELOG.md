@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.16 — Módulo de códigos de acceso
+
+- Añade Códigos al menú de trabajo junto a Ventas, disponible para propietarios y administradores.
+- Permite consultar códigos de ChatGPT, Spotify, Netflix, Prime Video, Disney+ y YouTube con el ID de suscripción.
+- Incluye acciones de Netflix para inicio, aprobación y acceso temporal; muestra códigos y enlaces de aprobación con opción para copiarlos.
+- Reutiliza la sesión administrativa segura de Streaming Box y no persiste los códigos en el CRM.
+
 ## 1.10.15 — Paginación de recordatorios
 
 - Añade selección de 10, 20 o 30 recordatorios por página para la fecha elegida.
