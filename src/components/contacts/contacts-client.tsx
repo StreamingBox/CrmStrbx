@@ -26,7 +26,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SOURCE_LABELS } from "@/server/contact-source";
-import { priorityRank } from "@/server/leads/priority";
 import { PriorityBadge } from "@/components/pipeline/priority-picker";
 import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
@@ -40,6 +39,8 @@ type ContactPatchResult =
     }
   | { ok: false; message: string };
 
+type ContactSort = "client_asc" | "client_desc" | "name_asc";
+
 export function ContactsClient({
   googleContactsRedirectUri,
 }: {
@@ -51,6 +52,12 @@ export function ContactsClient({
   const [stage, setStage] = useState("all");
   const [stages, setStages] = useState<string[]>([]);
   const [showArchived, setShowArchived] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<10 | 20 | 30>(20);
+  const [sort, setSort] = useState<ContactSort>("client_asc");
+  const [totalContacts, setTotalContacts] = useState(0);
+  const [pageCount, setPageCount] = useState(0);
+  const [loadingContacts, setLoadingContacts] = useState(false);
   const [editing, setEditing] = useState<ContactDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -84,34 +91,48 @@ export function ContactsClient({
     if (query.trim()) params.set("q", query.trim());
     if (stage !== "all") params.set("stage", stage);
     if (showArchived) params.set("archived", "true");
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
+    params.set("sort", sort);
     setLoadError(null);
-    const res = await fetch(`/api/contacts?${params}`, {
-      signal: controller.signal,
-    }).catch(() => null);
-    if (controller.signal.aborted) return;
-    if (!res) {
-      setLoadError(
-        "No se pudo conectar para cargar los contactos. Inténtalo de nuevo."
-      );
-      return;
+    setLoadingContacts(true);
+    try {
+      const res = await fetch(`/api/contacts?${params}`, {
+        signal: controller.signal,
+      }).catch(() => null);
+      if (controller.signal.aborted) return;
+      if (!res) {
+        setLoadError(
+          "No se pudo conectar para cargar los contactos. Inténtalo de nuevo."
+        );
+        return;
+      }
+      if (!res.ok) {
+        setLoadError(
+          `No se pudieron cargar los contactos (error ${res.status}). Inténtalo de nuevo.`
+        );
+        return;
+      }
+      const data = (await res.json()) as {
+        contacts: ContactDto[];
+        total: number;
+        page: number;
+        pageCount: number;
+      };
+      if (controller.signal.aborted) return;
+      setContacts(data.contacts);
+      setTotalContacts(data.total);
+      setPageCount(data.pageCount);
+      if (data.page !== page) setPage(data.page);
+      setLoadError(null);
+    } catch {
+      if (!controller.signal.aborted) {
+        setLoadError("No se pudo leer la lista de contactos. Inténtalo de nuevo.");
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoadingContacts(false);
     }
-    if (!res.ok) {
-      setLoadError(
-        `No se pudieron cargar los contactos (error ${res.status}). Inténtalo de nuevo.`
-      );
-      return;
-    }
-    const data = (await res.json()) as { contacts: ContactDto[] };
-    // A quién llamar primero: alta arriba, sin prioridad al final. El orden lo
-    // decide esta lista, no el servidor, porque es una preferencia de trabajo y
-    // no un dato del contacto.
-    setContacts(
-      [...data.contacts].sort(
-        (a, b) => priorityRank(a.priority ?? null) - priorityRank(b.priority ?? null)
-      )
-    );
-    setLoadError(null);
-  }, [query, stage, showArchived]);
+  }, [query, stage, showArchived, page, pageSize, sort]);
 
   useEffect(() => {
     contactsRequestRef.current?.abort();
@@ -193,43 +214,6 @@ export function ContactsClient({
             Google CSV
           </Button>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-              className="accent-primary"
-            />
-            Ver archivados
-          </label>
-          {stages.length > 0 && (
-            <select
-              value={stage}
-              onChange={(e) => setStage(e.target.value)}
-              aria-label="Filtrar por etapa del embudo"
-              className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-            >
-              <option value="all">Toda etapa</option>
-              {stages.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="relative w-full sm:w-auto">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              ref={inputRef}
-              placeholder="Buscar por nombre o teléfono…"
-              aria-label="Buscar contacto"
-              defaultValue=""
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full pl-8 sm:w-72"
-            />
-          </div>
-        </div>
       </header>
 
       {notice && (
@@ -255,6 +239,84 @@ export function ContactsClient({
         {googleContactsRedirectUri && (
           <GoogleContactsSync redirectUri={googleContactsRedirectUri} />
         )}
+        <div className="mb-4 flex flex-col gap-3 rounded-lg border bg-card p-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              ref={inputRef}
+              placeholder="Buscar por nombre, teléfono o número de cliente…"
+              aria-label="Buscar contacto"
+              defaultValue=""
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              className="w-full pl-8"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => {
+                  setShowArchived(e.target.checked);
+                  setPage(1);
+                }}
+                className="accent-primary"
+              />
+              Ver archivados
+            </label>
+            {stages.length > 0 && (
+              <select
+                value={stage}
+                onChange={(e) => {
+                  setStage(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filtrar por etapa del embudo"
+                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
+              >
+                <option value="all">Toda etapa</option>
+                {stages.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as ContactSort);
+                setPage(1);
+              }}
+              aria-label="Ordenar contactos"
+              className="h-9 rounded-md border border-input bg-card px-2 text-sm"
+            >
+              <option value="client_asc">Cliente: menor a mayor</option>
+              <option value="client_desc">Cliente: mayor a menor</option>
+              <option value="name_asc">Nombre: A a Z</option>
+            </select>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              Mostrar
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value) as 10 | 20 | 30);
+                  setPage(1);
+                }}
+                aria-label="Contactos por página"
+                className="h-9 rounded-md border border-input bg-card px-2 text-sm text-foreground"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={30}>30</option>
+              </select>
+              por página
+            </label>
+          </div>
+        </div>
         {loadError && (
           <div
             role="alert"
@@ -263,7 +325,7 @@ export function ContactsClient({
             {loadError}
           </div>
         )}
-        {contacts.length === 0 ? (
+        {totalContacts === 0 ? (
           query.trim() || stage !== "all" ? (
             <EmptyState
               icon={Search}
@@ -282,8 +344,12 @@ export function ContactsClient({
             <EmptyState
               icon={Users}
               className="h-full"
-              title="Sin contactos"
-              description="Cada persona que escriba a tu WhatsApp quedará registrada aquí automáticamente."
+              title={showArchived ? "Sin contactos archivados" : "Sin contactos"}
+              description={
+                showArchived
+                  ? "No hay contactos archivados que coincidan con estos filtros."
+                  : "Cada persona que escriba a tu WhatsApp quedará registrada aquí automáticamente."
+              }
             />
           )
         ) : (
@@ -384,6 +450,36 @@ export function ContactsClient({
             ))}
           </ul>
         )}
+        {totalContacts > 0 && (
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3 sm:flex-row">
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {loadingContacts ? "Actualizando contactos…" : `Mostrando ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalContacts)} de ${totalContacts}`}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={page <= 1 || loadingContacts}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                Anterior
+              </Button>
+              <span className="min-w-24 text-center text-sm text-muted-foreground">
+                Página {page} de {pageCount}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={page >= pageCount || loadingContacts}
+                onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              >
+                Siguiente
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {editing && (
@@ -444,7 +540,10 @@ export function ContactsClient({
       {importando && (
         <ImportContactsDialog
           onClose={() => setImportando(false)}
-          onImported={() => void refetch()}
+          onImported={() => {
+            if (page === 1) void refetch();
+            else setPage(1);
+          }}
         />
       )}
 
@@ -453,7 +552,8 @@ export function ContactsClient({
           onClose={() => setCreando(false)}
           onCreated={() => {
             setCreando(false);
-            void refetch();
+            if (page === 1) void refetch();
+            else setPage(1);
           }}
           onOpenExisting={(contactId) => {
             setCreando(false);
