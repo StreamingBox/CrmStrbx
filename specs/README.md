@@ -53,6 +53,7 @@ completo del producto.**
 | `054-borradores-por-conversacion` | Ligero | Conserva el texto sin enviar de cada chat al cambiar de conversación, solo en memoria de la Bandeja |
 | `058-ventas-recordatorios-notificaciones` | Ciclo completo | Mueve ventas confirmadas a Cliente, programa avisos de vencimiento por WhatsApp y prepara notificaciones Android push cifradas y opcionales |
 | `059-piloto-atencion-comercial` | Ciclo completo, contrato aditivo | Perfil comercial seguro y allowlist por teléfono para probar automatización solo en un contacto WhatsApp |
+| `063-resultados-ventas-streaming-box` | Ciclo completo | Guarda los totales confirmados por pedido sin credenciales y compara ventas reales con prospectos únicos nuevos desde el 24/10/2026 |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

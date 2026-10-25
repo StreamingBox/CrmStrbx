@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import type {
   AdsBlockDto,
   BotBlockDto,
-  HygieneBlockDto,
   SalesBlockDto,
 } from "@/lib/analytics";
 import { AdsSection } from "./ads-section";
 import { BotSection } from "./bot-section";
-import { HygieneSection } from "./hygiene-section";
 import { defaultRange, RangePicker, type Range } from "./range-picker";
 import { SalesSection } from "./sales-section";
 
@@ -76,7 +74,6 @@ export function ResultsClient({
   const [sales, setSales] = useState<Block<SalesBlockDto>>(inicial);
   const [ads, setAds] = useState<Block<AdsBlockDto>>(inicial);
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
-  const [hygiene, setHygiene] = useState<Block<HygieneBlockDto>>(inicial);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -87,20 +84,13 @@ export function ResultsClient({
     return () => ctl.abort();
   }, [range]);
 
-  // La higiene describe el AHORA: no depende del rango elegido.
-  useEffect(() => {
-    const ctl = new AbortController();
-    void cargar("/api/analytics/hygiene", setHygiene, ctl.signal);
-    return () => ctl.abort();
-  }, []);
-
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6 sm:py-4">
         <div className="min-w-0">
           <h2 className="text-[17px] font-bold tracking-tight">Resultados</h2>
           <p className="text-xs text-text-3">
-            Ventas, el trabajo del agente, de dónde llegan y qué se está cayendo.
+            Prospectos únicos, ventas confirmadas y actividad del negocio.
           </p>
         </div>
         <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
@@ -110,7 +100,6 @@ export function ResultsClient({
         <SalesSection {...sales} currency={currency} />
         <AdsSection {...ads} />
         <BotSection {...bot} agenda={agenda} />
-        <HygieneSection {...hygiene} currency={currency} />
       </div>
     </div>
   );

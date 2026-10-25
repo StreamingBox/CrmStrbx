@@ -5,7 +5,6 @@ import {
   FlaskConical,
   Inbox,
   KeyRound,
-  Kanban,
   ListChecks,
   Settings,
   ShoppingCart,
@@ -67,7 +66,6 @@ export function appNavGroups({
 }): NavGroup[] {
   const trabajo: NavItem[] = [
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
-    { href: "/pipeline", label: "Pipeline", icon: Kanban },
     { href: "/contacts", label: "Contactos", icon: Users },
   ];
   // Citas va después de Contactos: es el paso siguiente de un trato, no una

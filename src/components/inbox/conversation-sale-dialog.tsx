@@ -43,6 +43,8 @@ type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; 
 type SaleRegistrationPayload = {
   orderId: number;
   orderCode: string;
+  total: number;
+  currency: string;
   items: Array<{
     subscriptionId: number;
     accountId: number;
@@ -405,7 +407,18 @@ export function ConversationSaleDialog({
       (item): item is SaleRegistrationPayload["items"][number] => item !== null
     );
     if (completeItems.length !== selectedCart.length) return null;
-    return { orderId: result.orderId, orderCode: result.orderCode.trim(), items: completeItems };
+    const apiTotal = Number(result.total);
+    const total = Number.isFinite(apiTotal) && apiTotal > 0
+      ? apiTotal
+      : selectedCart.reduce((sum, line) => sum + Number(line.price.price), 0);
+    if (!Number.isFinite(total) || total <= 0) return null;
+    return {
+      orderId: result.orderId,
+      orderCode: result.orderCode.trim(),
+      total,
+      currency: (result.currency || selectedCart[0]?.price.currency || "COP").toUpperCase(),
+      items: completeItems,
+    };
   }
 
   async function registerConfirmedSale(payload: SaleRegistrationPayload): Promise<boolean> {

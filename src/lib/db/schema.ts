@@ -660,6 +660,32 @@ export const saleReminder = mysqlTable(
   ]
 );
 
+/** Resumen de cada venta confirmada en la API de Streaming Box. */
+export const streamingBoxSale = mysqlTable(
+  "streaming_box_sale",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id").references(() => conversation.id, {
+      onDelete: "set null",
+    }),
+    orderId: integer("order_id").notNull(),
+    orderCode: text("order_code").notNull(),
+    /** Centavos de la moneda que devolvió Streaming Box. */
+    totalCents: integer("total_cents").notNull(),
+    currency: text("currency").notNull(),
+    soldAt: timestamp("sold_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_sale_org_order_uq").on(t.organizationId, t.orderId),
+    index("streaming_box_sale_org_sold_idx").on(t.organizationId, t.soldAt),
+  ]
+);
+
 /** 058 — Token FCM cifrado; nunca se almacena ni devuelve en claro. */
 export const pushDevice = mysqlTable(
   "push_device",

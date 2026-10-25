@@ -2,6 +2,7 @@
 
 import type { SalesBlockDto } from "@/lib/analytics";
 import { formatMoneyCents } from "@/lib/money";
+import { BehaviorChart } from "./behavior-chart";
 import { Funnel } from "./funnel";
 import { Section, Subhead } from "./section";
 import { RateCard, StatCard } from "./stat-card";
@@ -22,6 +23,10 @@ export function SalesSection({
   currency: string;
 }) {
   const money = (c: number | null) => formatMoneyCents(c, currency) ?? "—";
+  const salesMoney = (c: number | null) =>
+    data?.streamingBoxCurrency
+      ? formatMoneyCents(c, data.streamingBoxCurrency, "es-CO") ?? "—"
+      : "—";
   return (
     <Section
       id="ventas"
@@ -35,11 +40,24 @@ export function SalesSection({
     >
       {data && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
             <StatCard
               label="Prospectos nuevos"
               value={String(data.kpis.newLeads.current)}
               compare={data.kpis.newLeads}
+              hint="Números únicos desde el 24 de octubre"
+            />
+            <StatCard
+              label="Ventas Streaming Box"
+              value={String(data.kpis.streamingBoxSales.current)}
+              compare={data.kpis.streamingBoxSales}
+              hint="Pedidos confirmados desde el CRM"
+            />
+            <StatCard
+              label="Ingresos Streaming Box"
+              value={salesMoney(data.kpis.streamingBoxRevenueCents.current)}
+              compare={data.kpis.streamingBoxRevenueCents}
+              hint={data.streamingBoxCurrency ?? "Aún no hay ventas registradas"}
             />
             <StatCard
               label="Tratos ganados"
@@ -47,7 +65,7 @@ export function SalesSection({
               compare={data.kpis.won}
             />
             <StatCard
-              label="Dinero ganado"
+              label="Monto ganado en CRM"
               value={money(data.kpis.wonCents.current)}
               compare={data.kpis.wonCents}
             />
@@ -74,24 +92,29 @@ export function SalesSection({
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
+            <BehaviorChart points={data.series} />
             <TimeBars
-              title="Prospectos nuevos"
-              unit="prospectos"
-              points={data.series.map((s) => ({ bucket: s.bucket, value: s.newLeads }))}
-              format={(v) => String(v)}
-            />
-            <TimeBars
-              title="Tratos ganados"
-              unit="tratos ganados"
+              title="Ingresos vendidos (Streaming Box)"
+              unit="ingresos vendidos"
               points={data.series.map((s) => ({
                 bucket: s.bucket,
-                value: s.won,
-                detail: s.wonCents > 0 ? money(s.wonCents) : undefined,
+                value: s.streamingBoxRevenueCents,
+                detail: data.streamingBoxCurrency
+                  ? formatMoneyCents(s.streamingBoxRevenueCents, data.streamingBoxCurrency, "es-CO") ?? undefined
+                  : undefined,
               }))}
-              format={(v) => String(v)}
-              emptyText="Ningún trato ganado en el periodo."
+              format={salesMoney}
+              emptyText="No hay ingresos de ventas en el periodo."
             />
           </div>
+          {data.streamingBoxOtherCurrencySales > 0 && (
+            <p className="rounded-md border border-warning-soft bg-warning-tint px-3 py-2 text-xs text-warning-text">
+              {data.streamingBoxOtherCurrencySales} venta(s) de otra moneda se cuentan en el total de pedidos, pero no en los ingresos para evitar mezclar monedas.
+            </p>
+          )}
+          <p className="text-[11px] text-text-3">
+            Los importes empiezan a registrarse con esta versión; las ventas anteriores no tienen un precio histórico guardado en el CRM.
+          </p>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div>

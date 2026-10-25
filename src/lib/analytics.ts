@@ -134,12 +134,18 @@ export type SalesBlockDto = {
   period: PeriodDto;
   kpis: {
     newLeads: Comparable;
+    streamingBoxSales: Comparable;
+    streamingBoxRevenueCents: Comparable;
     won: Comparable;
     lost: Comparable;
     wonCents: Comparable;
     winRate: RateDto;
     avgTicketCents: number | null;
   };
+  /** Moneda del ingreso tomado directamente del pedido en Streaming Box. */
+  streamingBoxCurrency: string | null;
+  /** Ventas del periodo que tenían una moneda distinta a la mostrada. */
+  streamingBoxOtherCurrencySales: number;
   /**
    * El embudo de HOY, no del periodo. Sin «dinero esperado»: la probabilidad
    * de cierre que lo calcula en Cloud no existe en el raíz (spec 019, D5).
@@ -151,7 +157,14 @@ export type SalesBlockDto = {
     /** Leads excluidos del total por estar en otra moneda. */
     otherCurrency: number;
   };
-  series: { bucket: string; newLeads: number; won: number; wonCents: number }[];
+  series: {
+    bucket: string;
+    newLeads: number;
+    won: number;
+    wonCents: number;
+    streamingBoxSales: number;
+    streamingBoxRevenueCents: number;
+  }[];
   funnel: FunnelStepDto[];
   timing: StageTimingDto[];
   timeToWinDays: number | null;
