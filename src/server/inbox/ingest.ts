@@ -26,6 +26,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
 
 /** Tipos de contenido soportados; el resto se ignora sin error. */
@@ -487,7 +488,9 @@ export async function ingestManualOutboundMessage(input: {
     .where(eq(schema.message.id, messageId))
     .limit(1);
   const message = inserted[0];
-  if (!message) return; // duplicado
+  if (!message) {
+    return; // echo duplicado: no crea saludo ni otros efectos
+  }
 
   const asset = input.media
     ? await attachMediaAsset(input.organizationId, message.id, input.media, input.historicalSync)
@@ -735,7 +738,8 @@ export async function ingestInboundMessage(input: {
     snapshot: input.replyTo,
   });
 
-  // Idempotencia dura: mismo wa_message_id → sin efectos adicionales.
+  // Idempotencia dura del mensaje; el evento vivo puede habilitar un saludo
+  // que no se encoló cuando el historial guardó primero esa misma entrada.
   const messageId = newId("message");
   await db
     .insert(schema.message)
@@ -759,7 +763,11 @@ export async function ingestInboundMessage(input: {
     .where(eq(schema.message.id, messageId))
     .limit(1);
   const message = inserted[0];
-  if (!message) return; // duplicado
+  if (!message) {
+    await enqueueGreetingForLiveDuplicate({ organizationId, conversationId: conversation.id,
+      waMessageId: input.waMessageId, type: input.type, text: input.text, historicalSync: input.historicalSync });
+    return;
+  }
 
   const asset = input.media
     ? await attachMediaAsset(organizationId, message.id, input.media, input.historicalSync)
@@ -827,9 +835,12 @@ export async function ingestInboundMessage(input: {
     });
   }
 
+  // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
+  const greeted = await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,
+    messageId: message.id, type: message.type, text: message.text, historicalSync: input.historicalSync });
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
-  if (!input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+  if (!greeted && !input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
     await despacharAlCerebro(conversation.id, organizationId, message.id);
   }
 }

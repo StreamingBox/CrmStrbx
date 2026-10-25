@@ -13,6 +13,7 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
 import { numerosPermitidosParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
+import { marketplaceGreetingStatus } from "@/server/marketplace-greeting/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export const GET = withAuth(async (session) => {
     // Por qué no (sin configurar, llave rechazada, sin saldo): la pantalla
     // Agente lo dice con el enlace a Ajustes → IA.
     aiMensaje: mensajeDeEstado(estado),
+    marketplaceGreeting: await marketplaceGreetingStatus(session.organizationId, p.greeting),
   });
 });
 

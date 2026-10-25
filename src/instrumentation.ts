@@ -12,6 +12,7 @@ export async function register(): Promise<void> {
       resumeDispatch,
       startGoogleContactsSyncWorker,
       startSalesReminderWorkerIfEnabled,
+      startMarketplaceGreetingWorker,
     } =
       await import("./instrumentation-node");
     await checkMediaDir();
@@ -20,5 +21,6 @@ export async function register(): Promise<void> {
     resumeDispatch();
     startGoogleContactsSyncWorker();
     startSalesReminderWorkerIfEnabled();
+    startMarketplaceGreetingWorker();
   }
 }
