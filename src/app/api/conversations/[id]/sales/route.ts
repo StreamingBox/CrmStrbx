@@ -3,6 +3,7 @@ import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
 import { streamingBoxSalesEnabled } from "@/server/streaming-box-sales/flag";
 import { registerChatSale } from "@/server/sales-reminders/record";
+import { recordStreamingBoxSale } from "@/server/streaming-box-sales/record";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ type Params = { params: Promise<{ id: string }> };
 const saleSchema = z.object({
   orderId: z.number().int().positive().safe(),
   orderCode: z.string().trim().min(1).max(191),
+  total: z.number().finite().positive().max(20_000_000),
+  currency: z.string().regex(/^[A-Z]{3}$/),
   items: z
     .array(
       z.object({
@@ -51,6 +54,17 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
     return result.reason === "conversation_not_found"
       ? apiError(404, "conversation_not_found", "No se encontró un chat individual de WhatsApp")
       : apiError(409, "sale_conflict", "La suscripción ya está asociada a otra venta o conversación");
+  }
+  const saleRecord = await recordStreamingBoxSale({
+    organizationId: session.organizationId,
+    conversationId,
+    orderId: body.data.orderId,
+    orderCode: body.data.orderCode,
+    total: body.data.total,
+    currency: body.data.currency,
+  });
+  if (!saleRecord.ok) {
+    return apiError(409, "sale_conflict", "El pedido ya está asociado a otro chat o importe");
   }
   return Response.json(result);
 });

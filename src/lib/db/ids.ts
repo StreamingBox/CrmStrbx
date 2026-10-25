@@ -45,6 +45,7 @@ const prefixes = {
   whatsappWebAccount: "waweb",
   recycledContactNumber: "cnum",
   saleReminder: "srem",
+  streamingBoxSale: "sbsale",
   pushDevice: "pdev",
 } as const;
 

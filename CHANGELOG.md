@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.21 — Resultados y panel de conversación
+
+- Quita Pipeline del menú y redirige su ruta a la Bandeja; las etapas siguen editables en los detalles del chat.
+- Permite abrir o cerrar los detalles del chat con el mismo botón.
+- Muestra en Resultados ventas e importes confirmados por Streaming Box, además de una gráfica comparativa por el rango elegido.
+- Cuenta como prospecto solo el primer mensaje entrante de un número individual nuevo desde el 24 de octubre de 2026.
+- Retira el bloque de ventanas por cerrar, mensajes y conversaciones caídas.
+- Registra importes de pedidos nuevos en MariaDB sin guardar credenciales de las cuentas vendidas.
+
 ## 1.10.20 — Reanudar WhatsApp tras el despliegue
 
 - Recupera al arrancar las sesiones QR con conexión automática habilitada, sin esperar a que alguien abra una pantalla del CRM.

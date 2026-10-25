@@ -1,4 +1,4 @@
-import { asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { sumable } from "@/lib/money";
@@ -15,6 +15,7 @@ import {
 import { LOSS_REASON_LABEL, type LossReason } from "@/lib/types";
 import type { ResolvedPeriod } from "@/server/analytics/period";
 import { localDateExpr, notLabContact } from "@/server/analytics/shared";
+import { zonedWallClockToUtc } from "@/lib/time/slots";
 
 /**
  * 019 — Bloque de ventas y embudo.
@@ -44,17 +45,28 @@ export async function salesBlock(
   const cerrados = clasificarCierres(desenlaces, businessCurrency);
   const cerradosPrev = clasificarCierres(desenlacesPrev, businessCurrency);
 
-  const [nuevos, nuevosPrev, timeToWinDays, serie, embudo, tiempos, completeFrom, vivo] =
+  const prospectosPromise = prospectosNuevos(organizationId, period);
+  const [prospectos, tiempoHastaGanar, ventasApi, embudo, tiempos, completeFrom, vivo] =
     await Promise.all([
-      contarNuevos(organizationId, start, end),
-      contarNuevos(organizationId, previousStart, previousEnd),
+      prospectosPromise,
       diasHastaGanar(organizationId, cerrados.won),
-      serieTemporal(organizationId, period, cerrados.won, businessCurrency),
-      embudoCohorte(organizationId, start, end),
+      resumenVentasStreamingBox(organizationId, period, businessCurrency),
+      // El embudo comparte exactamente la cohorte de prospectos únicos.
+      prospectosPromise.then((p) =>
+        embudoCohorte(organizationId, p.current.flatMap((row) => row.contactIds))
+      ),
       tiemposPorEtapa(organizationId, start, end),
       primerEventoReal(organizationId),
       pipelineVivo(organizationId, businessCurrency),
     ]);
+  const serie = await serieTemporal(
+    organizationId,
+    period,
+    cerrados.won,
+    businessCurrency,
+    prospectos.current,
+    ventasApi.points
+  );
 
   const wonCount = cerrados.won.length;
   const lostCount = cerrados.lost.length;
@@ -70,45 +82,127 @@ export async function salesBlock(
   return {
     period: period.dto,
     kpis: {
-      newLeads: comparable(nuevos, nuevosPrev),
+      newLeads: comparable(prospectos.current.length, prospectos.previous.length),
+      streamingBoxSales: comparable(ventasApi.current.sales, ventasApi.previous.sales),
+      streamingBoxRevenueCents: comparable(
+        ventasApi.current.revenueCents,
+        ventasApi.previous.revenueCents
+      ),
       won: comparable(wonCount, cerradosPrev.won.length),
       lost: comparable(lostCount, cerradosPrev.lost.length),
       wonCents: comparable(cerrados.wonCents, cerradosPrev.wonCents),
       winRate: rate(wonCount, wonCount + lostCount),
       avgTicketCents,
     },
+    streamingBoxCurrency: ventasApi.currency,
+    streamingBoxOtherCurrencySales: ventasApi.otherCurrencySales,
     pipeline: vivo,
     series: serie,
     funnel: embudo,
     timing: tiempos,
-    timeToWinDays,
+    timeToWinDays: tiempoHastaGanar,
     completeFrom,
     lossReasons: motivosDePerdida(desenlaces),
     // "Vacío" habla del PERIODO, no del tablero: el embudo de hoy casi siempre
     // tiene algo, y si contara un rango de 2020 nunca podría declararse vacío.
-    empty: nuevos === 0 && wonCount === 0 && lostCount === 0,
+    empty:
+      prospectos.current.length === 0 &&
+      wonCount === 0 &&
+      lostCount === 0 &&
+      ventasApi.current.sales === 0,
   };
 }
 
-/** Prospectos que entraron: leads creados en el rango, sin los del Laboratorio. */
-async function contarNuevos(
+type ProspectoNuevo = { phone: string; contactIds: string[]; firstInboundAt: Date };
+type CohorteProspectos = { current: ProspectoNuevo[]; previous: ProspectoNuevo[] };
+const FECHA_INICIO_PROSPECTOS = "2026-10-24";
+
+/** Números WhatsApp únicos cuyo primer mensaje entrante conocido fue desde el 24 de octubre. */
+async function prospectosNuevos(
   organizationId: string,
-  start: Date,
-  end: Date
-): Promise<number> {
+  period: ResolvedPeriod
+): Promise<CohorteProspectos> {
+  const cutoff = zonedWallClockToUtc(FECHA_INICIO_PROSPECTOS, "00:00", period.timezone);
+  if (!cutoff || period.end <= cutoff) return { current: [], previous: [] };
+
+  const firstInbound = sql<Date>`min(coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt}))`;
+  const phoneKey = sql<string>`replace(${schema.contact.phone}, '+', '')`;
   const rows = await getDb()
-    .select({ n: sql<number>`count(*)` })
-    .from(schema.lead)
+    .select({
+      phone: phoneKey,
+      firstInboundAt: firstInbound,
+    })
+    .from(schema.contact)
+    .innerJoin(
+      schema.conversation,
+      and(
+        eq(schema.conversation.contactId, schema.contact.id),
+        eq(schema.conversation.organizationId, schema.contact.organizationId)
+      )
+    )
+    .innerJoin(
+      schema.message,
+      and(
+        eq(schema.message.conversationId, schema.conversation.id),
+        eq(schema.message.organizationId, schema.conversation.organizationId)
+      )
+    )
     .where(
       scoped(
-        schema.lead.organizationId,
+        schema.contact.organizationId,
         organizationId,
-        gte(schema.lead.createdAt, start),
-        lt(schema.lead.createdAt, end),
-        notLabContact(schema.lead.contactId)
+        eq(schema.contact.channel, "whatsapp"),
+        eq(schema.contact.isGroup, false),
+        eq(schema.contact.excludeFromGoogleSync, false),
+        isNotNull(schema.contact.phone),
+        eq(schema.conversation.isTest, false),
+        eq(schema.message.direction, "in"),
+        notLabContact(schema.contact.id)
       )
-    );
-  return rows[0]?.n ?? 0;
+    )
+    .groupBy(phoneKey)
+    .having(sql`${firstInbound} >= ${cutoff} and ${firstInbound} < ${period.end}`);
+
+  const inScope = rows.filter((row) => row.firstInboundAt >= period.previousStart);
+  const contactIdsByPhone = new Map<string, string[]>();
+  if (inScope.length > 0) {
+    const contacts = await getDb()
+      .selectDistinct({ phone: phoneKey, id: schema.contact.id })
+      .from(schema.contact)
+      .innerJoin(
+        schema.conversation,
+        and(
+          eq(schema.conversation.contactId, schema.contact.id),
+          eq(schema.conversation.organizationId, schema.contact.organizationId),
+          eq(schema.conversation.isTest, false)
+        )
+      )
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          organizationId,
+          eq(schema.contact.channel, "whatsapp"),
+          eq(schema.contact.isGroup, false),
+          eq(schema.contact.excludeFromGoogleSync, false),
+          isNotNull(schema.contact.phone),
+          inArray(phoneKey, [...new Set(inScope.map((row) => row.phone))]),
+          notLabContact(schema.contact.id)
+        )
+      );
+    for (const contact of contacts) {
+      const ids = contactIdsByPhone.get(contact.phone) ?? [];
+      ids.push(contact.id);
+      contactIdsByPhone.set(contact.phone, ids);
+    }
+  }
+
+  const current = rows
+    .filter((row) => row.firstInboundAt >= period.start && row.firstInboundAt < period.end)
+    .map((row) => ({ ...row, contactIds: contactIdsByPhone.get(row.phone) ?? [] }));
+  const previous = rows
+    .filter((row) => row.firstInboundAt >= period.previousStart && row.firstInboundAt < period.previousEnd)
+    .map((row) => ({ ...row, contactIds: contactIdsByPhone.get(row.phone) ?? [] }));
+  return { current, previous };
 }
 
 type Cierres = {
@@ -247,62 +341,58 @@ async function serieTemporal(
   organizationId: string,
   period: ResolvedPeriod,
   wonLeadIds: string[],
-  businessCurrency: string
+  businessCurrency: string,
+  newProspects: ProspectoNuevo[],
+  streamingSales: Map<string, { sales: number; revenueCents: number }>
 ): Promise<SalesBlockDto["series"]> {
   const db = getDb();
   const { start, end, timezone } = period;
   const porMes = period.dto.granularity === "month";
 
-  const [nuevos, ganados] = await Promise.all([
-    db
-      .select({
-        bucket: localDateExpr(schema.lead.createdAt, timezone, porMes),
-        n: sql<number>`count(*)`,
-      })
-      .from(schema.lead)
-      .where(
-        scoped(
-          schema.lead.organizationId,
-          organizationId,
-          gte(schema.lead.createdAt, start),
-          lt(schema.lead.createdAt, end),
-          notLabContact(schema.lead.contactId)
-        )
-      )
-      // GROUP BY 1 (posición), no la expresión repetida: `localDateExpr` lleva
-      // parámetros y el dialecto SQL podría ver dos expresiones distintas.
-      .groupBy(sql`1`),
-    // Se agrupa por (día, lead) y NO por día a secas: el dinero es del LEAD, y
-    // sumarlo por evento haría que un trato ganado dos veces valiera el doble.
-    // El colapso a un solo bucket por lead se hace abajo, en memoria, porque
-    // los cierres de un rango son pocos por naturaleza.
-    wonLeadIds.length === 0
-      ? []
-      : db
-          .select({
-            bucket: localDateExpr(schema.leadStageEvent.occurredAt, timezone, porMes),
-            leadId: schema.leadStageEvent.leadId,
-            lastAt: sql<number>`unix_timestamp(max(${schema.leadStageEvent.occurredAt}))`,
-            cents: sql<number>`coalesce(max(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} else 0 end), 0)`,
-          })
-          .from(schema.leadStageEvent)
-          .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
-          .where(
-            scoped(
-              schema.leadStageEvent.organizationId,
-              organizationId,
-              gte(schema.leadStageEvent.occurredAt, start),
-              lt(schema.leadStageEvent.occurredAt, end),
-              eq(schema.leadStageEvent.toStageKind, "won"),
-              inArray(schema.leadStageEvent.leadId, wonLeadIds)
-            )
+  const ganados = wonLeadIds.length === 0
+    ? []
+    : await db
+        .select({
+          bucket: localDateExpr(schema.leadStageEvent.occurredAt, timezone, porMes),
+          leadId: schema.leadStageEvent.leadId,
+          lastAt: sql<number>`unix_timestamp(max(${schema.leadStageEvent.occurredAt}))`,
+          cents: sql<number>`coalesce(max(case when ${schema.lead.amountCents} is not null and coalesce(${schema.lead.currency}, ${businessCurrency}) = ${businessCurrency} then ${schema.lead.amountCents} else 0 end), 0)`,
+        })
+        .from(schema.leadStageEvent)
+        .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+        .where(
+          scoped(
+            schema.leadStageEvent.organizationId,
+            organizationId,
+            gte(schema.leadStageEvent.occurredAt, start),
+            lt(schema.leadStageEvent.occurredAt, end),
+            eq(schema.leadStageEvent.toStageKind, "won"),
+            inArray(schema.leadStageEvent.leadId, wonLeadIds)
           )
-          .groupBy(sql`1`, schema.leadStageEvent.leadId),
-  ]);
+        )
+        .groupBy(sql`1`, schema.leadStageEvent.leadId);
 
-  const buckets = new Map<string, SalesBlockDto["series"][number]>();
-  for (const r of nuevos) {
-    buckets.set(r.bucket, { bucket: r.bucket, newLeads: r.n, won: 0, wonCents: 0 });
+  const buckets = new Map<string, SalesBlockDto["series"][number]>(
+    bucketsDelPeriodo(period.dto).map((bucket) => [bucket, {
+      bucket,
+      newLeads: 0,
+      won: 0,
+      wonCents: 0,
+      streamingBoxSales: 0,
+      streamingBoxRevenueCents: 0,
+    }])
+  );
+  for (const prospect of newProspects) {
+    const bucket = fechaLocal(prospect.firstInboundAt, timezone, porMes);
+    const point = buckets.get(bucket);
+    if (point) point.newLeads += 1;
+  }
+  for (const [bucket, sales] of streamingSales) {
+    const point = buckets.get(bucket);
+    if (point) {
+      point.streamingBoxSales = sales.sales;
+      point.streamingBoxRevenueCents = sales.revenueCents;
+    }
   }
   // Un lead ganado en dos días distintos del rango sigue siendo UN trato: se
   // queda en el bucket de su último cierre, que es lo que el indicador cuenta.
@@ -319,15 +409,101 @@ async function serieTemporal(
       newLeads: 0,
       won: 0,
       wonCents: 0,
+      streamingBoxSales: 0,
+      streamingBoxRevenueCents: 0,
     };
     prev.won += 1;
     prev.wonCents += g.cents;
     buckets.set(g.bucket, prev);
   }
   // Cada cubeta del periodo, con cero donde no pasó nada.
-  return bucketsDelPeriodo(period.dto).map(
-    (bucket) => buckets.get(bucket) ?? { bucket, newLeads: 0, won: 0, wonCents: 0 }
+  return bucketsDelPeriodo(period.dto).map((bucket) => buckets.get(bucket)!);
+}
+
+function fechaLocal(date: Date, timezone: string, byMonth: boolean): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "00";
+  const day = `${part("year")}-${part("month")}-${part("day")}`;
+  return byMonth ? day.slice(0, 7) : day;
+}
+
+type VentasStreamingBox = {
+  current: { sales: number; revenueCents: number };
+  previous: { sales: number; revenueCents: number };
+  currency: string | null;
+  otherCurrencySales: number;
+  points: Map<string, { sales: number; revenueCents: number }>;
+};
+
+async function resumenVentasStreamingBox(
+  organizationId: string,
+  period: ResolvedPeriod,
+  preferredCurrency: string
+): Promise<VentasStreamingBox> {
+  const rows = await getDb()
+    .select({
+      day: localDateExpr(schema.streamingBoxSale.soldAt, period.timezone, false),
+      currency: schema.streamingBoxSale.currency,
+      sales: sql<number>`count(*)`,
+      revenueCents: sql<number>`coalesce(sum(${schema.streamingBoxSale.totalCents}), 0)`,
+    })
+    .from(schema.streamingBoxSale)
+    .where(
+      scoped(
+        schema.streamingBoxSale.organizationId,
+        organizationId,
+        gte(schema.streamingBoxSale.soldAt, period.previousStart),
+        lt(schema.streamingBoxSale.soldAt, period.end)
+      )
+    )
+    .groupBy(sql`1`, schema.streamingBoxSale.currency);
+
+  const inRange = (day: string, from: string, to: string) => day >= from && day <= to;
+  const currentRows = rows.filter((row) => inRange(row.day, period.dto.from, period.dto.to));
+  const previousRows = rows.filter((row) =>
+    inRange(row.day, period.dto.previousFrom, period.dto.previousTo)
   );
+  const currency =
+    [...currentRows].find((row) => row.currency === preferredCurrency)?.currency ??
+    [...previousRows].find((row) => row.currency === preferredCurrency)?.currency ??
+    [...currentRows].sort((a, b) => b.day.localeCompare(a.day))[0]?.currency ??
+    [...previousRows].sort((a, b) => b.day.localeCompare(a.day))[0]?.currency ??
+    null;
+  const count = (list: typeof rows) => list.reduce((sum, row) => sum + Number(row.sales), 0);
+  const revenue = (list: typeof rows) =>
+    currency === null
+      ? 0
+      : list.reduce(
+          (sum, row) => sum + (row.currency === currency ? Number(row.revenueCents) : 0),
+          0
+        );
+
+  const points = new Map<string, { sales: number; revenueCents: number }>(
+    bucketsDelPeriodo(period.dto).map((bucket) => [bucket, { sales: 0, revenueCents: 0 }])
+  );
+  for (const row of currentRows) {
+    const bucket = period.dto.granularity === "month" ? row.day.slice(0, 7) : row.day;
+    const point = points.get(bucket);
+    if (!point) continue;
+    point.sales += Number(row.sales);
+    if (row.currency === currency) point.revenueCents += Number(row.revenueCents);
+  }
+
+  return {
+    current: { sales: count(currentRows), revenueCents: revenue(currentRows) },
+    previous: { sales: count(previousRows), revenueCents: revenue(previousRows) },
+    currency,
+    otherCurrencySales: currentRows.reduce(
+      (sum, row) => sum + (row.currency === currency ? 0 : Number(row.sales)),
+      0
+    ),
+    points,
+  };
 }
 
 /**
@@ -339,8 +515,7 @@ async function serieTemporal(
  */
 async function embudoCohorte(
   organizationId: string,
-  start: Date,
-  end: Date
+  prospectContactIds: string[]
 ): Promise<FunnelStepDto[]> {
   const db = getDb();
 
@@ -352,7 +527,7 @@ async function embudoCohorte(
       .orderBy(asc(schema.pipelineStage.position)),
     db
       .select({
-        leadId: schema.leadStageEvent.leadId,
+        phone: sql<string>`replace(${schema.contact.phone}, '+', '')`,
         maxOpenPos: sql<
           number | null
         >`max(case when ${schema.pipelineStage.kind} = 'open' then ${schema.pipelineStage.position} end)`,
@@ -360,6 +535,7 @@ async function embudoCohorte(
       })
       .from(schema.leadStageEvent)
       .innerJoin(schema.lead, eq(schema.lead.id, schema.leadStageEvent.leadId))
+      .innerJoin(schema.contact, eq(schema.contact.id, schema.lead.contactId))
       .leftJoin(
         schema.pipelineStage,
         eq(schema.pipelineStage.id, schema.leadStageEvent.toStageId)
@@ -368,12 +544,11 @@ async function embudoCohorte(
         scoped(
           schema.leadStageEvent.organizationId,
           organizationId,
-          gte(schema.lead.createdAt, start),
-          lt(schema.lead.createdAt, end),
+          inArray(schema.lead.contactId, prospectContactIds),
           notLabContact(schema.leadStageEvent.contactId)
         )
       )
-      .groupBy(schema.leadStageEvent.leadId),
+      .groupBy(sql`1`),
   ]);
 
   return armarEmbudo(etapas, alcanzadas);

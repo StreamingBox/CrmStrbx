@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 
 type AuthPhase = "checking" | "signed-out" | "ready" | "forbidden";
 type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
+type SaleRecordPayload = { orderId: number; orderCode: string; total: number; currency: string };
 
 function isActive(value: unknown, status?: string) {
   if (value !== undefined) {
@@ -101,6 +102,9 @@ export function StreamingBoxSalesClient() {
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const [saleError, setSaleError] = useState("");
   const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
+  const [saleRecordPayload, setSaleRecordPayload] = useState<SaleRecordPayload | null>(null);
+  const [saleRecordError, setSaleRecordError] = useState("");
+  const [saleRecordBusy, setSaleRecordBusy] = useState(false);
   const [deliveryVisible, setDeliveryVisible] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -263,6 +267,8 @@ export function StreamingBoxSalesClient() {
     setSaleBusy(true);
     setSaleError("");
     setSaleResult(null);
+    setSaleRecordPayload(null);
+    setSaleRecordError("");
     setDeliveryVisible(false);
     setCopied(false);
     try {
@@ -271,6 +277,22 @@ export function StreamingBoxSalesClient() {
         selectedUser.id
       );
       setSaleResult(result);
+      if (Number.isSafeInteger(result.orderId) && result.orderId > 0 && result.orderCode?.trim()) {
+        const apiTotal = Number(result.total);
+        const total = Number.isFinite(apiTotal) && apiTotal > 0
+          ? apiTotal
+          : cart.reduce((sum, item) => sum + Number(item.price.price), 0);
+        const payload = {
+          orderId: result.orderId,
+          orderCode: result.orderCode.trim(),
+          total,
+          currency: (result.currency || cart[0]?.price.currency || selectedUser.currency || "COP").toUpperCase(),
+        };
+        setSaleRecordPayload(payload);
+        await saveSaleRecord(payload);
+      } else {
+        setSaleRecordError("Streaming Box confirmó la venta, pero no devolvió un número de pedido válido para incluirla en Resultados.");
+      }
       setSelectedAccountId("");
       setCart([]);
       setConfirmOpen(false);
@@ -284,6 +306,26 @@ export function StreamingBoxSalesClient() {
       setConfirmOpen(false);
     } finally {
       setSaleBusy(false);
+    }
+  }
+
+  async function saveSaleRecord(payload: SaleRecordPayload) {
+    setSaleRecordBusy(true);
+    setSaleRecordError("");
+    try {
+      const response = await fetch("/api/streaming-box-sales/records", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+        setSaleRecordError(body?.error?.message ?? "La venta se confirmó, pero no quedó guardada en Resultados. Reintenta el registro sin volver a vender.");
+      }
+    } catch {
+      setSaleRecordError("La venta se confirmó, pero se perdió la conexión al guardar el resultado. Reintenta el registro sin volver a vender.");
+    } finally {
+      setSaleRecordBusy(false);
     }
   }
 
@@ -475,6 +517,8 @@ export function StreamingBoxSalesClient() {
                         setSelectedUser(user);
                         setSelectedPriceId("");
                         setSaleResult(null);
+      setSaleRecordPayload(null);
+      setSaleRecordError("");
                       }}
                       disabled={saleOutcomeUnknown}
                       aria-pressed={selectedUser?.id === user.id}
@@ -643,6 +687,16 @@ export function StreamingBoxSalesClient() {
             </CardHeader>
             <CardContent>
               <p className="text-sm">La API confirmó la venta. Nuevo saldo reportado: {money(saleResult.newBalance, selectedUser?.currency || "COP")}.</p>
+              {saleRecordError && (
+                <div role="alert" className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <p>{saleRecordError}</p>
+                  {saleRecordPayload && (
+                    <Button className="mt-2" size="sm" variant="outline" disabled={saleRecordBusy} onClick={() => void saveSaleRecord(saleRecordPayload)}>
+                      {saleRecordBusy ? "Guardando…" : "Reintentar registro"}
+                    </Button>
+                  )}
+                </div>
+              )}
               {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
                 <p key={item.subscriptionId} className="mt-2 text-sm text-amber-700">Equivalencia entregada para {item.purchasedPlatformName}: {item.deliveredPlatformName}.</p>
               ))}

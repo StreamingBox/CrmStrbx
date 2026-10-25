@@ -711,8 +711,8 @@ export function InboxClient({
               </button>
               <button
                 type="button"
-                onClick={() => togglePanel(true)}
-                aria-label={`Mostrar detalles de ${selected.contact.name || "la conversación"}`}
+                onClick={() => togglePanel(!panelOpen)}
+                aria-label={`${panelOpen ? "Ocultar" : "Mostrar"} detalles de ${selected.contact.name || "la conversación"}`}
                 aria-expanded={panelOpen}
                 aria-controls="conversation-details-panel"
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -792,15 +792,16 @@ export function InboxClient({
                   <span className="hidden sm:inline">Venta</span>
                 </Button>
               )}
-              {!panelOpen && (
-                <button
-                  onClick={() => togglePanel(true)}
-                  aria-label="Mostrar detalles"
-                  className="shrink-0 rounded-full border border-border-strong p-1.5 text-text-3 transition-colors hover:border-text-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <PanelRight className="h-4 w-4" strokeWidth={1.7} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => togglePanel(!panelOpen)}
+                aria-label={panelOpen ? "Ocultar detalles" : "Mostrar detalles"}
+                aria-expanded={panelOpen}
+                aria-controls="conversation-details-panel"
+                className="shrink-0 rounded-full border border-border-strong p-1.5 text-text-3 transition-colors hover:border-text-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <PanelRight className="h-4 w-4" strokeWidth={1.7} />
+              </button>
             </header>
             <MessageThread
               key={selected.id}
