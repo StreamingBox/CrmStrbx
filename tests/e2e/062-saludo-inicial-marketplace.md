@@ -24,3 +24,7 @@ aislada. No necesita credenciales ni datos de producción.
 En producción: activar `MARKETPLACE_GREETING=on`, verificar el texto en Agente y
 comprobar el siguiente mensaje elegible real. No reenviar a chats ya atendidos ni
 enviar pruebas a clientes como parte del despliegue.
+
+Reinicio: sin abrir una pantalla del CRM, las cuentas con conexión automática
+deben recuperar sus sesiones QR; comprobar los eventos de autenticación y sesión
+lista en el log del proceso. Una cuenta desconectada manualmente sigue apagada.

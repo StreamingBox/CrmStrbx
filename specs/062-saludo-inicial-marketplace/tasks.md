@@ -6,5 +6,5 @@
 - [x] Estado visible y bandera de despliegue.
 - [x] Pruebas de clasificación, pausas, duplicados, carreras y fallos.
 - [x] Validar migración, tipos, lint y build.
-- [ ] CI del PR en ambas configuraciones e imagen Docker.
-- [ ] Publicar en Git y activar en producción.
+- [x] CI del PR en ambas configuraciones e imagen Docker (PR #30).
+- [x] Publicar en Git y activar en producción (v1.10.19).
