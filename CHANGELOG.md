@@ -1,5 +1,16 @@
 # Cambios de Strbx CRM
 
+## 1.10.18 — Navegación más rápida
+
+- El menú consulta solo el total de no leídos, sin descargar todas las conversaciones por cada evento.
+- Comparte una sola conexión de eventos entre las secciones abiertas en la misma pestaña.
+- Reutiliza sesión y marca dentro de cada render, consulta datos independientes en paralelo y reanuda WhatsApp después de servir la pantalla.
+- Muestra el estado de carga de cada sección conservando el menú disponible.
+- Conserva durante un minuto copias de Bandeja, Contactos y Pipeline dentro de la sesión para mostrarlas al volver, y las actualiza en segundo plano.
+- Contactos carga y pagina sin la espera reservada para escribir en el buscador.
+- Bandeja dibuja los chats por bloques al desplazarse y mantiene la búsqueda sobre todas las conversaciones.
+- Evita incluir configuración del servidor en el importador de contactos del navegador.
+
 ## 1.10.17 — Saludo para enlaces de Marketplace
 
 - El agente comercial trata los enlaces de Facebook Marketplace como contexto

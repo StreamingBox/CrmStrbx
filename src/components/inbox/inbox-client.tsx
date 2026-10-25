@@ -11,6 +11,7 @@ import { ContactNumberLabel } from "@/components/contact-number-label";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
 import { useEvents } from "@/components/use-events";
+import { useNavigationCache } from "@/components/navigation-cache";
 import { ConversationList } from "./conversation-list";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import type { ConversationMenuAction } from "./conversation-context-menu";
@@ -70,8 +71,9 @@ export function InboxClient({
   canSellAccounts?: boolean;
 }) {
   const multiChannel = channels.length > 1;
+  const snapshots = useNavigationCache();
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
-    null
+    () => snapshots.get<ConversationDto[]>("inbox:conversations") ?? null
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -207,7 +209,11 @@ export function InboxClient({
         return;
       }
       const updates = data.conversations;
-      setConversations((current) => complete ? updates : mergeConversationUpdates(current, updates));
+      setConversations((current) => {
+        const next = complete ? updates : mergeConversationUpdates(current, updates);
+        snapshots.set("inbox:conversations", next);
+        return next;
+      });
       setConversationLoadError(false);
       if (!ids.length) lastFetchRef.current = data.syncedAt && Number.isFinite(Date.parse(data.syncedAt))
         ? data.syncedAt : null;
@@ -215,7 +221,7 @@ export function InboxClient({
       lastFetchRef.current = null;
       setConversationLoadError(true);
     }
-  }), []);
+  }), [snapshots]);
 
   const scheduleConversationRefetch = useCallback((id?: string) => {
     if (id) changedConversationIds.current.add(id);

@@ -26,6 +26,7 @@ import { LossReasonDialog } from "./loss-reason-dialog";
 import { AmountDialog } from "./amount-dialog";
 import { PriorityBadge } from "./priority-picker";
 import { LeadDrawer } from "./lead-drawer";
+import { useNavigationCache } from "@/components/navigation-cache";
 
 export type BoardLead = {
   id: string;
@@ -48,10 +49,14 @@ export type BoardLead = {
   priority: PriorityValue | null;
 };
 
+type BoardSnapshot = { stages: StageDto[]; leads: BoardLead[]; currency?: string };
+
 export function PipelineClient() {
-  const [stages, setStages] = useState<StageDto[]>([]);
-  const [currency, setCurrency] = useState("MXN");
-  const [leads, setLeads] = useState<BoardLead[]>([]);
+  const snapshots = useNavigationCache();
+  const [initial] = useState(() => snapshots.get<BoardSnapshot>("pipeline:board"));
+  const [stages, setStages] = useState<StageDto[]>(initial?.stages ?? []);
+  const [currency, setCurrency] = useState(initial?.currency ?? "MXN");
+  const [leads, setLeads] = useState<BoardLead[]>(initial?.leads ?? []);
   const [activeLead, setActiveLead] = useState<BoardLead | null>(null);
   const [managing, setManaging] = useState(false);
   /** Arrastre hacia una etapa perdida, esperando el motivo. */
@@ -85,7 +90,8 @@ export function PipelineClient() {
     if (data.currency) setCurrency(data.currency);
     setStages(data.stages);
     setLeads(data.leads);
-  }, []);
+    snapshots.set("pipeline:board", data);
+  }, [snapshots]);
 
   useEffect(() => {
     void refetch();

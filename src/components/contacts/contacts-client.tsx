@@ -31,6 +31,7 @@ import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
 import { GoogleContactsSync } from "./google-contacts-sync";
+import { useNavigationCache } from "@/components/navigation-cache";
 
 type ContactPatchResult =
   | {
@@ -40,6 +41,17 @@ type ContactPatchResult =
   | { ok: false; message: string };
 
 type ContactSort = "client_asc" | "client_desc" | "name_asc";
+type ContactsSnapshot = {
+  contacts: ContactDto[];
+  query: string;
+  stage: string;
+  showArchived: boolean;
+  page: number;
+  pageSize: 10 | 20 | 30;
+  sort: ContactSort;
+  total: number;
+  pageCount: number;
+};
 
 export function ContactsClient({
   googleContactsRedirectUri,
@@ -47,17 +59,20 @@ export function ContactsClient({
   googleContactsRedirectUri: string | null;
 }) {
   const router = useRouter();
-  const [contacts, setContacts] = useState<ContactDto[]>([]);
-  const [query, setQuery] = useState("");
-  const [stage, setStage] = useState("all");
+  const snapshots = useNavigationCache();
+  const [initial] = useState(() => snapshots.get<ContactsSnapshot>("contacts:list"));
+  const [contacts, setContacts] = useState<ContactDto[]>(initial?.contacts ?? []);
+  const [query, setQuery] = useState(initial?.query ?? "");
+  const [searchQuery, setSearchQuery] = useState(initial?.query ?? "");
+  const [stage, setStage] = useState(initial?.stage ?? "all");
   const [stages, setStages] = useState<string[]>([]);
-  const [showArchived, setShowArchived] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<10 | 20 | 30>(20);
-  const [sort, setSort] = useState<ContactSort>("client_asc");
-  const [totalContacts, setTotalContacts] = useState(0);
-  const [pageCount, setPageCount] = useState(0);
-  const [loadingContacts, setLoadingContacts] = useState(false);
+  const [showArchived, setShowArchived] = useState(initial?.showArchived ?? false);
+  const [page, setPage] = useState(initial?.page ?? 1);
+  const [pageSize, setPageSize] = useState<10 | 20 | 30>(initial?.pageSize ?? 20);
+  const [sort, setSort] = useState<ContactSort>(initial?.sort ?? "client_asc");
+  const [totalContacts, setTotalContacts] = useState(initial?.total ?? 0);
+  const [pageCount, setPageCount] = useState(initial?.pageCount ?? 0);
+  const [loadingContacts, setLoadingContacts] = useState(!initial);
   const [editing, setEditing] = useState<ContactDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -74,6 +89,12 @@ export function ContactsClient({
     if (typed) setQuery(typed);
   }, []);
 
+  // Solo la escritura espera: abrir Contactos, paginar y filtrar son inmediatos.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   useEffect(() => {
     void (async () => {
       const res = await fetch("/api/pipeline/stages").catch(() => null);
@@ -88,7 +109,7 @@ export function ContactsClient({
     const controller = new AbortController();
     contactsRequestRef.current = controller;
     const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
+    if (searchQuery.trim()) params.set("q", searchQuery.trim());
     if (stage !== "all") params.set("stage", stage);
     if (showArchived) params.set("archived", "true");
     params.set("page", String(page));
@@ -123,6 +144,9 @@ export function ContactsClient({
       setContacts(data.contacts);
       setTotalContacts(data.total);
       setPageCount(data.pageCount);
+      snapshots.set<ContactsSnapshot>("contacts:list", {
+        ...data, pageSize, sort, stage, query: searchQuery, showArchived,
+      });
       if (data.page !== page) setPage(data.page);
       setLoadError(null);
     } catch {
@@ -132,12 +156,10 @@ export function ContactsClient({
     } finally {
       if (!controller.signal.aborted) setLoadingContacts(false);
     }
-  }, [query, stage, showArchived, page, pageSize, sort]);
+  }, [searchQuery, stage, showArchived, page, pageSize, sort, snapshots]);
 
   useEffect(() => {
-    contactsRequestRef.current?.abort();
-    const t = setTimeout(() => void refetch(), 250);
-    return () => clearTimeout(t);
+    void refetch();
   }, [refetch]);
 
   useEffect(() => () => contactsRequestRef.current?.abort(), []);

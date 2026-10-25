@@ -1,4 +1,4 @@
-import { normalizeMx } from "@/lib/meta/client";
+import { normalizeMx } from "@/lib/meta/normalize";
 
 /**
  * Importación de contactos desde un CSV: la parte PURA.

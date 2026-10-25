@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Download, LogOut, X } from "lucide-react";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/nav";
 import { signOut } from "@/lib/auth/client";
 import { useEvents } from "@/components/use-events";
+import { createCoalescedRefresh } from "@/lib/inbox-refresh";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandLogo } from "@/components/brand-mark";
 import {
@@ -84,25 +85,32 @@ export function AppNav({
   const [unread, setUnread] = useState(0);
   const unreadRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refetchUnread = useCallback(async () => {
-    const res = await fetch("/api/conversations").catch(() => null);
+  const refetchUnread = useMemo(() => createCoalescedRefresh(async () => {
+    if (document.visibilityState === "hidden") return;
+    const res = await fetch("/api/conversations/unread-count", { cache: "no-store" }).catch(() => null);
     if (!res?.ok) return;
-    const data = (await res.json()) as {
-      conversations: { unreadCount: number }[];
-    };
-    setUnread(data.conversations.reduce((a, c) => a + c.unreadCount, 0));
-  }, []);
+    const data = await res.json().catch(() => null) as { unreadCount?: unknown } | null;
+    if (typeof data?.unreadCount === "number" && Number.isFinite(data.unreadCount)) {
+      setUnread(data.unreadCount);
+    }
+  }), []);
 
   useEffect(() => {
     void refetchUnread();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refetchUnread();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refetchUnread]);
 
   const scheduleUnreadRefetch = useCallback(() => {
+    if (document.visibilityState === "hidden") return;
     if (unreadRefreshTimer.current) return;
     unreadRefreshTimer.current = setTimeout(() => {
       unreadRefreshTimer.current = null;
       void refetchUnread();
-    }, 100);
+    }, 250);
   }, [refetchUnread]);
   useEffect(() => () => {
     if (unreadRefreshTimer.current) clearTimeout(unreadRefreshTimer.current);
@@ -111,6 +119,8 @@ export function AppNav({
   useEvents({
     onMessageNew: scheduleUnreadRefetch,
     onConversationUpdated: scheduleUnreadRefetch,
+    onConversationDeleted: scheduleUnreadRefetch,
+    onReconnect: scheduleUnreadRefetch,
   });
 
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };
