@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.11 — Calendario de recordatorios de venta
+
+- Añade el calendario mensual para consultar vencimientos, recordatorios programados,
+  mensajes enviados y casos que requieren revisión.
+- Muestra la conversación de destino y una vista previa idéntica al mensaje automático.
+
 ## 1.10.10 — Bandera del país en Contactos
 
 - Muestra la bandera al final del renglón del teléfono del contacto.

@@ -1,13 +1,14 @@
 import { and, asc, eq, isNull, lte, lt, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { bogotaDateOnly, formatBogotaDate, isReminderSendTime } from "@/server/sales-reminders/dates";
+import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
 import { SendError, sendText } from "@/server/inbox/send";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { streamingBoxSalesEnabled } from "@/server/streaming-box-sales/flag";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
+import { saleReminderMessage } from "@/server/sales-reminders/message";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -90,7 +91,7 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
     return;
   }
 
-  const message = `Hola. Te recordamos que tu cuenta de ${reminder.platformName} vence el ${formatBogotaDate(reminder.expiresOn)}. Si deseas renovarla, responde por este chat y te ayudamos.`;
+  const message = saleReminderMessage(reminder.platformName, reminder.expiresOn);
   try {
     await sendText({
       organizationId: reminder.organizationId,

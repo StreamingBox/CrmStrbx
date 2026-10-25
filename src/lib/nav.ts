@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  CalendarClock,
   ChartColumn,
   FlaskConical,
   Inbox,
@@ -73,6 +74,7 @@ export function appNavGroups({
   if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
   if (streamingBoxSales && canConfigure(role)) {
     trabajo.push({ href: "/sales", label: "Ventas", icon: ShoppingCart });
+    trabajo.push({ href: "/reminders", label: "Recordatorios", icon: CalendarClock });
   }
 
   const agente: NavItem[] = [];
