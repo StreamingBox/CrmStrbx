@@ -1,5 +1,18 @@
 # Cambios de Strbx CRM
 
+## 1.10.15 — Paginación de recordatorios
+
+- Añade selección de 10, 20 o 30 recordatorios por página para la fecha elegida.
+- Incluye navegación anterior/siguiente y conserva el calendario al cambiar de página.
+
+## 1.10.14 — Paginación y orden de Contactos
+
+- Añade páginas de 10, 20 o 30 contactos con navegación anterior/siguiente.
+- Mueve la búsqueda y los filtros encima del listado y permite ordenar por
+  consecutivo de cliente/revendedor o por nombre.
+- La API calcula el total después de aplicar los filtros y pagina desde la base
+  de datos, incluyendo todos los contactos y archivados cuando se solicitan.
+
 ## 1.10.13 — Acciones de mensaje contextuales y borrado para todos
 
 - Muestra las acciones del mensaje solo al tocarlo en móvil o hacer clic derecho

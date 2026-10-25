@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
@@ -23,6 +23,16 @@ export const GET = withAuth(async (session, req: Request) => {
   const q = url.searchParams.get("q")?.trim();
   const stage = url.searchParams.get("stage")?.trim();
   const includeArchived = url.searchParams.get("archived") === "true";
+  const requestedPage = Math.max(
+    1,
+    Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1
+  );
+  const requestedPageSize = Number.parseInt(url.searchParams.get("pageSize") ?? "20", 10);
+  const pageSize = [10, 20, 30].includes(requestedPageSize) ? requestedPageSize : 20;
+  const sort = url.searchParams.get("sort") ?? "client_asc";
+  const sortOrder = ["client_asc", "client_desc", "name_asc"].includes(sort)
+    ? sort
+    : "client_asc";
 
   const db = getDb();
 
@@ -77,7 +87,7 @@ export const GET = withAuth(async (session, req: Request) => {
               )
             : undefined,
           qDigits.length >= 1
-            ? sql`cast(coalesce(${schema.contact.clientNumber}, 0) as char) like ${`%${qDigits}%`}`
+          ? sql`cast(coalesce(${schema.contact.clientNumber}, ${schema.contact.resellerNumber}, 0) as char) like ${`%${qDigits}%`}`
             : undefined
         )
       : undefined;
@@ -87,25 +97,48 @@ export const GET = withAuth(async (session, req: Request) => {
   const stageContactIds = stage
     ? leadStages.filter((r) => r.stageName === stage).map((r) => r.contactId)
     : null;
-  if (stageContactIds?.length === 0) return Response.json({ contacts: [] });
+  if (stageContactIds?.length === 0) {
+    return Response.json({
+      contacts: [],
+      total: 0,
+      page: 1,
+      pageSize,
+      pageCount: 0,
+    });
+  }
+
+  const filters = scoped(
+    schema.contact.organizationId,
+    session.organizationId,
+    eq(schema.contact.isGroup, false),
+    includeArchived ? undefined : isNull(schema.contact.archivedAt),
+    search,
+    stageContactIds ? inArray(schema.contact.id, stageContactIds) : undefined
+  );
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(schema.contact)
+    .where(filters);
+  const total = Number(countRow?.total ?? 0);
+  const pageCount = Math.ceil(total / pageSize);
+  const page = pageCount === 0 ? 1 : Math.min(requestedPage, pageCount);
+  const consecutive = sql`coalesce(${schema.contact.clientNumber}, ${schema.contact.resellerNumber})`;
+  const missingConsecutive = sql`case when ${consecutive} is null then 1 else 0 end`;
+  const clientOrder = sortOrder === "client_desc" ? desc(consecutive) : asc(consecutive);
+  const orderBy =
+    sortOrder === "name_asc"
+      ? [asc(schema.contact.name), missingConsecutive, asc(consecutive)]
+      : [missingConsecutive, clientOrder, asc(schema.contact.name)];
 
   const rows = await db
     .select()
     .from(schema.contact)
-    .where(
-      scoped(
-        schema.contact.organizationId,
-        session.organizationId,
-        eq(schema.contact.isGroup, false),
-        search,
-        stageContactIds ? inArray(schema.contact.id, stageContactIds) : undefined
-      )
-    )
-    .orderBy(desc(schema.contact.updatedAt))
-    .limit(200);
+    .where(filters)
+    .orderBy(...orderBy)
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
 
   const contacts = rows
-    .filter((c) => includeArchived || !c.archivedAt)
     .map((c) =>
       serializeContact(
         c,
@@ -113,7 +146,7 @@ export const GET = withAuth(async (session, req: Request) => {
         priorityByContact.get(c.id) ?? null
       )
     );
-  return Response.json({ contacts });
+  return Response.json({ contacts, total, page, pageSize, pageCount });
 });
 
 const createSchema = z.object({
