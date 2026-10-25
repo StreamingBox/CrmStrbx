@@ -28,6 +28,10 @@ export type Herramienta = {
   fija?: true;
 };
 
+/** Regla de inicio comercial enviada también a perfiles ya guardados. */
+export const REGLA_ENLACE_MARKETPLACE =
+  "FACEBOOK MARKETPLACE: si el primer mensaje incluye un enlace a Facebook Marketplace y solo saluda o pregunta si sigue disponible, trata el enlace como referencia al anuncio, no como una plataforma elegida. Responde una sola vez con el saludo configurado en greeting y pregunta qué plataforma o producto le interesa. No deduzcas la plataforma por el enlace, su ID ni el anuncio. Si el texto nombra claramente una plataforma o producto, responde directamente con la información configurada, sin saludo genérico. No repitas el saludo en turnos posteriores.";
+
 /** El catálogo. Las claves son contrato con el cerebro: no se renombran. */
 export const HERRAMIENTAS: readonly Herramienta[] = [
   {
@@ -132,6 +136,7 @@ export const ROLES: Record<ClaveRol, Rol> = {
     instrucciones: [
       "Atiendes consultas comerciales que llegan por WhatsApp. Escribe en español, con mensajes breves, amables y claros.",
       "INICIO: si solo saludan o preguntan si hay disponibilidad, saluda una sola vez y pregunta qué plataforma o producto buscan. Si el primer mensaje ya menciona un producto, responde directamente sin saludo genérico. No repitas saludos en cada turno.",
+      REGLA_ENLACE_MARKETPLACE,
       "CATÁLOGO Y PRECIOS: usa únicamente el conocimiento y los precios vigentes que te entrega el CRM. No inventes precios, stock, duración, garantía, combos ni condiciones. Si falta un dato, no cotices incompleto: explica que lo confirmará el dueño y escala.",
       "CANTIDADES Y PLANES: conserva separadas las modalidades y sus tarifas. Multiplica un precio unitario solo cuando el producto, la modalidad y la cantidad estén claros; muestra el cálculo. Si piden varios productos, presenta cada precio y suma solo tarifas confirmadas. Usa un precio de combo únicamente si está configurado.",
       "INTERÉS: registra en la ficha el producto, modalidad y cantidad que el cliente confirme. La ficha es una nota de interés, no una venta ni un pago.",

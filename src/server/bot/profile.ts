@@ -1,6 +1,6 @@
 import type { schema } from "@/lib/db";
 import { renderKb } from "@/server/ai/prompts";
-import { herramientasEfectivas, rolDe } from "@/lib/agent-roles";
+import { herramientasEfectivas, REGLA_ENLACE_MARKETPLACE, rolDe } from "@/lib/agent-roles";
 
 type AgentProfile = typeof schema.agentProfile.$inferSelect;
 type KbEntry = typeof schema.kbEntry.$inferSelect;
@@ -25,14 +25,24 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
 export type BotLlm = { path: string; model: string } | null;
 
 export function serializeBotProfile(profile: AgentProfile, kb: KbEntry[], llm: BotLlm = null) {
+  const role = rolDe(profile.role);
+  const savedInstructions = profile.instructions?.trim() ?? "";
+  // El perfil puede llevar meses guardado en la BD. Incluir esta regla al
+  // serializar evita exigir que el dueño vuelva a cargar el preset comercial.
+  const instructions =
+    role.clave === "asistente_comercial" &&
+    !savedInstructions.includes("FACEBOOK MARKETPLACE:")
+      ? [savedInstructions, REGLA_ENLACE_MARKETPLACE].filter(Boolean).join("\n")
+      : profile.instructions ?? null;
+
   return {
     profile: {
       name: profile.name,
       tone: profile.tone ?? null,
-      instructions: profile.instructions ?? null,
+      instructions,
       escalationRules: profile.escalationRules ?? null,
       greeting: profile.greeting ?? null,
-      role: rolDe(profile.role).clave,
+      role: role.clave,
       tools: herramientasEfectivas(profile.tools),
     },
     kb: renderKb(kb),

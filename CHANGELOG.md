@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.17 — Saludo para enlaces de Marketplace
+
+- El agente comercial trata los enlaces de Facebook Marketplace como contexto
+  del anuncio y no como una plataforma elegida.
+- Ante un primer mensaje de disponibilidad, usa el saludo configurado y pregunta
+  qué plataforma o producto busca. La regla también se aplica a perfiles
+  comerciales ya guardados.
+
 ## 1.10.16 — Módulo de códigos de acceso
 
 - Añade Códigos al menú de trabajo junto a Ventas, disponible para propietarios y administradores.
