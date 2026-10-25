@@ -25,6 +25,7 @@ import {
 } from "@/lib/time/calendar";
 
 type ReminderStatus = "pending" | "sending" | "sent" | "needs_review" | "skipped";
+type ReminderPageSize = 10 | 20 | 30;
 
 type Reminder = {
   id: string;
@@ -71,6 +72,8 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [reminderPage, setReminderPage] = useState(1);
+  const [reminderPageSize, setReminderPageSize] = useState<ReminderPageSize>(10);
   const range = useMemo(() => visibleRange("mes", anchor), [anchor]);
   const days = useMemo(() => monthWeeks(anchor), [anchor]);
   const remindersByDate = useMemo(() => {
@@ -83,6 +86,12 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
     return grouped;
   }, [reminders]);
   const selectedReminders = remindersByDate.get(selectedDate) ?? [];
+  const reminderPageCount = Math.max(1, Math.ceil(selectedReminders.length / reminderPageSize));
+  const visibleReminderPage = Math.min(reminderPage, reminderPageCount);
+  const paginatedReminders = selectedReminders.slice(
+    (visibleReminderPage - 1) * reminderPageSize,
+    visibleReminderPage * reminderPageSize
+  );
   const monthReminders = reminders.filter((reminder) => reminder.remindOn.startsWith(anchor.slice(0, 7)));
   const pendingCount = monthReminders.filter((reminder) => reminder.status === "pending" || reminder.status === "sending").length;
   const sentCount = monthReminders.filter((reminder) => reminder.status === "sent").length;
@@ -125,11 +134,13 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
     const next = addMonths(anchor, delta);
     setAnchor(next);
     setSelectedDate(next);
+    setReminderPage(1);
   }
 
   function goToToday() {
     setAnchor(startOfMonth(initialDate));
     setSelectedDate(initialDate);
+    setReminderPage(1);
   }
 
   return (
@@ -190,7 +201,10 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                     type="button"
                     aria-label={`${displayDate(date)}${onDate.length ? `, ${onDate.length} recordatorios` : ""}`}
                     aria-pressed={selected}
-                    onClick={() => setSelectedDate(date)}
+                    onClick={() => {
+                      setSelectedDate(date);
+                      setReminderPage(1);
+                    }}
                     className={`min-h-[66px] border-b border-r p-1.5 text-left transition-colors sm:min-h-[86px] sm:p-2 ${selected ? "bg-brand-soft ring-1 ring-inset ring-brand" : "hover:bg-accent/60"} ${inMonth ? "" : "text-muted-foreground/50"}`}
                   >
                     <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${date === initialDate ? "bg-brand text-brand-fg font-bold" : ""}`}>{Number(date.slice(-2))}</span>
@@ -214,6 +228,32 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
               <h2 className="font-bold capitalize">{displayDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2>
               <p className="text-xs text-muted-foreground">{selectedReminders.length} recordatorio(s) programado(s) para esta fecha</p>
             </div>
+            {selectedReminders.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  Mostrar
+                  <select
+                    value={reminderPageSize}
+                    onChange={(event) => {
+                      setReminderPageSize(Number(event.target.value) as ReminderPageSize);
+                      setReminderPage(1);
+                    }}
+                    aria-label="Recordatorios por página"
+                    className="h-8 rounded-md border border-input bg-card px-2 text-sm text-foreground"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={30}>30</option>
+                  </select>
+                  por página
+                </label>
+                <span className="text-xs text-muted-foreground">
+                  Mostrando {(visibleReminderPage - 1) * reminderPageSize + 1}–
+                  {Math.min(visibleReminderPage * reminderPageSize, selectedReminders.length)}
+                  {` de ${selectedReminders.length}`}
+                </span>
+              </div>
+            )}
             {loading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">Cargando calendario…</p>
             ) : error ? (
@@ -226,7 +266,7 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
               </div>
             ) : (
               <div className="space-y-3">
-                {selectedReminders.map((reminder) => (
+                {paginatedReminders.map((reminder) => (
                   <article key={reminder.id} className="rounded-lg border p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -247,6 +287,33 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                     </Link>
                   </article>
                 ))}
+              </div>
+            )}
+            {!loading && !error && selectedReminders.length > 0 && (
+              <div className="mt-4 flex items-center justify-center gap-2 border-t pt-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={visibleReminderPage <= 1}
+                  onClick={() => setReminderPage((current) => Math.max(1, current - 1))}
+                >
+                  Anterior
+                </Button>
+                <span className="min-w-24 text-center text-xs text-muted-foreground">
+                  Página {visibleReminderPage} de {reminderPageCount}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={visibleReminderPage >= reminderPageCount}
+                  onClick={() =>
+                    setReminderPage((current) => Math.min(reminderPageCount, current + 1))
+                  }
+                >
+                  Siguiente
+                </Button>
               </div>
             )}
           </Card>
