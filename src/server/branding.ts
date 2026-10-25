@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import {
@@ -27,9 +28,9 @@ function parseMetadata(metadata: string | null): Record<string, unknown> {
  * que servirlo necesita el id — y la ruta que lo sirve es pública (el login
  * también tiene pestaña), donde no hay sesión de la que sacarlo.
  */
-export async function getBrandingContext(
+export const getBrandingContext = cache(async (
   organizationId?: string | null
-): Promise<{ organizationId: string | null; branding: Branding }> {
+): Promise<{ organizationId: string | null; branding: Branding }> => {
   const db = getDb();
   const rows = organizationId
     ? await db
@@ -50,7 +51,7 @@ export async function getBrandingContext(
       (meta.branding as Partial<Branding> | undefined) ?? null
     ),
   };
-}
+});
 
 export async function getBranding(
   organizationId?: string | null

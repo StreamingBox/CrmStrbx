@@ -58,6 +58,7 @@ const STAGE_DOT: Record<string, string> = {
 };
 const STAGE_DOT_FALLBACK = "var(--text-3)";
 const SYSTEM_TAG_NAMES = new Set(["archivado", "favoritos"]);
+const CONVERSATIONS_BATCH_SIZE = 40;
 
 /**
  * Foco por teclado de chips y selector: el anillo de `ui/button`, acento
@@ -160,6 +161,9 @@ export function ConversationList({
   const [whatsappSync, setWhatsappSync] = useState<WhatsappSyncStatus | null>(null);
   const [whatsappSyncNotice, setWhatsappSyncNotice] = useState<string | null>(null);
   const [syncingWhatsapp, setSyncingWhatsapp] = useState(false);
+  const [renderLimit, setRenderLimit] = useState(CONVERSATIONS_BATCH_SIZE);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nextBatchRef = useRef<HTMLLIElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tagsFilterRef = useRef<HTMLDivElement>(null);
   const tagsPopoverRef = useRef<HTMLDivElement>(null);
@@ -307,6 +311,22 @@ export function ConversationList({
     selectedTagIds,
   );
   const visibleUnreadCount = visible.filter((conversation) => conversation.unreadCount > 0).length;
+  useEffect(() => {
+    setRenderLimit(CONVERSATIONS_BATCH_SIZE);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [query, filter, kindFilter, unreadOnly, stage, inbox, selectedTagIds]);
+
+  useEffect(() => {
+    const marker = nextBatchRef.current;
+    if (!marker || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setRenderLimit((current) => Math.min(current + CONVERSATIONS_BATCH_SIZE, visible.length));
+      }
+    }, { root: scrollRef.current, rootMargin: "400px" });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [renderLimit, visible.length]);
   // Sin ninguna conversación de anuncio el filtro no aparece: a quien no
   // anuncia no se le pinta un botón que siempre dice 0. Si está elegido, se
   // queda, para poder salir de él aunque el contador baje a cero.
@@ -688,7 +708,7 @@ export function ConversationList({
         <p role="status" className="border-b px-4 py-2 text-right text-[11px] text-text-3">{markReadNotice}</p>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {loading ? (
           loadError ? (
             <div className="flex flex-col items-center gap-3 p-6 text-center">
@@ -724,13 +744,16 @@ export function ConversationList({
                 : "Sin resultados para este filtro."}
           </p>
         ) : (
-          <ul>
-            {visible.map((c) => {
+          <ul aria-label="Conversaciones">
+            {visible.slice(0, renderLimit).map((c, index) => {
               const unread = c.unreadCount > 0;
               const active = selectedId === c.id;
               return (
                 <li
                   key={c.id}
+                  data-conversation-id={c.id}
+                  aria-posinset={index + 1}
+                  aria-setsize={visible.length}
                   className="relative border-b border-border"
                   onContextMenu={(event) => openContextMenu(event, c)}
                 >
@@ -867,6 +890,13 @@ export function ConversationList({
                 </li>
               );
             })}
+            {renderLimit < visible.length && (
+              <li ref={nextBatchRef} className="px-4 py-3 text-center">
+                <Button size="sm" variant="outline" onClick={() => setRenderLimit((current) => current + CONVERSATIONS_BATCH_SIZE)}>
+                  Mostrar más conversaciones
+                </Button>
+              </li>
+            )}
           </ul>
         )}
       </div>
