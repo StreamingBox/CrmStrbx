@@ -17,6 +17,12 @@ limitar una prueba a un teléfono.
   → Agente sin cambiar automáticamente el agente actual.
 - El perfil consulta solo la información y los precios del conocimiento del
   CRM. No inventa precios, stock, duración, garantía ni combos.
+- Si el primer mensaje pregunta si sigue disponible e incluye un enlace de
+  Facebook Marketplace, el agente usa el saludo configurado y pregunta qué
+  plataforma o producto busca; el enlace no cuenta como selección de producto.
+  Si el texto nombra explícitamente el producto, responde sobre ese producto.
+- La regla del enlace se agrega al perfil comercial también al leer perfiles
+  ya guardados, sin exigir volver a cargar el preset.
 - Preguntas de pago, comprobantes, reclamos, excepciones y entrega de cuentas se
   escalan al dueño. El agente no confirma pagos, no marca ventas ni entrega
   credenciales.
