@@ -230,13 +230,14 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
   loadError?: boolean;
   onRetry?: () => void;
   reactionsEnabled?: boolean;
+  isGroup?: boolean;
   onReply?: (message: MessageDto) => void;
   onEdit?: (message: MessageDto) => void;
   onDelete?: (message: MessageDto) => Promise<string | null>;
@@ -250,7 +251,6 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
-  const [reactionTriggerMessageId, setReactionTriggerMessageId] = useState<string | null>(null);
   const [reactionMessageId, setReactionMessageId] = useState<string | null>(null);
   const [reactionQuery, setReactionQuery] = useState("");
   const [reactionLoading, setReactionLoading] = useState(false);
@@ -268,6 +268,22 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
   const firstMessageId = visibleMessages[0]?.id;
   const olderAnchorRef = useRef<{ offset: number; firstId?: string } | null>(null);
+
+  useEffect(() => {
+    if (!actionMessageId) return;
+    const dismissActionsOutsideMessage = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const message = target.closest<HTMLElement>("[data-message-id]");
+      if (message?.dataset.messageId === actionMessageId) return;
+      setActionMessageId(null);
+      setReactionMessageId(null);
+      setDeleteConfirmMessageId(null);
+      setDeleteError(null);
+    };
+    document.addEventListener("pointerdown", dismissActionsOutsideMessage, true);
+    return () => document.removeEventListener("pointerdown", dismissActionsOutsideMessage, true);
+  }, [actionMessageId]);
 
   useEffect(() => {
     if (!imagePreview) return;
@@ -375,7 +391,6 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         return { ...current, [messageId]: next };
       });
       setReactionMessageId(null);
-      setReactionTriggerMessageId(null);
       setReactionQuery("");
     } catch (error) {
       setReactionError(error instanceof Error ? error.message : "No se pudo enviar la reacción");
@@ -467,7 +482,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
           !newDay && prev !== undefined && prev.direction === m.direction;
         const out = m.direction === "out";
         const canEdit = canEditWhatsappWebMessage(m, clock);
-        const canDelete = canDeleteWhatsappWebMessageForEveryone(m, clock);
+        const canDelete = canDeleteWhatsappWebMessageForEveryone(m, clock, isGroup);
         const hasQuote = Boolean(m.replyToMessageId || m.replyToText || m.replyToSenderName || m.replyToType);
 
         return (
@@ -504,8 +519,17 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     const target = event.target;
                     if (target instanceof Element && target.closest("a, button, audio, video")) return;
                     setActionMessageId(m.id);
-                    setReactionTriggerMessageId(m.id);
-                    setReactionMessageId((current) => current === m.id ? current : null);
+                    setReactionMessageId(null);
+                    setDeleteConfirmMessageId(null);
+                    setDeleteError(null);
+                  }}
+                  onContextMenu={(event) => {
+                    if (!reactionsEnabled) return;
+                    event.preventDefault();
+                    setActionMessageId(m.id);
+                    setReactionMessageId(null);
+                    setDeleteConfirmMessageId(null);
+                    setDeleteError(null);
                   }}
                 >
                 {!out && m.senderName && (
@@ -603,9 +627,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   <div className={cn(
                     "z-20 flex items-center gap-1 transition-opacity sm:absolute sm:top-0",
                     out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
-                    actionMessageId === m.id || reactionMessageId === m.id || reactionTriggerMessageId === m.id
-                      ? "max-sm:static max-sm:mt-1 max-sm:mb-1 opacity-100"
-                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 sm:group-hover/message:pointer-events-auto sm:group-hover/message:opacity-100"
+                    actionMessageId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id
+                      ? "max-sm:static max-sm:mt-1 max-sm:mb-1 pointer-events-auto opacity-100"
+                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0"
                   )}>
                     <button
                       type="button"
@@ -643,7 +667,6 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                         aria-expanded={deleteConfirmMessageId === m.id}
                         onClick={() => {
                           setReactionMessageId(null);
-                          setReactionTriggerMessageId(null);
                           setDeleteError(null);
                           setDeleteConfirmMessageId((current) => current === m.id ? null : m.id);
                           setActionMessageId(m.id);
@@ -663,7 +686,6 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                         setActionMessageId(m.id);
                         const next = reactionMessageId === m.id ? null : m.id;
                         setReactionMessageId(next);
-                        setReactionTriggerMessageId(next ? m.id : null);
                       }}
                       className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >

@@ -800,6 +800,7 @@ export function InboxClient({
               key={selected.id}
               conversationId={selected.id}
               reactionsEnabled={selected.channel === "whatsapp" && Boolean(selected.whatsappAccount)}
+              isGroup={selected.contact.isGroup}
               messages={thread}
               loading={hilo.conversationId === selected.id && hilo.loading}
               loadError={hilo.conversationId === selected.id && hilo.error}

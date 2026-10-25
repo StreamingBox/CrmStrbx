@@ -34,7 +34,7 @@ export const POST = withAuth(async (session, _req: Request, context: Params) => 
     return apiError(409, "already_deleted", "Este mensaje ya fue eliminado para todos");
   }
   if (
-    message.direction !== "out" ||
+    (message.direction !== "out" && !(message.direction === "in" && conversation.contact.isGroup)) ||
     message.status === "pending" ||
     message.status === "failed" ||
     !isWhatsappWebMessageIdForAccount(message.waMessageId, accountId)
@@ -65,7 +65,9 @@ export const POST = withAuth(async (session, _req: Request, context: Params) => 
   const updatedMessage = await ingestWhatsappWebMessageRevocation({
     organizationId: session.organizationId,
     waMessageId: message.waMessageId,
-    placeholder: "Eliminaste este mensaje.",
+    placeholder: message.direction === "out"
+      ? "Eliminaste este mensaje."
+      : "Este mensaje fue eliminado por un administrador.",
   });
   if (!updatedMessage) {
     return apiError(502, "message_sync_failed", "WhatsApp eliminó el mensaje, pero no se pudo actualizar la conversación. Actualiza el chat.");
