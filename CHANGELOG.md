@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.24 — Acceso rápido a los mensajes recientes
+
+- Añade un botón flotante para bajar al final del chat; aparece al desplazarse hacia arriba y se oculta al llegar a los mensajes más recientes.
+
 ## 1.10.23 — Envío inmediato de mensajes de WhatsApp
 
 - El envío de texto, ubicaciones y contactos vuelve al CRM al encolarse en WhatsApp; los acuses actualizan el estado del mensaje en segundo plano.

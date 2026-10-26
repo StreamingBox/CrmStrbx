@@ -4,6 +4,7 @@ import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowDown,
   AlertTriangle,
   Check,
   CheckCheck,
@@ -252,6 +253,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const [reactionMessageId, setReactionMessageId] = useState<string | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [reactionQuery, setReactionQuery] = useState("");
   const [reactionLoading, setReactionLoading] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
@@ -404,7 +406,17 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
     if (el) {
       el.scrollTop = el.scrollHeight;
       lastScrollTopRef.current = el.scrollTop;
+      followingRef.current = true;
+      setShowScrollToBottom(false);
     }
+  }, []);
+
+  const updateScrollToBottomVisibility = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 80;
+    followingRef.current = atBottom;
+    setShowScrollToBottom(!atBottom);
   }, []);
 
   useLayoutEffect(() => {
@@ -417,11 +429,13 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         if (item) viewport.scrollTop += item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset;
         lastScrollTopRef.current = viewport.scrollTop;
         olderAnchorRef.current = null;
+        updateScrollToBottomVisibility();
       } else if (!loadingOlder) olderAnchorRef.current = null;
       return;
     }
     if (followingRef.current) scrollToLatest();
-  }, [messages.length, firstMessageId, lastMessageId, loadingOlder, scrollToLatest]);
+    else updateScrollToBottomVisibility();
+  }, [messages.length, firstMessageId, lastMessageId, loadingOlder, scrollToLatest, updateScrollToBottomVisibility]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -429,14 +443,16 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
 
     const observer = new ResizeObserver(() => {
       if (followingRef.current) scrollToLatest();
+      else updateScrollToBottomVisibility();
     });
     observer.observe(content);
     if (scrollRef.current) observer.observe(scrollRef.current);
     return () => observer.disconnect();
-  }, [scrollToLatest]);
+  }, [scrollToLatest, updateScrollToBottomVisibility]);
 
   return (
     <>
+    <div className="relative flex min-h-0 min-w-0 flex-1">
     <div
       ref={scrollRef}
       aria-label="Mensajes de la conversación"
@@ -445,9 +461,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       tabIndex={0}
       onScroll={(event) => {
         const el = event.currentTarget;
-        // Un cambio de alto por multimedia no significa que la persona subió.
-        if (el.scrollTop < lastScrollTopRef.current - 1) followingRef.current = false;
-        if (el.scrollHeight - el.scrollTop - el.clientHeight <= 80) followingRef.current = true;
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 80;
+        followingRef.current = atBottom;
+        setShowScrollToBottom(!atBottom);
         lastScrollTopRef.current = el.scrollTop;
       }}
       className="thread-bg conversation-viewport min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 sm:px-[6%]"
@@ -863,6 +879,18 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         );
         })}
       </div>
+    </div>
+    {showScrollToBottom && (
+      <button
+        type="button"
+        aria-label="Bajar a los mensajes más recientes"
+        title="Ir al último mensaje"
+        onClick={scrollToLatest}
+        className="absolute bottom-4 right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-strong bg-background text-foreground shadow-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ArrowDown className="h-5 w-5" strokeWidth={1.9} />
+      </button>
+    )}
     </div>
     {imagePreview && typeof document !== "undefined" && createPortal(
       <div
