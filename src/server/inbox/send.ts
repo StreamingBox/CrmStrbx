@@ -618,11 +618,9 @@ export async function sendText(input: {
     // Un canal sin acuses de entrega confirma al aceptar; uno con acuses
     // avanza despues por webhook. Sin esta distincion el mensaje se queda
     // con el reloj puesto para siempre.
-    status: usesWhatsappWeb()
-      ? "sent"
-      : capabilitiesFor(target.conversation.channel).deliveryReceipts
-        ? "pending"
-        : "sent",
+    status: usesWhatsappWeb() || capabilitiesFor(target.conversation.channel).deliveryReceipts
+      ? "pending"
+      : "sent",
     aiGenerated: input.aiGenerated,
     origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
     replyTo,
@@ -898,7 +896,7 @@ export async function sendStructured(
     waMessageId,
     type: input.kind,
     text: null,
-    status: usesWhatsappWeb() ? "sent" : "pending",
+    status: "pending",
     origin: "operator",
     mediaAssetId: asset.id,
     media: asset,

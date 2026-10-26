@@ -71,6 +71,9 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     });
     expect(await sendWhatsappWebText("strbx-crm", "573152485340", "Hola"))
       .toBe("web:strbx-crm:true_27947973005491@lid_OUT1");
+    expect(sendMessage).toHaveBeenCalledWith("27947973005491@lid", "Hola", {
+      waitUntilMsgSent: false,
+    });
     expect(evaluate).toHaveBeenCalledOnce();
     expect(sendMessage).toHaveBeenCalledOnce();
   });
@@ -125,7 +128,7 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     await sendWhatsappWebText("strbx-crm", groupId, "Hola grupo");
 
     expect(sendMessage).toHaveBeenCalledWith(groupId, "Hola grupo", {
-      waitUntilMsgSent: true,
+      waitUntilMsgSent: false,
     });
   });
 

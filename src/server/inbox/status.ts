@@ -25,9 +25,9 @@ export function isUpgrade(current: string, next: string): boolean {
 export async function applyStatusUpdate(
   organizationId: string,
   status: WebhookStatus
-): Promise<void> {
+): Promise<boolean> {
   const next = status.status;
-  if (!(next in STATUS_RANK) && next !== "failed") return; // estado desconocido
+  if (!(next in STATUS_RANK) && next !== "failed") return true; // estado desconocido
 
   const db = getDb();
   const rows = await db
@@ -45,8 +45,8 @@ export async function applyStatusUpdate(
     )
     .limit(1);
   const msg = rows[0];
-  if (!msg) return;
-  if (!isUpgrade(msg.status, next)) return;
+  if (!msg) return false;
+  if (!isUpgrade(msg.status, next)) return true;
 
   const failure = status.errors?.[0];
   const error =
@@ -69,4 +69,5 @@ export async function applyStatusUpdate(
       error,
     },
   });
+  return true;
 }

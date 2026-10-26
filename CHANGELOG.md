@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.23 — Envío inmediato de mensajes de WhatsApp
+
+- El envío de texto, ubicaciones y contactos vuelve al CRM al encolarse en WhatsApp; los acuses actualizan el estado del mensaje en segundo plano.
+- Reutiliza la identidad de chats ya resueltos y evita consultar de nuevo todos los chats y contactos al enviar.
+
 ## 1.10.22 — Envío rápido de adjuntos
 
 - El editor deja de esperar el acuse final de WhatsApp Web al enviar imágenes, videos y documentos; los stickers conservan su confirmación actual.
