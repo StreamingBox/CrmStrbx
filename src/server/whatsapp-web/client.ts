@@ -954,7 +954,10 @@ export async function sendWhatsappWebMedia(input: {
   const chatId = await resolveWebChatId(current, client, input.recipient);
   return sendWebMessage(current, client, chatId, media, {
     ...(input.sendAsSticker ? { sendMediaAsSticker: true } : { caption: input.caption }),
-    waitUntilMsgSent: true,
+    // En archivos normales, no bloquear el editor esperando el acuse final:
+    // WhatsApp puede tardar varios segundos aunque ya haya encolado el archivo.
+    // Los stickers conservan la espera de confirmación actual.
+    waitUntilMsgSent: input.sendAsSticker === true,
   });
 }
 

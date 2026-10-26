@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.22 — Envío rápido de adjuntos
+
+- El editor deja de esperar el acuse final de WhatsApp Web al enviar imágenes, videos y documentos; los stickers conservan su confirmación actual.
+
 ## 1.10.21 — Resultados y panel de conversación
 
 - Quita Pipeline del menú y redirige su ruta a la Bandeja; las etapas siguen editables en los detalles del chat.
