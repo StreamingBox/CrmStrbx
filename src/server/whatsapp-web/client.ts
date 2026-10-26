@@ -38,6 +38,7 @@ import { ensureAssetAvailable } from "@/server/whatsapp/media";
 import { isWhatsappSystemNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
 import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
+import { applyStatusUpdate } from "@/server/inbox/status";
 
 export type WhatsappWebState =
   | "disabled"
@@ -725,6 +726,41 @@ export async function startWhatsappWeb(
         );
     });
   });
+  client.on("message_ack", (message, ack) => {
+    if (current.client !== client || !message.fromMe || message.isStatus || !current.organizationId) return;
+    const status = ack < 0
+      ? "failed"
+      : ack >= 3
+        ? "read"
+        : ack >= 2
+          ? "delivered"
+          : ack >= 1
+            ? "sent"
+            : "pending";
+    if (status === "pending") return;
+
+    const update = {
+      id: `web:${current.accountId}:${serializedWebMessageId(message)}`,
+      status,
+      timestamp: String(Math.floor(Date.now() / 1000)),
+    };
+    const organizationId = current.organizationId;
+    const apply = async (attempt = 0): Promise<void> => {
+      const found = await applyStatusUpdate(organizationId, update);
+      // The ACK can beat the HTTP handler's DB insert by a few milliseconds.
+      // Retry briefly so the CRM still records the real status without delaying send.
+      if (!found && attempt < 8) {
+        setTimeout(() => {
+          void apply(attempt + 1).catch((error: unknown) => {
+            console.warn("[whatsapp-web] no se pudo guardar el acuse del mensaje:", error);
+          });
+        }, 100);
+      }
+    };
+    void apply().catch((error: unknown) => {
+      console.warn("[whatsapp-web] no se pudo guardar el acuse del mensaje:", error);
+    });
+  });
 
   void client
     .initialize()
@@ -810,7 +846,9 @@ export async function sendWhatsappWebText(
   const client = readyClient(accountId);
   const chatId = await resolveWebChatId(current, client, recipient);
   return sendWebMessage(current, client, chatId, text, {
-    waitUntilMsgSent: true,
+    // Return once WhatsApp has queued the outgoing message; its ACK updates the
+    // CRM bubble asynchronously instead of holding the composer open.
+    waitUntilMsgSent: false,
   });
 }
 
@@ -981,7 +1019,7 @@ export async function sendWhatsappWebLocation(input: {
       name: input.name,
       address: input.address,
     }),
-    { waitUntilMsgSent: true }
+    { waitUntilMsgSent: false }
   );
 }
 
@@ -1008,7 +1046,7 @@ export async function sendWhatsappWebContact(input: {
   const chatId = await resolveWebChatId(current, client, input.recipient);
   return sendWebMessage(current, client, chatId, vCard, {
     parseVCards: true,
-    waitUntilMsgSent: true,
+    waitUntilMsgSent: false,
   });
 }
 
@@ -1327,7 +1365,12 @@ async function resolveWebChatId(
   if (!phone) throw new Error("El contacto no tiene un número de WhatsApp válido");
 
   const knownChatId = current.webChatIdsByPhone.get(phone);
-  const candidates = knownChatId ? [knownChatId] : [];
+  // Incoming messages and history sync already resolve the WhatsApp LID/JID.
+  // Reuse it: querying WhatsApp's contact resolver and enumerating every chat
+  // on each send adds avoidable seconds to the common case.
+  if (knownChatId) return knownChatId;
+
+  const candidates: string[] = [];
 
   // En cuentas nuevas WhatsApp Web puede guardar el chat con un LID aunque
   // el CRM conserve el teléfono. whatsapp-web.js expone la conversión en
