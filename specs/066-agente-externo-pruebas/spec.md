@@ -1,0 +1,44 @@
+# 066 — Agente externo listo para pruebas
+
+Estado: especificado antes de implementar (2026-10-27). Carril completo: amplía
+el subconjunto de Chat Completions admitido por el proxy publicado.
+
+## Problema
+
+La llave Claude/MWAPI está conectada, pero la VPS no tiene un servicio que
+reciba los despachos. Agente y Laboratorio permanecen deshabilitados. El dueño
+pidió arreglarlo y dejar instrucciones para probar. Se instalará Nea 2.0.2,
+el agente externo compatible con el contrato existente, en la misma VPS.
+
+## Comportamiento y aceptación
+
+- El despliegue opcional conecta Nea con el CRM por una red Docker interna,
+  sin publicar puertos del agente ni de su almacenamiento PostgreSQL propio.
+  La MariaDB y los datos del CRM conservan su función.
+- La llave del modelo permanece cifrada en el CRM. Nea usa `/api/bot/llm` con
+  una llave de servicio aleatoria, guardada solo en el entorno del servidor.
+- El proxy Claude conserva texto y traduce herramientas de función, llamadas
+  del asistente y resultados de herramientas entre OpenAI y Anthropic. Una
+  respuesta que solo llama herramientas es válida. Los formatos no admitidos
+  se rechazan explícitamente, sin perder silenciosamente contenido.
+- El Laboratorio puede completar una conversación y un escalado con Claude,
+  sin enviar mensajes a WhatsApp. Sigue funcionando con el interruptor global
+  apagado, como establece el contrato del sandbox.
+- La atención real queda restringida al teléfono de prueba suministrado por
+  el dueño. El instalador no enciende el interruptor ni sobrescribe el perfil.
+- La instalación es repetible y no imprime claves. Su documentación explica
+  cómo cargar el perfil comercial, correr el Laboratorio y encender el piloto.
+
+## Límites
+
+No se desarrolla un agente nuevo ni se restituye el agente dentro del proceso.
+No se amplía la atención a otros números. La integración Claude habilita texto,
+imágenes y herramientas; audio exige un modelo de transcripción compatible y
+no se presenta como soportado por Claude. Nea conserva memoria y cola durable
+en una base propia de PostgreSQL, sin consultar directamente la MariaDB del CRM.
+
+## Supuestos
+
+Se usa la versión publicada Nea 2.0.2 fijada por digest. La prueba inicial será
+comercial y el administrador conserva el control del interruptor. Su conocimiento
+guardado determina qué puede responder; el agente escala lo que no conoce.

@@ -7,6 +7,10 @@ directo a MariaDB ni a los tokens de WhatsApp.
 
 ## Configuración
 
+Para instalar el agente compatible Nea en esta VPS y probar con la IA ya
+configurada, sigue [el piloto de Nea](../deploy/vps/crm/AGENT.md). La dirección
+interna del agente la crea ese despliegue; no se obtiene del panel de MWAPI.
+
 1. Genera una llave privada para `BOT_API_KEY` con `openssl rand -hex 32` y
    guárdala en el entorno del CRM y del agente. No la subas a Git.
 2. Configura `BRAIN_HEALTH_URL` con la dirección interna del endpoint `/health`

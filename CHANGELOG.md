@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.27 — Agente externo para pruebas con Claude
+
+- Instalación opcional de Nea 2.0.2 en la VPS con almacenamiento propio y red
+  interna, llave de servicio generada en el servidor y piloto restringido.
+- El proxy Claude admite herramientas del agente, sus resultados e imágenes;
+  permite completar el ciclo de ficha/escalado sin perder llamadas sin texto.
+- Guía para correr el Laboratorio y encender la atención solo para la prueba.
+
 ## 1.10.26 — Proveedor Claude por MWAPI
 
 - Añade Claude (MWAPI) a Ajustes → IA con el catálogo de modelos indicado, URL fija y selección editable.

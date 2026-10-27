@@ -19,7 +19,7 @@ import { marcarEstadoPorRespuesta } from "@/server/ai/credentials";
  * entera y la pausa en la pantalla, igual que con el agente que traía.
  *
  * Con proveedores OpenAI-compatible, el cuerpo pasa tal cual. Para Claude,
- * traduce el subconjunto de texto de Chat Completions al formato Messages y
+ * traduce texto, imágenes y herramientas de Chat Completions al formato Messages y
  * vuelve a convertir la respuesta para conservar el contrato del cerebro.
  *
  * Sin lista de modelos permitidos, a diferencia de cloud (spec 036, D4): allá

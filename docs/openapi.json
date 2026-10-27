@@ -55,7 +55,7 @@
     "/api/bot/llm/{ruta}": {
       "post": {
         "summary": "El CRM piensa por el cerebro (proxy compatible con OpenAI)",
-        "description": "036 — Apunta el `base_url` de tu cliente de OpenAI a `{CRM}/api/bot/llm` con `BOT_API_KEY` como llave: el SDK llama a `/api/bot/llm/chat/completions`. El CRM reenvía el cuerpo TAL CUAL al proveedor de Ajustes → IA (o `OPENROUTER_*` de respaldo) con la llave del negocio y devuelve la respuesta del proveedor tal cual, con su código. La llave de IA nunca sale del CRM. Un 401 o 402 del proveedor pausa la llave en Ajustes → IA. Usa el modelo que dice `llm.model` del perfil.",
+        "description": "Apunta el base_url de tu cliente OpenAI a {CRM}/api/bot/llm con BOT_API_KEY. En proveedores OpenAI-compatible se reenvía el cuerpo y la respuesta tal cual. Con Claude/MWAPI se traduce Chat Completions no streaming: texto, imágenes, herramientas function, assistant.tool_calls y resultados role=tool. Las respuestas sin texto que llaman herramientas vuelven como tool_calls. Audio y otros formatos no compatibles responden 422, sin descartarlos silenciosamente. La llave de IA nunca sale del CRM. Un 401 o 402 del proveedor pausa la credencial. Usa llm.model del perfil.",
         "security": [{ "botKey": [] }, { "botBearer": [] }],
         "parameters": [
           { "name": "ruta", "in": "path", "required": true, "description": "Lo que el SDK añade a su `base_url`: `chat/completions` hoy. Comodín: puede llevar `/`.", "schema": { "type": "string" }, "examples": { "chat": { "value": "chat/completions" } } }

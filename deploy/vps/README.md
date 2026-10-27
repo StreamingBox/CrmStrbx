@@ -21,6 +21,10 @@ sirven web se conectan también a la red Docker externa `strbx_proxy`, con un
 alias único. Los puertos públicos 80/443 pertenecen al Caddy compartido; las
 apps no publican puertos al host.
 
+Para añadir el agente externo Nea con Claude u otro proveedor ya configurado,
+consulta [el piloto del agente](crm/AGENT.md). Su complemento opcional instala
+Nea y un PostgreSQL propio para su memoria/cola; no cambia la MariaDB del CRM.
+
 ## Persistencia
 
 - Los registros del CRM usan la MariaDB/MySQL externa indicada en
