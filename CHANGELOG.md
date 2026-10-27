@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.28 — Flujo comercial con respuestas rápidas
+
+- El agente comercial usa los atajos guardados `/netflix`, `/proceso`, `/pago` y `/nequi` como respuestas directas, sin llamar al modelo.
+- Tras un saludo con enlace de Marketplace pregunta una sola vez por la plataforma. Netflix inicia el flujo; otras plataformas y mensajes fuera de secuencia quedan en silencio y pasan al dueño.
+- Tras enviar los datos de pago, la IA pausa el chat para que el dueño revise el pago. El piloto conserva su lista de teléfonos autorizados.
+
 ## 1.10.27 — Agente externo para pruebas con Claude
 
 - Instalación opcional de Nea 2.0.2 en la VPS con almacenamiento propio y red

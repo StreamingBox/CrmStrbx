@@ -44,7 +44,7 @@
     "/api/bot/profile": {
       "get": {
         "summary": "Perfil del agente y conocimiento",
-        "description": "Lo que el dueño configura en la pantalla Agente: nombre, tono, instrucciones, reglas de escalado, saludo, rol y herramientas encendidas, y la base de conocimiento ya renderizada. Roles disponibles: calificador y asistente_comercial. Cámbialo y relee: el cerebro no necesita redesplegarse.",
+        "description": "Lo que el dueño configura en la pantalla Agente: nombre, tono, instrucciones, reglas de escalado, saludo, rol y herramientas encendidas, la base de conocimiento ya renderizada y las respuestas rápidas del flujo comercial. Cámbialo y relee: el cerebro no necesita redesplegarse.",
         "responses": {
           "200": { "description": "Perfil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Perfil" } } } },
           "404": { "description": "Sin perfil todavía." },
@@ -245,6 +245,7 @@
           "profile": { "type": "object", "properties": { "name": { "type": "string" }, "tone": { "type": ["string", "null"] }, "instructions": { "type": ["string", "null"] }, "escalationRules": { "type": ["string", "null"] }, "greeting": { "type": ["string", "null"] }, "role": { "type": "string", "description": "034 — El rol del agente.", "examples": ["calificador", "asistente_comercial"] }, "tools": { "type": "array", "description": "Las herramientas encendidas. En asistente_comercial quedan ficha y escalar; no hay acciones de venta o pago.", "items": { "type": "string", "enum": ["ficha", "agendar", "reprogramar", "salida", "escalar"] } } } },
           "kb": { "type": "string" },
           "resources": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "url": { "type": "string" } } } },
+          "quickReplies": { "type": "array", "description": "Solo para asistente_comercial; contiene atajos relacionados con Netflix, proceso, pago o Nequi. El agente no debe agregarlos al prompt; los usa como textos guardados en ramas deterministas.", "items": { "type": "object", "required": ["shortcut", "body"], "properties": { "shortcut": { "type": "string" }, "body": { "type": "string" } } } },
           "llm": {
             "description": "036 — Con qué piensa un cerebro sin llave propia: `path` es el proxy (`/api/bot/llm`) y `model`, el modelo que eligió el negocio en Ajustes → IA. `null` sin proveedor de IA configurado o con la llave pausada.",
             "oneOf": [

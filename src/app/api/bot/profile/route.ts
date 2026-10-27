@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Perfil del agente + knowledge base para un cerebro externo.
- * GET /api/bot/profile → {profile, kb, resources}. Sin caché: cada consulta
- * refleja lo que el dueño dejó en la UI al momento (el TTL vive del lado del
- * bot, que es quien sabe cada cuánto le conviene releer).
+ * GET /api/bot/profile → perfil, conocimiento, recursos y (para el rol
+ * comercial) respuestas rápidas de Netflix, proceso y pago. Sin caché: cada
+ * consulta refleja lo que el dueño dejó en la UI al momento.
  */
 export async function GET(req: Request) {
   const denied = requireBotKey(req);
@@ -40,9 +40,18 @@ export async function GET(req: Request) {
     .where(eq(schema.kbEntry.organizationId, organizationId))
     .orderBy(asc(schema.kbEntry.createdAt));
 
+  const quickReplies = await db
+    .select({
+      shortcut: schema.quickReply.shortcut,
+      body: schema.quickReply.body,
+    })
+    .from(schema.quickReply)
+    .where(eq(schema.quickReply.organizationId, organizationId))
+    .orderBy(asc(schema.quickReply.shortcut));
+
   // 036 — Con qué piensa el cerebro que no trae llave: el proxy del CRM.
   const ia = await resolveAiProvider(organizationId);
   const llm: BotLlm = ia.ok && ia.provider.model ? { path: "/api/bot/llm", model: ia.provider.model } : null;
 
-  return Response.json(serializeBotProfile(profile, kb, llm));
+  return Response.json(serializeBotProfile(profile, kb, llm, quickReplies));
 }

@@ -1,6 +1,7 @@
 import type { schema } from "@/lib/db";
 import { renderKb } from "@/server/ai/prompts";
 import { herramientasEfectivas, REGLA_ENLACE_MARKETPLACE, rolDe } from "@/lib/agent-roles";
+import { normalizeQuickReplyShortcut } from "@/lib/quick-replies";
 
 type AgentProfile = typeof schema.agentProfile.$inferSelect;
 type KbEntry = typeof schema.kbEntry.$inferSelect;
@@ -21,10 +22,25 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  * (`/api/bot/llm`, que le pone la llave de Ajustes → IA) y `model`, el que
  * eligió el negocio. `null` sin proveedor de IA configurado o con la llave
  * pausada: el cerebro no tiene con qué pensar por el CRM.
+ * 037 — `quickReplies`: respuestas guardadas permitidas por el flujo comercial;
+ * se entregan como datos para ramas deterministas, nunca dentro del prompt.
  */
 export type BotLlm = { path: string; model: string } | null;
+export type BotQuickReply = { shortcut: string; body: string };
 
-export function serializeBotProfile(profile: AgentProfile, kb: KbEntry[], llm: BotLlm = null) {
+function respuestasDelFlujoComercial(items: BotQuickReply[]): BotQuickReply[] {
+  return items.filter(({ shortcut }) => {
+    const normalized = normalizeQuickReplyShortcut(shortcut);
+    return /netflix|proceso|pago|nequi/.test(normalized);
+  });
+}
+
+export function serializeBotProfile(
+  profile: AgentProfile,
+  kb: KbEntry[],
+  llm: BotLlm = null,
+  quickReplies: BotQuickReply[] = []
+) {
   const role = rolDe(profile.role);
   const savedInstructions = profile.instructions?.trim() ?? "";
   // El perfil puede llevar meses guardado en la BD. Incluir esta regla al
@@ -47,6 +63,12 @@ export function serializeBotProfile(profile: AgentProfile, kb: KbEntry[], llm: B
     },
     kb: renderKb(kb),
     resources: [] as { label: string; url: string }[],
+    // Solo el agente comercial usa estos textos en ramas explícitas; no se
+    // agregan al prompt ni se consumen como tokens del modelo.
+    quickReplies:
+      role.clave === "asistente_comercial"
+        ? respuestasDelFlujoComercial(quickReplies)
+        : [],
     llm,
   };
 }

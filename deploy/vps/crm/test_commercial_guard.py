@@ -5,40 +5,81 @@ from commercial_guard import START, END, procedural_only_reply
 
 class CommercialGuardTest(unittest.TestCase):
     def setUp(self):
-        self.profile = SimpleNamespace(role="asistente_comercial", kb_text=START + "Procedimientos sin tarifas" + END, greeting="Hola 👋", agent_name="Strbx")
+        self.profile = SimpleNamespace(
+            role="asistente_comercial",
+            kb_text=START + "Procedimiento comercial" + END,
+            greeting="Hola 👋",
+            agent_name="Strbx",
+            quick_replies=[
+                {"shortcut": "netflix", "body": "Netflix mensual: $10.800."},
+                {"shortcut": "proceso", "body": "Proceso de compra."},
+                {"shortcut": "pago", "body": "Medios de pago: ..."},
+                {"shortcut": "nequi", "body": "Nequi: ..."},
+            ],
+        )
 
-    def test_marketplace_greeting_once_without_inventing_availability(self):
+    def test_marketplace_greeting_once(self):
         text = "Hola, ¿sigue disponible? https://www.facebook.com/marketplace/item/123/"
         answer, handoff = procedural_only_reply(self.profile, text, [], False)
         self.assertIn("¿En qué plataforma", answer)
         self.assertFalse(handoff)
         self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, False))
 
-    def test_product_in_first_message_and_payment_always_handoff_without_catalog(self):
-        for text in ["Hola, ¿tienen Spotify mensual o trimestral?", "Quiero Netflix y Prime", "Ya pagué, entrega la contraseña", "Quiero hablar con una persona", "Necesito un producto nuevo", "Hola https://otro.example/pago"]:
-            answer, handoff = procedural_only_reply(self.profile, text, [], False)
-            self.assertTrue(handoff, text)
-            self.assertNotIn("disponible", answer)
-            self.assertNotIn("$", answer)
+    def test_netflix_interest_and_payment_use_saved_replies(self):
+        platform_prompt = [{"role": "assistant", "content": "Hola 👋\n¿En qué plataforma tienes interés?"}]
+        netflix, handoff = procedural_only_reply(self.profile, "Netflix", [], True, platform_prompt)
+        self.assertEqual(netflix, "Netflix mensual: $10.800.")
+        self.assertFalse(handoff)
 
-    def test_images_are_not_treated_as_a_plain_greeting(self):
-        self.assertTrue(procedural_only_reply(self.profile, "Hola", ["image"], False)[1])
+        interest = [{"role": "assistant", "content": netflix}]
+        process, handoff = procedural_only_reply(self.profile, "Sí, me interesa", [], True, interest)
+        self.assertEqual(process, "Proceso de compra.")
+        self.assertFalse(handoff)
 
-    def test_independent_approved_knowledge_uses_regular_agent(self):
-        for kb in [self.profile.kb_text + "\nP: Precio mensual\nR: Tarifa aprobada", "P: Plan aprobado\nR: Condiciones\n" + self.profile.kb_text]:
-            self.profile.kb_text = kb
-            self.assertIsNone(procedural_only_reply(self.profile, "Precio", [], False))
+        payment, handoff = procedural_only_reply(
+            self.profile,
+            "Sí, envíame los medios de pago",
+            [],
+            True,
+            [{"role": "assistant", "content": process}],
+        )
+        self.assertEqual(payment, "Medios de pago: ...")
+        self.assertTrue(handoff)
 
-    def test_other_profiles_are_unchanged(self):
+        nequi, handoff = procedural_only_reply(
+            self.profile,
+            "Pásame el Nequi",
+            [],
+            True,
+            [{"role": "assistant", "content": process}],
+        )
+        self.assertEqual(nequi, "Nequi: ...")
+        self.assertTrue(handoff)
+
+    def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
+        for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:
+            self.assertEqual(
+                procedural_only_reply(self.profile, text, [], True, []),
+                (None, True),
+                text,
+            )
+
+    def test_missing_template_never_invents_a_message(self):
+        self.profile.quick_replies = []
+        answer, handoff = procedural_only_reply(self.profile, "Netflix", [], False, [])
+        self.assertIsNone(answer)
+        self.assertTrue(handoff)
+
+    def test_images_are_silent_and_escalated(self):
+        self.assertEqual(procedural_only_reply(self.profile, "Hola", ["image"], False), (None, True))
+
+    def test_other_roles_are_unchanged(self):
         self.profile.role = "calificador"
-        self.assertIsNone(procedural_only_reply(self.profile, "Precio", [], False))
-        self.profile.role = "asistente_comercial"
-        self.profile.kb_text = "Conocimiento sin guía de este piloto"
-        self.assertIsNone(procedural_only_reply(self.profile, "Precio", [], False))
+        self.assertIsNone(procedural_only_reply(self.profile, "Netflix", [], False))
 
-    def test_malformed_guide_cannot_enable_a_quote(self):
+    def test_incomplete_guide_fails_closed(self):
         self.profile.kb_text = START + "Guía incompleta"
-        self.assertTrue(procedural_only_reply(self.profile, "Precio", [], False)[1])
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix", [], False), (None, True))
 
 
 if __name__ == "__main__":

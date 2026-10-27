@@ -13,6 +13,49 @@ if text.count(first_contact) != 1:
 text = text.replace(first_contact, '    if not conv.greeted and profile.role != "asistente_comercial":\n', 1)
 source.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 
+# Pasar las respuestas rápidas aprobadas al motor determinista sin incluirlas
+# en el prompt ni cobrar tokens por repetirlas.
+profile = Path("/app/app/profile.py")
+text = profile.read_text(encoding="utf-8")
+field_anchor = "    llm_model: str | None = None\n"
+if text.count(field_anchor) != 1:
+    raise SystemExit("El modelo de perfil de Nea cambió; revisar quick replies")
+text = text.replace(
+    field_anchor,
+    field_anchor + "    quick_replies: list[dict[str, str]] = field(default_factory=list)\n",
+    1,
+)
+payload_anchor = "        tools=_herramientas(prof.get(\"tools\")),\n        **_ia(payload.get(\"llm\")),\n"
+if text.count(payload_anchor) != 1:
+    raise SystemExit("El parser de perfil de Nea cambió; revisar quick replies")
+text = text.replace(
+    payload_anchor,
+    "        tools=_herramientas(prof.get(\"tools\")),\n"
+    "        quick_replies=_quick_replies(payload.get(\"quickReplies\")),\n"
+    "        **_ia(payload.get(\"llm\")),\n",
+    1,
+)
+helper_anchor = "\ndef _ia(valor: Any) -> dict[str, str | None]:\n"
+if text.count(helper_anchor) != 1:
+    raise SystemExit("El parser de perfil de Nea cambió; no pude añadir su filtro")
+helper = '''
+def _quick_replies(valor: Any) -> list[dict[str, str]]:
+    """Acepta solo atajos y textos completos, nunca valores parciales."""
+    if not isinstance(valor, list):
+        return []
+    respuestas: list[dict[str, str]] = []
+    for item in valor:
+        if not isinstance(item, dict):
+            continue
+        shortcut, body = item.get("shortcut"), item.get("body")
+        if isinstance(shortcut, str) and shortcut.strip() and isinstance(body, str) and body.strip():
+            respuestas.append({"shortcut": shortcut.strip(), "body": body.strip()})
+    return respuestas
+
+'''
+text = text.replace(helper_anchor, "\n" + helper + "def _ia(valor: Any) -> dict[str, str | None]:\n", 1)
+profile.write_text(text, encoding="utf-8")
+
 turn = Path("/app/app/turn.py")
 text = turn.read_text(encoding="utf-8")
 begin = "    try:\n        final_text = await _tool_loop(ctx, messages, runtime)\n"
@@ -23,13 +66,13 @@ start = text.index(begin)
 finish = text.index(end, start)
 original = text[start:finish]
 guard = '''    from app.commercial_guard import procedural_only_reply
-    policy_reply = procedural_only_reply(profile, user_text, image_uris, conv.greeted)
+    policy_reply = procedural_only_reply(profile, user_text, image_uris, conv.greeted, history)
     if policy_reply is not None:
         final_text, must_handoff = policy_reply
-        if final_text is None:
+        if final_text is None and not must_handoff:
             return
         if must_handoff:
-            runtime.handoff_reason = "modelo"
+            runtime.handoff_reason = "cliente"
     else:
 '''
 text = text[:start] + guard + "".join("    " + line if line.strip() else line for line in original.splitlines(keepends=True)) + text[finish:]
