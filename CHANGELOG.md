@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.26 — Proveedor Claude por MWAPI
+
+- Añade Claude (MWAPI) a Ajustes → IA con el catálogo de modelos indicado, URL fija y selección editable.
+- Implementa Anthropic Messages en el servidor para probar y usar Claude; la API key se mantiene cifrada.
+- Conserva el contrato Chat Completions del cerebro convirtiendo solicitudes y respuestas de texto.
+
 ## 1.10.24 — Acceso rápido a los mensajes recientes
 
 - Añade un botón flotante para bajar al final del chat; aparece al desplazarse hacia arriba y se oculta al llegar a los mensajes más recientes.

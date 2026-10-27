@@ -2,7 +2,7 @@
 
 ## Adaptador LLM (frontera única)
 
-`lib/ai`: cliente `fetch` OpenRouter-compatible. Con quién habla lo resuelve
+`lib/ai`: adaptador OpenAI Chat Completions o Anthropic Messages. Con quién habla lo resuelve
 `lib/ai/provider.ts` (#85): primero la fila `ai_credentials` de la organización
 (Ajustes → IA: base URL, modelo y llave cifrada; una fila pausada por 401/402 del
 proveedor NO cae al entorno) y, sin fila, el entorno: `OPENROUTER_API_TOKEN`
@@ -14,6 +14,11 @@ elige la fila) → parsea con
 extracción robusta (bloque ```json, primer `{...}` balanceado), valida con Zod,
 reintenta ante fallo de red/parseo/validación (2 reintentos, backoff corto). Un hipo del
 proveedor NUNCA propaga excepción al turno: agota reintentos → resultado `error` tipado.
+
+La credencial `claude_mwapi` usa la base fija `https://api.mwapi.dev/v1`, el
+endpoint `/messages` y autenticación Anthropic (`x-api-key` y
+`anthropic-version`). El proxy del cerebro sigue aceptando Chat Completions y
+traduce texto y respuesta para conservar su contrato OpenAI-compatible.
 
 ## Acción del agente (una por turno)
 

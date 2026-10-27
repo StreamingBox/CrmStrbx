@@ -1,5 +1,5 @@
 import { isAiConfiguredByEnv } from "@/lib/env";
-import { last4, OPENROUTER_BASE_URL } from "@/lib/ai/presets";
+import { last4, OPENROUTER_BASE_URL, type AiProviderId } from "@/lib/ai/presets";
 import {
   getAiCredentialPublic,
   getAiCredentialSecret,
@@ -22,6 +22,7 @@ import {
 
 export type AiProvider = {
   source: "org" | "env";
+  provider?: AiProviderId;
   baseUrl: string;
   model: string;
   judgeModel: string;
@@ -58,6 +59,7 @@ export function envAiProvider(): AiProvider | null {
   const model = leer("OPENROUTER_MODEL") ?? "";
   return {
     source: "env",
+    provider: "openrouter",
     baseUrl: leer("OPENROUTER_BASE_URL") ?? OPENROUTER_BASE_URL,
     model,
     judgeModel: leer("OPENROUTER_JUDGE_MODEL") ?? model,
@@ -111,6 +113,7 @@ export function resolver(
       ok: true,
       provider: {
         source: "org",
+        provider: cred.provider,
         baseUrl: cred.baseUrl,
         model: cred.model,
         // Un solo modelo en la UI: el juez del Laboratorio usa el mismo.

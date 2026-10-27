@@ -25,7 +25,8 @@ export const POST = withAuth(async (session, req: Request) => {
   const llave = await llaveParaProbar(
     session.organizationId,
     body.data.token,
-    baseUrl
+    baseUrl,
+    body.data.provider
   );
   if (!llave) {
     return apiError(
@@ -36,6 +37,7 @@ export const POST = withAuth(async (session, req: Request) => {
   }
 
   const result = await probeProvider({
+    provider: body.data.provider,
     baseUrl,
     model: body.data.model,
     token: llave.token,
@@ -57,6 +59,7 @@ export const POST = withAuth(async (session, req: Request) => {
     // que otra base URL acepte la llave no dice nada de la pausada.
     if (
       cred &&
+      cred.provider === body.data.provider &&
       cred.status !== "active" &&
       apiRoot(cred.baseUrl) === apiRoot(baseUrl)
     ) {

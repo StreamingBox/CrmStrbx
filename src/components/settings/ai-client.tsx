@@ -16,6 +16,7 @@ import {
   AI_PROVIDERS,
   AI_PROVIDER_PRESETS,
   AI_STATUS_LABEL,
+  CLAUDE_MWAPI_MODELS,
   apiRoot,
   presetDeBaseUrl,
   type AiProviderId,
@@ -109,10 +110,19 @@ export function AiClient() {
   }, [cargar]);
 
   const preset = AI_PROVIDER_PRESETS[provider];
+  const modelosVisibles = provider === "claude_mwapi"
+    ? [
+        ...CLAUDE_MWAPI_MODELS.map((id) => ({ id, nombre: null })),
+        ...(modelos ?? []).filter(
+          (modelo) => !CLAUDE_MWAPI_MODELS.includes(modelo.id as (typeof CLAUDE_MWAPI_MODELS)[number])
+        ),
+      ]
+    : modelos;
   const cred = vista?.credencial ?? null;
   const baseUrlDelProveedor = preset.baseUrl ?? baseUrl.trim();
   const credencialCompatible =
     cred !== null &&
+    cred.proveedor === provider &&
     baseUrlDelProveedor.length > 0 &&
     apiRoot(cred.baseUrl) === apiRoot(baseUrlDelProveedor);
 
@@ -301,7 +311,8 @@ export function AiClient() {
                   setProvider(nextProvider);
                   if (
                     nextProvider === "gemini" ||
-                    nextProvider === "meta_muse_spark"
+                    nextProvider === "meta_muse_spark" ||
+                    nextProvider === "claude_mwapi"
                   ) {
                     setModel(AI_PROVIDER_PRESETS[nextProvider].modelPlaceholder);
                   }
@@ -316,7 +327,9 @@ export function AiClient() {
                 ))}
               </select>
               <p className="text-xs text-muted-foreground">
-                {provider === "meta_muse_spark"
+                {provider === "claude_mwapi"
+                  ? `Usa Claude mediante MWAPI (${preset.baseUrl}). La API key se guarda cifrada en el servidor.`
+                  : provider === "meta_muse_spark"
                   ? "Usa Muse Spark de Meta mediante Meta Model API. Requiere una clave API propia; puedes cambiar el modelo sugerido."
                   : provider === "gemini"
                   ? `Usa la API oficial de Gemini (${preset.baseUrl}). El modelo sugerido se puede cambiar.`
@@ -348,7 +361,7 @@ export function AiClient() {
               <div className="flex gap-2">
                 <Input
                   id="ai-model"
-                  list={modelos ? "ai-modelos" : undefined}
+                  list={modelosVisibles?.length ? "ai-modelos" : undefined}
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder={preset.modelPlaceholder}
@@ -363,9 +376,9 @@ export function AiClient() {
                   {ocupado === "modelos" ? "Trayendo…" : "Traer modelos"}
                 </Button>
               </div>
-              {modelos && (
+              {modelosVisibles && modelosVisibles.length > 0 && (
                 <datalist id="ai-modelos">
-                  {modelos.map((m) => (
+                  {modelosVisibles.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.nombre ?? undefined}
                     </option>
@@ -482,7 +495,21 @@ function AyudaLlave({ provider }: { provider: AiProviderId }) {
   return (
     <details className="rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-medium">¿Cómo consigo mi llave?</summary>
-      {provider === "meta_muse_spark" ? (
+      {provider === "claude_mwapi" ? (
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
+          <li>
+            Entra a{" "}
+            <a className="underline" href="https://api.mwapi.dev/home" target="_blank" rel="noopener noreferrer">
+              MWAPI
+            </a>{" "}
+            y copia tu API key. La etiqueta «Ejemplo» no es una clave válida.
+          </li>
+          <li>
+            Elige uno de los modelos Claude sugeridos o escribe otro ID habilitado para tu cuenta.
+          </li>
+          <li>Pega tu clave, pulsa «Probar conexión» y luego «Guardar».</li>
+        </ol>
+      ) : provider === "meta_muse_spark" ? (
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
           <li>
             Entra al panel de{" "}
