@@ -129,8 +129,12 @@ export function solicitudOpenAiAAnthropic(
       const tool = objeto(entry, "Herramienta no válida");
       if (tool.type !== "function") throw new Error("Solo se admiten herramientas de función");
       const fn = objeto(tool.function, "Falta la función de la herramienta");
-      return { name: cadena(fn.name, "Falta el nombre de la función"),
-        ...(typeof fn.description === "string" ? { description: fn.description } : {}),
+      const name = cadena(fn.name, "Falta el nombre de la función");
+      // MWAPI rechaza algunas herramientas sin descripción con texto de error
+      // dentro de un HTTP 200. OpenAI permite omitirla: completar ese metadato.
+      return { name,
+        description: typeof fn.description === "string" && fn.description.trim()
+          ? fn.description : `Ejecuta la función ${name} con los parámetros de su esquema.`,
         input_schema: fn.parameters === undefined ? { type: "object", properties: {} }
           : objeto(fn.parameters, "Falta el esquema de la función") };
     });

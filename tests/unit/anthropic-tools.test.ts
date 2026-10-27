@@ -35,6 +35,11 @@ describe("Ciclo de herramientas Claude para el agente externo", () => {
     expect((result.messages as { content: unknown[] }[])[2]?.content).toHaveLength(2);
   });
 
+  it("completa la descripción opcional que exige el gateway MWAPI", () => {
+    const result = solicitudOpenAiAAnthropic({ messages: [{ role: "user", content: "Hola" }], tools: [{ type: "function", function: { name: "confirmar" } }] }, "m");
+    expect(result.tools).toEqual([{ name: "confirmar", description: "Ejecuta la función confirmar con los parámetros de su esquema.", input_schema: { type: "object", properties: {} } }]);
+  });
+
   it("rechaza argumentos inválidos y resultados huérfanos o faltantes", () => {
     expect(() => solicitudOpenAiAAnthropic({ messages: [{ role: "assistant", content: null, tool_calls: [call] }] }, "m")).toThrow(/Faltan resultados/);
     expect(() => solicitudOpenAiAAnthropic({ messages: [{ role: "tool", tool_call_id: "missing", content: "ok" }] }, "m")).toThrow(/sin llamada/);

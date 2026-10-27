@@ -7,6 +7,8 @@
 - El proxy Claude admite herramientas del agente, sus resultados e imágenes;
   permite completar el ciclo de ficha/escalado sin perder llamadas sin texto.
 - Guía para correr el Laboratorio y encender la atención solo para la prueba.
+- El juez tolera sugerencias opcionales nulas de Claude y distingue una
+  respuesta inventada de un escalado correcto por falta de conocimiento.
 
 ## 1.10.26 — Proveedor Claude por MWAPI
 

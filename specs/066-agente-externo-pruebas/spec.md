@@ -24,6 +24,9 @@ el agente externo compatible con el contrato existente, en la misma VPS.
 - El Laboratorio puede completar una conversación y un escalado con Claude,
   sin enviar mensajes a WhatsApp. Sigue funcionando con el interruptor global
   apagado, como establece el contrato del sandbox.
+- El juez admite `sugerencia: null` como campo opcional ausente, manteniendo
+  la validación de sugerencias completas. No penaliza reconocer un límite del
+  conocimiento y escalar correctamente.
 - La atención real queda restringida al teléfono de prueba suministrado por
   el dueño. El instalador no enciende el interruptor ni sobrescribe el perfil.
 - La instalación es repetible y no imprime claves. Su documentación explica

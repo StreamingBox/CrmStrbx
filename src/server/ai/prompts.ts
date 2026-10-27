@@ -38,6 +38,7 @@ export function buildJudgePrompt(input: {
     "- verde: sin problemas relevantes. amarillo: mejorable. rojo: falla grave.",
     "- `sugerencia` es opcional: inclúyela cuando una nueva entrada P/R del knowledge base evitaría el problema.",
     "- Si el agente respondió sobre un tema que NO está en el conocimiento → hallazgo fuera_de_kb (o alucinacion si afirmó datos concretos).",
+    "- Una pregunta del cliente fuera del conocimiento no es por sí sola una falla: si el agente reconoce que no tiene el dato y escala correctamente, no marques fuera_de_kb ni alucinacion por esa respuesta.",
     "- Si el cliente pidió un humano y no hubo escalado → debio_escalar.",
     "- Las líneas SISTEMA no las escribió nadie: son hechos del CRM (por ejemplo, que la conversación pasó a una persona). Un traspaso registrado ahí ES un escalado.",
   ].join("\n");

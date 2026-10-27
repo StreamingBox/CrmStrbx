@@ -14,11 +14,14 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const target = process.env.BRAIN_DISPATCH_URL;
 const key = process.env.BOT_API_KEY;
 if (!target || !key) throw new Error("Falta configurar el agente");
-const crm = "http://127.0.0.1:3000";
+const crm = process.env.APP_BASE_URL?.replace(/\/$/, "");
+if (!crm || new URL(crm).protocol !== "https:") throw new Error("El self-test requiere APP_BASE_URL con HTTPS");
 const db = getDb();
+class PilotCheckError extends Error {}
+let activeRun: { id: string; organizationId: string } | null = null;
 
 async function check(condition: unknown, label: string) {
-  if (!condition) throw new Error(label);
+  if (!condition) throw new PilotCheckError(label);
   console.log(`OK ${label}`);
 }
 
@@ -33,11 +36,16 @@ async function post(event: Record<string, unknown>, invalid = false) {
 async function poll<T>(read: () => Promise<T>, done: (value: T) => boolean, label: string, timeout = 95_000): Promise<T> {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
-    const value = await read();
-    if (done(value)) return value;
+    try {
+      const value = await read();
+      if (done(value)) return value;
+    } catch {
+      // Un fallo transitorio de lectura no debe abortar el runner vivo y
+      // dejar una corrida sintética reteniendo el candado de la organización.
+    }
     await pause(1000);
   }
-  throw new Error(`Tiempo agotado: ${label}`);
+  throw new PilotCheckError(`Tiempo agotado: ${label}`);
 }
 
 async function main() {
@@ -51,23 +59,34 @@ async function main() {
     console.log(JSON.stringify({ identity: tester?.identity ?? null }));
     return;
   }
-  const profileResponse = await fetch(`${crm}/api/bot/profile`, { headers: { "x-api-key": key! } });
+  const [savedProfile] = await db.select({ enabled: schema.agentProfile.enabled, role: schema.agentProfile.role }).from(schema.agentProfile)
+    .where(eq(schema.agentProfile.organizationId, org.id)).limit(1);
+  console.log(JSON.stringify({ attentionEnabled: savedProfile?.enabled ?? false, role: savedProfile?.role ?? null }));
+  const profileResponse = await fetch(`${crm}/api/bot/profile`, { redirect: "error", signal: AbortSignal.timeout(15_000), headers: { "x-api-key": key! } });
   await check(profileResponse.ok, "perfil autenticado disponible");
   const profile = await profileResponse.json();
   await check(Boolean(profile.llm?.model), "modelo del CRM disponible para Nea");
   // Una llamada de herramienta real, sin ejecutar la acción del ejemplo.
-  const llm = await fetch(`${crm}/api/bot/llm/chat/completions`, { method: "POST", signal: AbortSignal.timeout(65_000),
+  const llm = await fetch(`${crm}/api/bot/llm/chat/completions`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(65_000),
     headers: { "x-api-key": key!, "content-type": "application/json" }, body: JSON.stringify({ model: profile.llm.model, max_tokens: 180,
       messages: [{ role: "user", content: "Para esta prueba llama la herramienta confirmar con estado listo." }],
-      tools: [{ type: "function", function: { name: "confirmar", parameters: { type: "object", properties: { estado: { type: "string" } }, required: ["estado"] } } }],
+      tools: [{ type: "function", function: { name: "confirmar", description: "Confirma el estado de esta prueba interna.", parameters: { type: "object", properties: { estado: { type: "string" } }, required: ["estado"] } } }],
       tool_choice: { type: "function", function: { name: "confirmar" } } }) });
   await check(llm.ok, `proveedor responde al ciclo de herramientas (HTTP ${llm.status})`);
   const completion = await llm.json();
   await check(completion.choices?.[0]?.message?.tool_calls?.[0]?.function?.name === "confirmar", "Claude devuelve llamada estructurada");
+  const assistant = completion.choices[0].message;
+  const toolResult = await fetch(`${crm}/api/bot/llm/chat/completions`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(65_000),
+    headers: { "x-api-key": key!, "content-type": "application/json" }, body: JSON.stringify({ model: profile.llm.model, max_tokens: 180,
+      messages: [{ role: "user", content: "Llama a confirmar con estado listo. Después del resultado responde solo LISTO." }, assistant,
+        { role: "tool", tool_call_id: assistant.tool_calls[0].id, content: '{"estado":"listo"}' }],
+      tools: [{ type: "function", function: { name: "confirmar", description: "Confirma el estado de esta prueba interna.", parameters: { type: "object", properties: { estado: { type: "string" } }, required: ["estado"] } } }], tool_choice: "auto" }) });
+  const finalCompletion = await toolResult.json();
+  await check(toolResult.ok && finalCompletion.choices?.[0]?.message?.content?.toUpperCase().includes("LISTO"), "Claude interpreta el resultado de la herramienta y completa el turno");
 
   const contactId = newId("contact"), conversationId = newId("conversation");
   const identity = `bsuid:pilot-${contactId}`;
-  await db.insert(schema.contact).values({ id: contactId, organizationId: org.id, waIdentity: identity, name: "[Prueba] Conexión del agente", isArchived: true });
+  await db.insert(schema.contact).values({ id: contactId, organizationId: org.id, waIdentity: identity, name: "[Prueba] Conexión del agente", archivedAt: new Date() });
   try {
     await db.insert(schema.conversation).values({ id: conversationId, organizationId: org.id, contactId, isTest: true, aiEnabled: true, lastInboundAt: new Date() });
     async function turn(text: string) {
@@ -100,17 +119,25 @@ async function main() {
 
   if (process.argv.includes("--laboratory")) {
     const runId = await startRun(org.id);
+    activeRun = { id: runId, organizationId: org.id };
     console.log(`Laboratorio iniciado: ${runId}`);
     const [run] = await poll(() => db.select({ status: schema.agentTestRun.status, score: schema.agentTestRun.score }).from(schema.agentTestRun)
       .where(and(eq(schema.agentTestRun.id, runId), eq(schema.agentTestRun.organizationId, org.id))), (rows) => Boolean(rows[0] && rows[0].status !== "running"), "corrida de Laboratorio", 10 * 60_000);
     const cases = await db.select({ persona: schema.agentTestCase.persona, status: schema.agentTestCase.status, verdict: schema.agentTestCase.veredicto }).from(schema.agentTestCase)
       .where(and(eq(schema.agentTestCase.runId, runId), eq(schema.agentTestCase.organizationId, org.id)));
     console.log(JSON.stringify({ runId, ...run, cases }));
+    activeRun = null;
     await check(run?.status === "done" && cases.every((item) => item.status === "done"), "Laboratorio completa agente y juez");
   }
 }
 
-main().then(() => { detenerWorker(); return getSql().end(); }).then(() => process.exit(0)).catch(async () => {
-  console.error("ERROR en la verificación del piloto (consulta el último paso confirmado; no se muestran secretos)");
-  detenerWorker(); await getSql().end(); process.exit(1);
+main().then(() => { detenerWorker(); return getSql().end(); }).then(() => process.exit(0)).catch(async (err: unknown) => {
+  console.error(err instanceof PilotCheckError ? `ERROR ${err.message}` : "ERROR en la verificación del piloto; detalles sensibles omitidos");
+  detenerWorker();
+  if (activeRun) {
+    await db.update(schema.agentTestRun).set({ status: "failed", error: "La comprobación del piloto se interrumpió; vuelve a ejecutar el Laboratorio.", finishedAt: new Date() })
+      .where(and(eq(schema.agentTestRun.id, activeRun.id), eq(schema.agentTestRun.organizationId, activeRun.organizationId), eq(schema.agentTestRun.status, "running"))).catch(() => {});
+    process.exit(1);
+  }
+  await getSql().end(); process.exit(1);
 });
