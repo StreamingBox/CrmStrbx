@@ -4,6 +4,8 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
+  lte,
   or,
   sql,
   type InferSelectModel,
@@ -40,7 +42,10 @@ const IDLE_SYNC_POLL_MS = 60 * 60 * 1_000;
 const CRM_FIELD_PREFIX = "Strbx CRM · ";
 const NOTES_MARKER = "--- Notas Strbx CRM ---";
 const PERSONAL_EXCLUSION_REASON = "Excluido manualmente (personal)";
+const PERSONAL_EXCLUSION_RESTORED_REASON =
+  "Excluido manualmente (personal); nombre original restaurado";
 const RETRY_MINUTES = [1, 5, 15, 60, 360] as const;
+const PERSONAL_RESTORATION_BATCH_SIZE = 10;
 
 type ContactRow = InferSelectModel<typeof schema.contact>;
 type SyncRow = InferSelectModel<typeof schema.googleContactsSync>;
@@ -85,6 +90,32 @@ export function googleContactsNextPollDelay(
 async function googleContactsOrganizationPollDelay(
   organizationId: string
 ): Promise<number> {
+  const restorationRows = await getDb()
+    .select({ retryAt: schema.googleContactsSync.retryAt })
+    .from(schema.googleContactsSync)
+    .innerJoin(schema.contact, eq(schema.contact.id, schema.googleContactsSync.contactId))
+    .where(
+      scoped(
+        schema.googleContactsSync.organizationId,
+        organizationId,
+        eq(schema.contact.organizationId, organizationId),
+        eq(schema.contact.excludeFromGoogleSync, true),
+        eq(schema.googleContactsSync.status, "skipped"),
+        eq(schema.googleContactsSync.lastError, PERSONAL_EXCLUSION_REASON),
+        isNotNull(schema.googleContactsSync.googleResourceName)
+      )
+    )
+    .limit(100);
+  if (restorationRows.length > 0) {
+    const earliestRetryAt = Math.min(
+      ...restorationRows.map((row) => row.retryAt?.getTime() ?? Date.now())
+    );
+    return Math.min(
+      IDLE_SYNC_POLL_MS,
+      Math.max(ACTIVE_SYNC_POLL_MS, earliestRetryAt - Date.now())
+    );
+  }
+
   const rows = await getDb()
     .select({ status: schema.googleContactsSync.status, retryAt: schema.googleContactsSync.retryAt })
     .from(schema.googleContactsSync)
@@ -370,7 +401,8 @@ export async function enqueueGoogleContactsChanges(
       if (
         previous?.status !== "skipped" ||
         previous.contentHash !== item.hash ||
-        previous.lastError !== PERSONAL_EXCLUSION_REASON
+        (previous.lastError !== PERSONAL_EXCLUSION_REASON &&
+          previous.lastError !== PERSONAL_EXCLUSION_RESTORED_REASON)
       ) {
         await saveSkipped(organizationId, item, PERSONAL_EXCLUSION_REASON);
       }
@@ -632,6 +664,9 @@ async function restorePersonalGoogleContact(
       .update(schema.googleContactsSync)
       .set({
         googleEtag: sourceEtag(restored) ?? sourceEtag(current),
+        lastError: PERSONAL_EXCLUSION_RESTORED_REASON,
+        attempts: 0,
+        retryAt: null,
         updatedAt: new Date(),
       })
       .where(
@@ -643,11 +678,131 @@ async function restorePersonalGoogleContact(
       );
     return "restored";
   } catch (error) {
+    if (state) {
+      const now = new Date();
+      if (error instanceof GooglePeopleError && error.status === 404) {
+        await getDb()
+          .update(schema.googleContactsSync)
+          .set({
+            googleResourceName: null,
+            googleEtag: null,
+            lastError: PERSONAL_EXCLUSION_RESTORED_REASON,
+            attempts: 0,
+            retryAt: null,
+            updatedAt: now,
+          })
+          .where(
+            scoped(
+              schema.googleContactsSync.organizationId,
+              organizationId,
+              eq(schema.googleContactsSync.id, state.id)
+            )
+          );
+        return "restored";
+      }
+      const attempts = state.attempts + 1;
+      await getDb()
+        .update(schema.googleContactsSync)
+        .set({
+          lastError: PERSONAL_EXCLUSION_REASON,
+          attempts,
+          retryAt: retryDate(attempts, now),
+          updatedAt: now,
+        })
+        .where(
+          scoped(
+            schema.googleContactsSync.organizationId,
+            organizationId,
+            eq(schema.googleContactsSync.id, state.id)
+          )
+        )
+        .catch(() => {});
+    }
     console.error(
       "[google-contacts] no se pudo restaurar el nombre personal:",
       error instanceof GooglePeopleError ? error.reason : "fallo interno"
     );
     return "failed";
+  }
+}
+
+/** Reintenta restauraciones personales pendientes que sobrevivieron reinicios. */
+async function retryPendingPersonalGoogleContactRestorations(
+  organizationId: string
+): Promise<void> {
+  const now = new Date();
+  const pending = await getDb()
+    .select({ state: schema.googleContactsSync, contact: schema.contact })
+    .from(schema.googleContactsSync)
+    .innerJoin(schema.contact, eq(schema.contact.id, schema.googleContactsSync.contactId))
+    .where(
+      scoped(
+        schema.googleContactsSync.organizationId,
+        organizationId,
+        eq(schema.contact.organizationId, organizationId),
+        eq(schema.contact.excludeFromGoogleSync, true),
+        eq(schema.googleContactsSync.status, "skipped"),
+        eq(schema.googleContactsSync.lastError, PERSONAL_EXCLUSION_REASON),
+        isNotNull(schema.googleContactsSync.googleResourceName),
+        or(
+          isNull(schema.googleContactsSync.retryAt),
+          lte(schema.googleContactsSync.retryAt, now)
+        )
+      )
+    )
+    .orderBy(asc(schema.googleContactsSync.updatedAt))
+    .limit(PERSONAL_RESTORATION_BATCH_SIZE);
+
+  let restored = 0;
+  let failed = 0;
+  for (const { state, contact } of pending) {
+    const key = contactSyncKey(organizationId, contact.id);
+    if (scheduledPersonalGoogleRestorations.has(key)) continue;
+    scheduledPersonalGoogleRestorations.add(key);
+    try {
+      const ready = await waitForContactSync(organizationId, contact.id);
+      if (!ready) continue;
+      const [latestContact] = await getDb()
+        .select()
+        .from(schema.contact)
+        .where(
+          scoped(
+            schema.contact.organizationId,
+            organizationId,
+            eq(schema.contact.id, contact.id),
+            eq(schema.contact.excludeFromGoogleSync, true)
+          )
+        )
+        .limit(1);
+      const [latestState] = await getDb()
+        .select()
+        .from(schema.googleContactsSync)
+        .where(
+          scoped(
+            schema.googleContactsSync.organizationId,
+            organizationId,
+            eq(schema.googleContactsSync.id, state.id),
+            eq(schema.googleContactsSync.lastError, PERSONAL_EXCLUSION_REASON),
+            isNotNull(schema.googleContactsSync.googleResourceName)
+          )
+        )
+        .limit(1);
+      if (!latestContact || !latestState) continue;
+      const result = await restorePersonalGoogleContact(
+        organizationId,
+        latestContact,
+        latestState
+      );
+      if (result === "restored") restored++;
+      else if (result === "failed") failed++;
+    } finally {
+      scheduledPersonalGoogleRestorations.delete(key);
+    }
+  }
+  if (pending.length > 0) {
+    console.info(
+      `[google-contacts] restauraciones personales revisadas: ${restored} restaurada(s), ${failed} pendiente(s)`
+    );
   }
 }
 
@@ -1168,7 +1323,10 @@ export async function googleContactsSyncSummary(organizationId: string) {
   let latestError: string | null = null;
   let transientErrors = 0;
   for (const row of rows) {
-    if (row.lastError === PERSONAL_EXCLUSION_REASON) continue;
+    if (
+      row.lastError === PERSONAL_EXCLUSION_REASON ||
+      row.lastError === PERSONAL_EXCLUSION_RESTORED_REASON
+    ) continue;
     total++;
     counts[row.status]++;
     if (row.status === "error" && row.lastError) {
@@ -1204,6 +1362,7 @@ export async function reconcileConnectedGoogleContacts(): Promise<number> {
       await releaseNumbersForUnmigratedContacts(connection.organizationId);
       for (let pass = 0; pass < 5; pass++) {
         await enqueueGoogleContactsChanges(connection.organizationId);
+        await retryPendingPersonalGoogleContactRestorations(connection.organizationId);
         await processAllPendingGoogleContacts(connection.organizationId);
         const [latestConnection] = await getDb()
           .select({ status: schema.googleContactsCredentials.status })

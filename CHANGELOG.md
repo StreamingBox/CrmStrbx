@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.31 — Evitar etiquetas de cliente duplicadas en Google Contacts
+
+- La base ya mantiene único cada consecutivo de cliente. Ahora las restauraciones del nombre original para contactos personales excluidos también quedan persistidas y se reintentan después de reinicios, para que un número liberado no siga apareciendo en Google bajo el contacto anterior.
+
 ## 1.10.30 — Detectar intención de pago por Daviplata
 
 - Después de explicar el proceso, reconoce frases como «te voy a pagar por Daviplata» y envía el atajo `/pago` guardado; luego pasa la conversación al dueño.
