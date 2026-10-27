@@ -132,7 +132,9 @@ async function main() {
 }
 
 main().then(() => { detenerWorker(); return getSql().end(); }).then(() => process.exit(0)).catch(async (err: unknown) => {
-  console.error(err instanceof PilotCheckError ? `ERROR ${err.message}` : "ERROR en la verificación del piloto; detalles sensibles omitidos");
+  const cause = err && typeof err === "object" ? (err as { cause?: { code?: unknown }; code?: unknown }) : null;
+  const code = cause?.cause?.code ?? cause?.code;
+  console.error(err instanceof PilotCheckError ? `ERROR ${err.message}` : `ERROR en la verificación del piloto; código ${typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? code : "desconocido"}`);
   detenerWorker();
   if (activeRun) {
     await db.update(schema.agentTestRun).set({ status: "failed", error: "La comprobación del piloto se interrumpió; vuelve a ejecutar el Laboratorio.", finishedAt: new Date() })

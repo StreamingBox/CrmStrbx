@@ -55,6 +55,22 @@ Los recordatorios de ventas del CRM siguen siendo otra función. Audio requiere
 un modelo de transcripción compatible: no se debe usar Claude como transcriptor
 ni asumir que este piloto escucha notas de voz.
 
+## Guía comercial del dueño
+
+`scripts/import-commercial-guide.ts` permite cargar el documento aprobado sin
+guardar su contenido privado en Git. Se bundlea con esbuild igual que el E2E y
+se ejecuta en el contenedor pasando la ruta del Markdown. Sin `--apply` muestra
+solo nombre, hash y tamaño. Con `--apply` conserva respaldo del perfil y una
+copia del documento en `/data/agent-guides/<organización>/`, actualiza una misma
+entrada de conocimiento y aplica el rol comercial sin alterar el interruptor,
+nombre, tono ni saludo. Preserva instrucciones propias y añade las adaptaciones
+de canal y la regla de escalar novedades no cubiertas.
+
+La guía viaja en el conocimiento de cada turno, sin entrenar pesos del modelo.
+Editar el archivo original en el PC no modifica por sí solo la copia de la VPS:
+hay que repetir la importación. Nea relee el perfil cada cinco minutos; reiniciar
+solo `agent` después de importar fuerza la lectura inmediata de la guía nueva.
+
 ## Operación
 
 La cola y memoria de Nea viven en el volumen `nea_data`. Respáldalo junto con

@@ -34,6 +34,17 @@ el agente externo compatible con el contrato existente, en la misma VPS.
 
 ## Límites
 
+Ampliación solicitada durante la implementación: cargar la guía comercial del
+dueño `FLUJO-DE-ATENCION-COMERCIAL.md` como conocimiento aprobado y consultarla
+ante novedades. El importador conserva una copia privada y respaldo en la VPS,
+actualiza una misma entrada sin duplicarla, usa el rol comercial y conserva
+nombre, saludo, tono e interruptor. Las instrucciones propias se conservan;
+solo el preset genérico se reemplaza. Se adaptan Telegram/Facebook al handoff
+del CRM y se excluyen precios de ejemplo y recargos entre líneas de WhatsApp.
+El Laboratorio comercial prueba plataformas, planes, pago, excepción y humano.
+Los cambios posteriores del archivo del PC requieren repetir su importación;
+no hay acceso continuo desde la VPS al disco local del dueño.
+
 No se desarrolla un agente nuevo ni se restituye el agente dentro del proceso.
 No se amplía la atención a otros números. La integración Claude habilita texto,
 imágenes y herramientas; audio exige un modelo de transcripción compatible y

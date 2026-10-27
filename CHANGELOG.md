@@ -9,6 +9,8 @@
 - Guía para correr el Laboratorio y encender la atención solo para la prueba.
 - El juez tolera sugerencias opcionales nulas de Claude y distingue una
   respuesta inventada de un escalado correcto por falta de conocimiento.
+- Importador privado de la guía comercial del dueño y casos de Laboratorio
+  para plataformas, modalidades, pago y novedades sin reglas aprobadas.
 
 ## 1.10.26 — Proveedor Claude por MWAPI
 
