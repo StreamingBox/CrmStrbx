@@ -97,11 +97,14 @@ async function main() {
         contact: { id: contactId, displayName: "[Prueba] Conexión del agente", identity }, messages: [{ id: messageId, createdAt: at, type: "text", text, media: null }], firstMessageAt: at, lastMessageAt: at });
     }
     const messages = () => db.select({ id: schema.message.id, ai: schema.message.aiGenerated }).from(schema.message).where(and(eq(schema.message.conversationId, conversationId), eq(schema.message.organizationId, org.id), eq(schema.message.direction, "out")));
-    const event = await turn("Hola, buenas tardes. Quiero información.");
+    const event = await turn("Hola, buenas tardes.");
     await check([401, 403].includes((await post(event, true)).status), "firma incorrecta rechazada");
     await check((await post(event)).ok, "despacho de prueba aceptado");
     const replies = await poll(messages, (rows) => rows.length > 0, "saludo del agente");
     await check(replies.every((row) => row.ai), "respuesta real del agente guardada dentro del sandbox");
+    const [greetingState] = await db.select({ aiEnabled: schema.conversation.aiEnabled, handoffAt: schema.conversation.handoffAt }).from(schema.conversation)
+      .where(and(eq(schema.conversation.id, conversationId), eq(schema.conversation.organizationId, org.id)));
+    await check(greetingState?.aiEnabled && !greetingState.handoffAt, "un saludo conserva la IA activa sin escalar antes de la consulta");
     const duplicate = await post(event);
     const duplicateResult = await duplicate.json();
     await check(duplicate.ok && duplicateResult.status === "ok", "reintento del despacho aceptado");
