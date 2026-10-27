@@ -12,8 +12,15 @@ export const OPENROUTER_BASE_URL = "https://openrouter.ai/api";
 export const GEMINI_OPENAI_BASE_URL =
   "https://generativelanguage.googleapis.com/v1beta/openai";
 export const GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
+export const META_MODEL_API_BASE_URL = "https://api.meta.ai/v1";
+export const MUSE_SPARK_DEFAULT_MODEL = "muse-spark-1.3";
 
-export const AI_PROVIDERS = ["openrouter", "gemini", "openai_compatible"] as const;
+export const AI_PROVIDERS = [
+  "openrouter",
+  "gemini",
+  "meta_muse_spark",
+  "openai_compatible",
+] as const;
 export type AiProviderId = (typeof AI_PROVIDERS)[number];
 
 export const AI_STATUSES = [
@@ -47,6 +54,13 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderId, AiProviderPreset> = {
     modelPlaceholder: GEMINI_DEFAULT_MODEL,
     tokenPlaceholder: "AIza…",
   },
+  meta_muse_spark: {
+    id: "meta_muse_spark",
+    label: "Meta Muse Spark",
+    baseUrl: META_MODEL_API_BASE_URL,
+    modelPlaceholder: MUSE_SPARK_DEFAULT_MODEL,
+    tokenPlaceholder: "Clave de Meta Model API",
+  },
   openai_compatible: {
     id: "openai_compatible",
     label: "Otro compatible con OpenAI",
@@ -67,6 +81,7 @@ export function presetDeBaseUrl(baseUrl: string): AiProviderId {
   const root = apiRoot(baseUrl);
   if (root === apiRoot(OPENROUTER_BASE_URL)) return "openrouter";
   if (root === apiRoot(GEMINI_OPENAI_BASE_URL)) return "gemini";
+  if (root === apiRoot(META_MODEL_API_BASE_URL)) return "meta_muse_spark";
   return "openai_compatible";
 }
 

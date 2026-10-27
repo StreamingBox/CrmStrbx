@@ -16,6 +16,7 @@ import {
   AI_PROVIDERS,
   AI_PROVIDER_PRESETS,
   AI_STATUS_LABEL,
+  apiRoot,
   presetDeBaseUrl,
   type AiProviderId,
   type AiStatus,
@@ -109,6 +110,11 @@ export function AiClient() {
 
   const preset = AI_PROVIDER_PRESETS[provider];
   const cred = vista?.credencial ?? null;
+  const baseUrlDelProveedor = preset.baseUrl ?? baseUrl.trim();
+  const credencialCompatible =
+    cred !== null &&
+    baseUrlDelProveedor.length > 0 &&
+    apiRoot(cred.baseUrl) === apiRoot(baseUrlDelProveedor);
 
   /** Lo que viaja en cada llamada: el token solo si se escribió. */
   function cuerpo(conModelo: boolean) {
@@ -128,7 +134,7 @@ export function AiClient() {
   }
 
   const faltaBase = provider === "openai_compatible" && !baseUrl.trim();
-  const faltaLlave = !token.trim() && !cred;
+  const faltaLlave = !token.trim() && !credencialCompatible;
   const puedeProbar = !faltaBase && !faltaLlave && model.trim().length > 0;
 
   async function probar() {
@@ -293,8 +299,11 @@ export function AiClient() {
                 onChange={(e) => {
                   const nextProvider = e.target.value as AiProviderId;
                   setProvider(nextProvider);
-                  if (nextProvider === "gemini") {
-                    setModel(AI_PROVIDER_PRESETS.gemini.modelPlaceholder);
+                  if (
+                    nextProvider === "gemini" ||
+                    nextProvider === "meta_muse_spark"
+                  ) {
+                    setModel(AI_PROVIDER_PRESETS[nextProvider].modelPlaceholder);
                   }
                   setModelos(null);
                 }}
@@ -307,7 +316,9 @@ export function AiClient() {
                 ))}
               </select>
               <p className="text-xs text-muted-foreground">
-                {provider === "gemini"
+                {provider === "meta_muse_spark"
+                  ? "Usa Muse Spark de Meta mediante Meta Model API. Requiere una clave API propia; puedes cambiar el modelo sugerido."
+                  : provider === "gemini"
                   ? `Usa la API oficial de Gemini (${preset.baseUrl}). El modelo sugerido se puede cambiar.`
                   : preset.baseUrl
                     ? `Habla con ${preset.baseUrl}. Una sola llave da acceso a los modelos de todos los laboratorios.`
@@ -378,7 +389,9 @@ export function AiClient() {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder={
-                  cred ? `•••• ${cred.tokenLast4} (déjalo vacío para conservarla)` : preset.tokenPlaceholder
+                  credencialCompatible
+                    ? `•••• ${cred.tokenLast4} (déjalo vacío para conservarla)`
+                    : preset.tokenPlaceholder
                 }
               />
               <p className="text-xs text-muted-foreground">
@@ -469,7 +482,21 @@ function AyudaLlave({ provider }: { provider: AiProviderId }) {
   return (
     <details className="rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-medium">¿Cómo consigo mi llave?</summary>
-      {provider === "gemini" ? (
+      {provider === "meta_muse_spark" ? (
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
+          <li>
+            Entra al panel de{" "}
+            <a className="underline" href="https://dev.meta.ai/docs/authentication" target="_blank" rel="noopener noreferrer">
+              Meta Model API
+            </a>{" "}
+            y crea una API key para tu cuenta.
+          </li>
+          <li>
+            Deja el modelo sugerido <code className="font-mono">muse-spark-1.3</code> o pulsa «Traer modelos» para elegir otro disponible.
+          </li>
+          <li>Pega la clave, pulsa «Probar conexión» y luego «Guardar».</li>
+        </ol>
+      ) : provider === "gemini" ? (
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted-foreground">
           <li>
             Entra a{" "}
