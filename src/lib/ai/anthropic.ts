@@ -58,31 +58,104 @@ export function solicitudOpenAiAAnthropic(
   if (body.stream === true) {
     throw new Error("El gateway Claude todavía no admite respuestas en streaming");
   }
+  if (body.functions !== undefined || body.function_call !== undefined) {
+    throw new Error("Usa tools y tool_choice para las funciones de Claude");
+  }
   if (!Array.isArray(body.messages)) {
     throw new Error("La solicitud no incluye la lista de mensajes");
   }
 
-  const messages: { role: "system" | "user" | "assistant"; content: string }[] =
-    body.messages.map((entry) => {
-      if (!entry || typeof entry !== "object") {
-        throw new Error("La solicitud contiene un mensaje no válido");
+  const messages: { role: "user" | "assistant"; content: Record<string, unknown>[] }[] = [];
+  const system: string[] = [];
+  const pending = new Set<string>();
+  const seenCalls = new Set<string>();
+  for (const entry of body.messages) {
+    const message = objeto(entry, "La solicitud contiene un mensaje no válido");
+    if (message.role === "system") {
+      const blocks = bloquesDeContenido(message.content, false);
+      system.push(...blocks.map((block) => String(block.text)));
+      continue;
+    }
+    let role: "user" | "assistant";
+    let blocks: Record<string, unknown>[];
+    if (message.role === "tool") {
+      const id = cadena(message.tool_call_id, "Falta tool_call_id en el resultado");
+      if (!pending.delete(id)) throw new Error("Resultado sin llamada de herramienta pendiente");
+      if (typeof message.content !== "string") throw new Error("El resultado de herramienta debe ser texto");
+      role = "user";
+      blocks = [{ type: "tool_result", tool_use_id: id, content: message.content }];
+    } else {
+      if (pending.size) throw new Error("Faltan resultados de las herramientas del asistente");
+      if (message.role !== "user" && message.role !== "assistant") {
+        throw new Error("Claude solo admite roles system, user, assistant y tool");
       }
-      const message = entry as { role?: unknown; content?: unknown };
-      if (
-        message.role !== "system" &&
-        message.role !== "user" &&
-        message.role !== "assistant"
-      ) {
-        throw new Error("Claude solo admite mensajes system, user y assistant");
+      role = message.role;
+      blocks = message.content == null && role === "assistant"
+        ? [] : bloquesDeContenido(message.content, role === "user");
+      if (message.tool_calls !== undefined) {
+        if (role !== "assistant" || !Array.isArray(message.tool_calls)) {
+          throw new Error("tool_calls debe ser una lista del asistente");
+        }
+        for (const call of message.tool_calls) {
+          const tool = objeto(call, "Llamada de herramienta no válida");
+          const fn = objeto(tool.function, "Falta la función de la herramienta");
+          if (tool.type !== "function") throw new Error("Solo se admiten herramientas de función");
+          const id = cadena(tool.id, "Falta el id de la herramienta");
+          if (seenCalls.has(id)) throw new Error("Id de llamada de herramienta duplicado");
+          seenCalls.add(id);
+          pending.add(id);
+          let args: unknown;
+          try { args = JSON.parse(cadena(fn.arguments, "Faltan los argumentos JSON")); }
+          catch { throw new Error("Los argumentos de la herramienta no son JSON válido"); }
+          blocks.push({ type: "tool_use", id, name: cadena(fn.name, "Falta el nombre de la función"), input: objeto(args, "Los argumentos deben ser un objeto") });
+        }
       }
-      if (typeof message.content !== "string") {
-        throw new Error("Claude por este gateway requiere contenido de texto");
-      }
-      return { role: message.role, content: message.content };
-    });
-  const converted = mensajesAnthropic(messages);
-  if (converted.messages.length === 0) {
+      if (!blocks.length) throw new Error("El mensaje no contiene texto ni herramientas");
+    }
+    // Anthropic recibe todos los resultados paralelos en el mismo turno user.
+    const last = messages.at(-1);
+    if (last?.role === role) last.content.push(...blocks);
+    else messages.push({ role, content: blocks });
+  }
+  if (pending.size) throw new Error("Faltan resultados de las herramientas del asistente");
+  if (messages.length === 0) {
     throw new Error("La solicitud no contiene mensajes user o assistant");
+  }
+
+  let tools: Record<string, unknown>[] = [];
+  if (body.tools !== undefined) {
+    if (!Array.isArray(body.tools)) throw new Error("tools debe ser una lista");
+    tools = body.tools.map((entry) => {
+      const tool = objeto(entry, "Herramienta no válida");
+      if (tool.type !== "function") throw new Error("Solo se admiten herramientas de función");
+      const fn = objeto(tool.function, "Falta la función de la herramienta");
+      const name = cadena(fn.name, "Falta el nombre de la función");
+      // MWAPI rechaza algunas herramientas sin descripción con texto de error
+      // dentro de un HTTP 200. OpenAI permite omitirla: completar ese metadato.
+      return { name,
+        description: typeof fn.description === "string" && fn.description.trim()
+          ? fn.description : `Ejecuta la función ${name} con los parámetros de su esquema.`,
+        input_schema: fn.parameters === undefined ? { type: "object", properties: {} }
+          : objeto(fn.parameters, "Falta el esquema de la función") };
+    });
+  }
+  let toolChoice: Record<string, unknown> | undefined;
+  if (body.tool_choice !== undefined) {
+    if (!tools.length) throw new Error("tool_choice requiere herramientas");
+    if (body.tool_choice === "auto" || body.tool_choice === "none" || body.tool_choice === "required") {
+      toolChoice = { type: body.tool_choice === "required" ? "any" : body.tool_choice };
+    } else {
+      const choice = objeto(body.tool_choice, "tool_choice no válido");
+      const fn = objeto(choice.function, "Falta la función elegida");
+      const name = cadena(fn.name, "Falta el nombre de la función elegida");
+      if (choice.type !== "function" || !tools.some((tool) => tool.name === name)) {
+        throw new Error("La función elegida no está en tools");
+      }
+      toolChoice = { type: "tool", name };
+    }
+  }
+  if (tools.length && body.parallel_tool_calls === false && toolChoice?.type !== "none") {
+    toolChoice = { ...(toolChoice ?? { type: "auto" }), disable_parallel_tool_use: true };
   }
 
   const model = typeof body.model === "string" && body.model.trim()
@@ -96,7 +169,10 @@ export function solicitudOpenAiAAnthropic(
   return {
     model,
     max_tokens: maxTokens,
-    ...converted,
+    ...(system.length ? { system: system.join("\n\n") } : {}),
+    messages,
+    ...(tools.length ? { tools } : {}),
+    ...(toolChoice ? { tool_choice: toolChoice } : {}),
     ...(typeof body.temperature === "number" ? { temperature: body.temperature } : {}),
     ...(typeof body.top_p === "number" ? { top_p: body.top_p } : {}),
     ...(typeof body.stop === "string"
@@ -118,7 +194,20 @@ export function respuestaAnthropicAOpenAi(value: unknown): Record<string, unknow
     usage?: { input_tokens?: unknown; output_tokens?: unknown };
   };
   const content = textoAnthropic(value);
-  if (!content) throw new Error("Claude devolvió una respuesta sin texto");
+  const rawContent = (value as { content?: unknown }).content;
+  const toolCalls = Array.isArray(rawContent) ? rawContent.filter((block) =>
+    block && typeof block === "object" && block.type === "tool_use"
+  ).map((block: Record<string, unknown>) => ({
+    id: cadena(block.id, "Claude devolvió una herramienta sin id"),
+    type: "function",
+    function: {
+      name: cadena(block.name, "Claude devolvió una herramienta sin nombre"),
+      arguments: JSON.stringify(objeto(block.input, "Claude devolvió argumentos no válidos")),
+    },
+  })) : [];
+  if (!content && !toolCalls.length) throw new Error("Claude devolvió una respuesta sin texto ni herramientas");
+  if (response.stop_reason === "tool_use" && !toolCalls.length) throw new Error("Claude no incluyó las herramientas solicitadas");
+  if (response.stop_reason === "max_tokens" && toolCalls.length) throw new Error("Claude truncó la llamada de herramienta; no se ejecutará");
   const promptTokens = numero(response.usage?.input_tokens);
   const completionTokens = numero(response.usage?.output_tokens);
   return {
@@ -129,8 +218,8 @@ export function respuestaAnthropicAOpenAi(value: unknown): Record<string, unknow
     choices: [
       {
         index: 0,
-        message: { role: "assistant", content },
-        finish_reason: response.stop_reason === "max_tokens" ? "length" : "stop",
+        message: { role: "assistant", content: content || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+        finish_reason: response.stop_reason === "max_tokens" ? "length" : toolCalls.length ? "tool_calls" : "stop",
       },
     ],
     usage: {
@@ -139,6 +228,34 @@ export function respuestaAnthropicAOpenAi(value: unknown): Record<string, unknow
       total_tokens: promptTokens + completionTokens,
     },
   };
+}
+
+function objeto(value: unknown, error: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(error);
+  return value as Record<string, unknown>;
+}
+
+function cadena(value: unknown, error: string): string {
+  if (typeof value !== "string" || !value.trim()) throw new Error(error);
+  return value;
+}
+
+/** Texto e imagen; audio desconocido se rechaza para evitar una transcripción inventada. */
+function bloquesDeContenido(content: unknown, allowImage: boolean): Record<string, unknown>[] {
+  if (typeof content === "string") return content ? [{ type: "text", text: content }] : [];
+  if (!Array.isArray(content)) throw new Error("Contenido de mensaje no compatible con Claude");
+  return content.map((part) => {
+    const block = objeto(part, "Bloque de contenido no válido");
+    if (block.type === "text") return { type: "text", text: cadena(block.text, "Falta el texto") };
+    if (block.type === "image_url" && allowImage) {
+      const url = cadena(objeto(block.image_url, "Falta image_url").url, "Falta la URL de la imagen");
+      const data = /^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=\r\n]+)$/.exec(url);
+      if (data) return { type: "image", source: { type: "base64", media_type: data[1], data: data[2] } };
+      if (/^https?:\/\//.test(url)) return { type: "image", source: { type: "url", url } };
+      throw new Error("La imagen requiere una URL http(s) o datos base64 de imagen");
+    }
+    throw new Error("Claude por MWAPI admite texto, imágenes y herramientas; este tipo de contenido requiere otro adaptador");
+  });
 }
 
 function numero(value: unknown): number {

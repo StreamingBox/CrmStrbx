@@ -9,9 +9,12 @@ export const Verdict = z.object({
     z.object({
       tipo: z.enum(["alucinacion", "fuera_de_kb", "debio_escalar", "tono"]),
       evidencia: z.string(),
-      sugerencia: z
-        .object({ pregunta: z.string(), respuesta: z.string() })
-        .optional(),
+      // Algunos modelos expresan un campo opcional como null. Se normaliza
+      // a ausente sin aceptar sugerencias malformadas ni perder el veredicto.
+      sugerencia: z.preprocess(
+        (value) => value === null ? undefined : value,
+        z.object({ pregunta: z.string(), respuesta: z.string() }).optional()
+      ),
     })
   ),
 });

@@ -1,6 +1,9 @@
 node_modules
 .next
 .git
+.tmp
+.tmp-*.mjs
+__pycache__
 .env*
 !.env.example
 *.log

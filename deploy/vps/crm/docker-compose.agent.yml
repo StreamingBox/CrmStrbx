@@ -1,0 +1,69 @@
+# Complemento opcional: incluir después del compose principal y del de VPS.
+# python3 deploy/vps/crm/configure-agent.py --test-phone <teléfono>
+services:
+  agent:
+    image: strbx-crm-agent:local
+    build:
+      context: ./deploy/vps/crm
+      dockerfile: agent.Dockerfile
+    restart: unless-stopped
+    environment:
+      CRM_BASE_URL: http://app:3000
+      CRM_BOT_API_KEY: ${BOT_API_KEY:?Ejecuta configure-agent.py primero}
+      DATABASE_URL: postgresql://nea:${NEA_DB_PASSWORD:?Falta NEA_DB_PASSWORD}@agent-db:5432/nea
+      LLM_API_KEY: ""
+      AGENT_TIMEZONE: America/Bogota
+      ALLOWED_WA_IDS: ${NEA_ALLOWED_WA_IDS:?Configura la identidad de prueba}
+      TESTER_WA_IDS: ${NEA_ALLOWED_WA_IDS}
+      CAPTURE_PAYLOADS: "false"
+      HISTORY_WINDOW: "10"
+      LLM_TIMEOUT_SECONDS: "45"
+      LLM_REASONING_EFFORT: ""
+      LLM_PROVIDER_SORT: ""
+      # Durante el piloto, posponer el seguimiento proactivo (10 años).
+      # Nea 2.0.2 no tiene una bandera separada para apagar ese worker.
+      FOLLOWUP_HOURS: "87600"
+    depends_on:
+      agent-db:
+        condition: service_healthy
+    networks:
+      - default
+      - agent-data
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  agent-db:
+    image: postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nea
+      POSTGRES_DB: nea
+      POSTGRES_PASSWORD: ${NEA_DB_PASSWORD:?Ejecuta configure-agent.py primero}
+    volumes:
+      - nea_data:/var/lib/postgresql/data
+    networks:
+      - agent-data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nea -d nea"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  agent-data:
+    internal: true
+
+volumes:
+  nea_data:

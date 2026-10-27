@@ -6,7 +6,7 @@ vi.mock("@/lib/ai", () => ({
   chatJson: (...args: unknown[]) => chatJson(...args),
 }));
 
-import { computeScore, judgeCase } from "@/server/lab/judge";
+import { computeScore, judgeCase, Verdict } from "@/server/lab/judge";
 
 describe("judgeCase (FR-032)", () => {
   beforeEach(() => chatJson.mockReset());
@@ -43,6 +43,13 @@ describe("judgeCase (FR-032)", () => {
       behaviorText: "",
     });
     expect(outcome.status).toBe("judge_failed");
+  });
+
+  it("acepta una sugerencia ausente expresada como null sin aceptar objetos incompletos", () => {
+    const finding = { tipo: "tono", evidencia: "Ejemplo", sugerencia: null };
+    const result = Verdict.parse({ veredicto: "amarillo", hallazgos: [finding] });
+    expect(result.hallazgos[0]?.sugerencia).toBeUndefined();
+    expect(Verdict.safeParse({ veredicto: "amarillo", hallazgos: [{ ...finding, sugerencia: { pregunta: "falta respuesta" } }] }).success).toBe(false);
   });
 });
 
