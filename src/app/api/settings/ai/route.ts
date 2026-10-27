@@ -7,6 +7,7 @@ import {
 import {
   aiSettingsPutSchema,
   baseUrlEfectiva,
+  llaveParaProbar,
   vistaAjustesIa,
 } from "@/server/ai/settings";
 
@@ -28,10 +29,21 @@ export const PUT = withAuth(async (session, req: Request) => {
   if (!body.ok) return body.response;
 
   try {
+    const baseUrl = baseUrlEfectiva(body.data.provider, body.data.baseUrl);
+    if (
+      !body.data.token &&
+      !(await llaveParaProbar(session.organizationId, undefined, baseUrl))
+    ) {
+      return apiError(
+        422,
+        "sin_token",
+        "Pega la llave API de este proveedor; la llave guardada pertenece a otro proveedor."
+      );
+    }
     await saveAiCredential({
       organizationId: session.organizationId,
       provider: body.data.provider,
-      baseUrl: baseUrlEfectiva(body.data.provider, body.data.baseUrl),
+      baseUrl,
       model: body.data.model,
       token: body.data.token,
     });
