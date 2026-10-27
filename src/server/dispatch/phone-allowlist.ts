@@ -1,7 +1,7 @@
 /**
- * Limita el despacho y el envío automático a una lista explícita de números.
- * Vacío conserva el comportamiento anterior; una lista no vacía falla cerrada
- * para grupos, otros canales, identidades BSUID y números no coincidentes.
+ * Limita el despacho y el envío automático a una lista explícita de números
+ * cuando está configurada. Sin lista se permite WhatsApp individual en todas
+ * las líneas, pero nunca grupos ni otros canales.
  */
 export type DestinoRespuestaAutomatica = {
   channel: string;
@@ -34,10 +34,11 @@ export function destinoPermitidoParaAutoRespuesta(
   raw = process.env.AGENT_AUTO_REPLY_ALLOWLIST
 ): boolean {
   const permitidos = numerosPermitidosParaAutoRespuesta(raw);
-  if (permitidos === null) return true;
-  if (permitidos.length === 0 || destino.channel !== "whatsapp" || destino.isGroup) {
+  if (destino.channel !== "whatsapp" || destino.isGroup) {
     return false;
   }
+  if (permitidos === null) return true;
+  if (permitidos.length === 0) return false;
 
   const candidatos = new Set(
     [soloDigitos(destino.phone), soloDigitos(destino.waIdentity)].filter(

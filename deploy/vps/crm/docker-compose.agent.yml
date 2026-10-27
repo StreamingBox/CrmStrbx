@@ -13,8 +13,10 @@ services:
       DATABASE_URL: postgresql://nea:${NEA_DB_PASSWORD:?Falta NEA_DB_PASSWORD}@agent-db:5432/nea
       LLM_API_KEY: ""
       AGENT_TIMEZONE: America/Bogota
-      ALLOWED_WA_IDS: ${NEA_ALLOWED_WA_IDS:?Configura la identidad de prueba}
-      TESTER_WA_IDS: ${NEA_ALLOWED_WA_IDS}
+      # Vacío permite conversaciones individuales de todas las líneas CRM.
+      # TESTER_WA_IDS conserva /reset solo para el número de prueba.
+      ALLOWED_WA_IDS: ${NEA_ALLOWED_WA_IDS:-}
+      TESTER_WA_IDS: ${NEA_TESTER_WA_IDS:-}
       CAPTURE_PAYLOADS: "false"
       HISTORY_WINDOW: "10"
       LLM_TIMEOUT_SECONDS: "45"
