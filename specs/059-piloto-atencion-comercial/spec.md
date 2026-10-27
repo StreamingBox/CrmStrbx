@@ -26,6 +26,9 @@ limitar una prueba a un teléfono.
 - Preguntas de pago, comprobantes, reclamos, excepciones y entrega de cuentas se
   escalan al dueño. El agente no confirma pagos, no marca ventas ni entrega
   credenciales.
+- Después de informar el proceso de compra, si el cliente solicita los medios
+  de pago o dice que va a pagar por Daviplata, se envía la respuesta rápida
+  `/pago`; luego la conversación pasa al dueño para revisar el pago.
 - `AGENT_AUTO_REPLY_ALLOWLIST` puede limitar despacho y envío automático a
   teléfonos concretos. Con lista configurada, otros números, grupos y canales
   distintos de WhatsApp se quedan en atención manual.

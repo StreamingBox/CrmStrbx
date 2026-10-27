@@ -59,9 +59,9 @@ Nequi; sus textos no se incorporan al prompt del modelo.
 2. Si el cliente elige Netflix, manda el cuerpo guardado en `/netflix` (o el
    único atajo que contenga Netflix).
 3. Si confirma interés tras esa respuesta, manda `/proceso`.
-4. Si luego solicita el medio de pago, manda `/pago`; si pide Nequi, manda
-   `/nequi` y, si no existe, intenta `/pago`. Después pausa la IA para que el
-   dueño revise la operación.
+4. Si luego solicita el medio de pago o dice que va a pagar por Daviplata,
+   manda `/pago`; si pide Nequi, manda `/nequi` y, si no existe, intenta
+   `/pago`. Después pausa la IA para que el dueño revise la operación.
 5. Para otras plataformas, respuestas ambiguas, medios de pago no configurados
    o cualquier texto fuera de esos pasos, no manda un mensaje y pasa el chat al
    dueño. No inventa ni modifica plantillas.
@@ -86,8 +86,9 @@ hasta cinco minutos. El flujo determinista no hace llamadas pagadas al modelo.
    respuesta en la Bandeja. Si el chat está tomado por una persona, reactiva la
    IA de ese chat.
 4. Envía un saludo con enlace de Marketplace, responde `Netflix`, luego `Sí, me
-   interesa` y pide `el medio de pago` o `Nequi`. Verifica que salgan los atajos
-   guardados y que la IA se pause tras la respuesta de pago. Una respuesta
+   interesa` y pide `el medio de pago` o `Nequi`; también prueba `Te voy a
+   pagar por Daviplata`. Verifica que salgan los atajos guardados y que la IA
+   se pause tras la respuesta de pago. Una respuesta
    `Spotify` debe quedar sin mensaje del bot y pasar a atención humana. `/reset`
    desde el teléfono tester borra la memoria de esa prueba en Nea, pero no
    elimina los mensajes del CRM.
