@@ -76,9 +76,24 @@ describe("034 — role y tools en el perfil", () => {
   });
 
   it("el preset comercial viaja con sus instrucciones y herramientas seguras", () => {
-    const out = serializeBotProfile(profileRow({ role: "asistente_comercial", tools: ["ficha"] }), []);
+    const out = serializeBotProfile(
+      profileRow({ role: "asistente_comercial", tools: ["ficha"] }),
+      [],
+      null,
+      [
+        { shortcut: "/Netflix", body: "Precio Netflix" },
+        { shortcut: "/proceso", body: "Proceso de compra" },
+        { shortcut: "/nequi", body: "Medios de pago" },
+        { shortcut: "/saludo", body: "Saludo genérico" },
+      ]
+    );
     expect(out.profile.role).toBe("asistente_comercial");
     expect(out.profile.tools).toEqual(["ficha", "escalar"]);
+    expect(out.quickReplies).toEqual([
+      { shortcut: "/Netflix", body: "Precio Netflix" },
+      { shortcut: "/proceso", body: "Proceso de compra" },
+      { shortcut: "/nequi", body: "Medios de pago" },
+    ]);
   });
 });
 
@@ -99,6 +114,7 @@ describe("serializeBotProfile", () => {
       },
       kb: "P: ¿Cuánto cuesta?\nR: $800.",
       resources: [],
+      quickReplies: [],
       llm: null,
     });
   });
@@ -171,12 +187,13 @@ describe("GET /api/bot/profile (ruta, DB fake)", () => {
   });
 
   it("perfil + KB → 200 con el payload del serializador", async () => {
-    dbState.queue = [[profileRow()], [qa("¿Cuánto?", "$800.")]];
+    dbState.queue = [[profileRow()], [qa("¿Cuánto?", "$800.")], []];
     const res = await GET(req(KEY));
     expect(res.status).toBe(200);
     const body = (await res.json()) as ReturnType<typeof serializeBotProfile>;
     expect(body.profile.name).toBe("Sofi");
     expect(body.kb).toBe("P: ¿Cuánto?\nR: $800.");
     expect(body.resources).toEqual([]);
+    expect(body.quickReplies).toEqual([]);
   });
 });
