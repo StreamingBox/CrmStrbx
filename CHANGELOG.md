@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.30 — Detectar intención de pago por Daviplata
+
+- Después de explicar el proceso, reconoce frases como «te voy a pagar por Daviplata» y envía el atajo `/pago` guardado; luego pasa la conversación al dueño.
+- Las confirmaciones de pago completado siguen pasando al dueño sin mandar otra vez los datos de pago.
+
 ## 1.10.29 — Atender correcciones y habilitar todas las líneas
 
 - Una respuesta de plataforma que no se reconoce queda en espera de una corrección; las plataformas distintas conocidas siguen pasando a atención humana.

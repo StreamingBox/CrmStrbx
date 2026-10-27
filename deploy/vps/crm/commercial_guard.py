@@ -19,7 +19,13 @@ INTEREST = re.compile(
     r"\b(?:me interesa|estoy interesad[oa]|si me interesa|quiero comprar|"
     r"lo quiero|me sirve|de una|hagale)\b"
 )
-PAID = re.compile(r"\b(?:ya pague|pague|pago realizado|ya consigne|te consigne|transferi)\b")
+PAID = re.compile(
+    r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi)\b"
+)
+DAVIPLATA_PAYMENT_INTENT = re.compile(
+    r"\b(?:te voy a pagar|voy a pagar|voy a pagarte|te pago|pago|pagar|pagare|voy a hacer el pago)"
+    r"\s+(?:por|con|en)\s+daviplata\b"
+)
 PAYMENT_REQUEST = re.compile(
     r"\b(?:nequi|medio de pago|medios de pago|forma de pago|formas de pago|"
     r"metodo de pago|metodos de pago|datos de pago|como pago|donde pago|"
@@ -145,7 +151,12 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     last_is_netflix = _same_message(last, netflix_reply)
     last_is_process = _same_message(last, process_reply)
 
-    if PAYMENT_REQUEST.search(_normalized(text)) and not PAID.search(_normalized(text)):
+    normalized_text = _normalized(text)
+    requests_payment = (
+        PAYMENT_REQUEST.search(normalized_text)
+        or DAVIPLATA_PAYMENT_INTENT.search(normalized_text)
+    )
+    if requests_payment and not PAID.search(normalized_text):
         if last_is_netflix or last_is_process:
             payment_reply = (
                 _find_reply(profile, "nequi") or _find_reply(profile, "pago")
@@ -163,7 +174,6 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     platform_was_requested = "plataforma" in _normalized(last) and any(
         word in _normalized(last) for word in ("interes", "buscas", "buscando")
     )
-    normalized_text = _normalized(text)
     refuses_netflix = re.search(r"\bno\s+(?:quiero|busco|me interesa|es)\s+netflix\b", normalized_text)
     if (
         (platform_was_requested or not greeted)
