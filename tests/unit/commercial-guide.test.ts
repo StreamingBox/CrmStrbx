@@ -24,4 +24,11 @@ describe("Guía comercial aprobada del dueño", () => {
     expect(() => commercialGuideContent("", {})).toThrow();
     expect(() => commercialGuideContent("Guía", { instructions: "x".repeat(8000) })).toThrow(/límite/);
   });
+  it("retira los importes hipotéticos de la copia de consulta sin inventar tarifas", () => {
+    const result = commercialGuideContent("Ejemplo: $15.000 por dos son $30.000. Recargo Face: $1.000.", {});
+    expect(result.content).toContain("[tarifa de ejemplo] por dos son [total de ejemplo]");
+    expect(result.content).toContain("[recargo de otro canal]");
+    expect(result.content).not.toMatch(/\$(?:15|30|1)\.000/);
+    expect(result.instructions).not.toMatch(/\$(?:15|30|1)\.000/);
+  });
 });

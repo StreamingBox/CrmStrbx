@@ -74,6 +74,9 @@ copia del documento en `/data/agent-guides/<organización>/`, actualiza una mism
 entrada de conocimiento y aplica el rol comercial sin alterar el interruptor,
 nombre, tono ni saludo. Preserva instrucciones propias y añade las adaptaciones
 de canal y la regla de escalar novedades no cubiertas.
+La copia de consulta sustituye los importes hipotéticos del ejemplo por
+marcadores para que el modelo no los copie como tarifas. El original privado
+se conserva íntegro; los precios reales deben cargarse como conocimiento aprobado.
 
 La guía viaja en el conocimiento de cada turno, sin entrenar pesos del modelo.
 Editar el archivo original en el PC no modifica por sí solo la copia de la VPS:
