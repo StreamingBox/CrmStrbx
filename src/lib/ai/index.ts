@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import { chatCompletionsUrl } from "@/lib/ai/presets";
+import { anthropicMessagesUrl, chatCompletionsUrl } from "@/lib/ai/presets";
+import { anthropicHeaders, mensajesAnthropic, textoAnthropic } from "@/lib/ai/anthropic";
 import {
   resolveAiProvider,
   type AiProvider,
@@ -8,8 +9,8 @@ import {
 import { marcarEstadoPorRespuesta } from "@/server/ai/credentials";
 
 /**
- * Adaptador LLM OpenRouter-compatible — ÚNICA frontera con el proveedor de IA
- * (Constitución II). Regla operativa: la salida del modelo es impredecible;
+ * Adaptadores OpenRouter-compatible y Anthropic Messages — ÚNICA frontera con
+ * el proveedor de IA (Constitución II). Regla operativa: la salida del modelo es impredecible;
  * todo consumo pasa por extracción robusta + Zod + reintentos, y un hipo del
  * proveedor jamás propaga excepción (resultado `error` tipado).
  *
@@ -165,24 +166,42 @@ async function callProvider(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(chatCompletionsUrl(provider.baseUrl), {
+    const esClaude = provider.provider === "claude_mwapi";
+    const converted = esClaude ? mensajesAnthropic(messages) : null;
+    const res = await fetch(
+      esClaude
+        ? anthropicMessagesUrl(provider.baseUrl)
+        : chatCompletionsUrl(provider.baseUrl),
+      {
       method: "POST",
       headers: {
         // El token jamás se loguea; solo viaja en este header.
-        Authorization: `Bearer ${provider.token}`,
-        "Content-Type": "application/json",
+        ...(esClaude
+          ? anthropicHeaders(provider.token)
+          : {
+              Authorization: `Bearer ${provider.token}`,
+              "Content-Type": "application/json",
+            }),
       },
-      body: JSON.stringify({ model, messages }),
+      body: JSON.stringify(
+        esClaude
+          ? { model, max_tokens: 4096, ...converted }
+          : { model, messages }
+      ),
       signal: controller.signal,
-    });
+      }
+    );
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new ProviderHttpError(res.status, text);
     }
     const json = (await res.json()) as {
       choices?: { message?: { content?: string } }[];
+      content?: unknown;
     };
-    const content = json.choices?.[0]?.message?.content;
+    const content = esClaude
+      ? textoAnthropic(json)
+      : json.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.length === 0) {
       throw new Error("respuesta del proveedor sin contenido");
     }

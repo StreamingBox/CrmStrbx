@@ -32,7 +32,12 @@ export const PUT = withAuth(async (session, req: Request) => {
     const baseUrl = baseUrlEfectiva(body.data.provider, body.data.baseUrl);
     if (
       !body.data.token &&
-      !(await llaveParaProbar(session.organizationId, undefined, baseUrl))
+      !(await llaveParaProbar(
+        session.organizationId,
+        undefined,
+        baseUrl,
+        body.data.provider
+      ))
     ) {
       return apiError(
         422,

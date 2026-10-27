@@ -44,7 +44,7 @@ const conProveedor = {
   // Sin `.default()`: con él, `parseBody` infiere el tipo de ENTRADA (con
   // `undefined`) y el handler pierde el tipado. La UI siempre lo manda.
   provider: z.enum(AI_PROVIDERS),
-  /** Obligatoria con «Otro compatible con OpenAI»; con OpenRouter se ignora. */
+  /** Obligatoria con «Otro compatible con OpenAI»; los presets usan su URL fija. */
   baseUrl: baseUrlSchema.optional(),
 };
 
@@ -106,11 +106,14 @@ export function baseUrlEfectiva(
 export async function llaveParaProbar(
   organizationId: string,
   escrita: string | undefined,
-  baseUrlEsperada: string
+  baseUrlEsperada: string,
+  proveedorEsperado?: AiProviderId
 ): Promise<{ token: string; guardada: boolean } | null> {
   if (escrita) return { token: escrita, guardada: false };
   const cred = await getAiCredentialSecret(organizationId);
-  return cred && apiRoot(cred.baseUrl) === apiRoot(baseUrlEsperada)
+  return cred &&
+    apiRoot(cred.baseUrl) === apiRoot(baseUrlEsperada) &&
+    (!proveedorEsperado || cred.provider === proveedorEsperado)
     ? { token: cred.token, guardada: true }
     : null;
 }

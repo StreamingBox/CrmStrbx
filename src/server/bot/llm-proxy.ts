@@ -1,4 +1,10 @@
 import { apiRoot } from "@/lib/ai/presets";
+import { anthropicMessagesUrl } from "@/lib/ai/presets";
+import {
+  anthropicHeaders,
+  respuestaAnthropicAOpenAi,
+  solicitudOpenAiAAnthropic,
+} from "@/lib/ai/anthropic";
 import { resolveAiProvider } from "@/lib/ai/provider";
 import { marcarEstadoPorRespuesta } from "@/server/ai/credentials";
 
@@ -12,9 +18,9 @@ import { marcarEstadoPorRespuesta } from "@/server/ai/credentials";
  * cuando el proveedor la rechaza (401, o 402 sin saldo) es el CRM quien se
  * entera y la pausa en la pantalla, igual que con el agente que traía.
  *
- * No interpreta el cuerpo: se reenvía como llegó. Entenderlo convertiría al
- * CRM en un mini-OpenRouter que hay que actualizar cada vez que un proveedor
- * agrega un campo.
+ * Con proveedores OpenAI-compatible, el cuerpo pasa tal cual. Para Claude,
+ * traduce el subconjunto de texto de Chat Completions al formato Messages y
+ * vuelve a convertir la respuesta para conservar el contrato del cerebro.
  *
  * Sin lista de modelos permitidos, a diferencia de cloud (spec 036, D4): allá
  * el cerebro puede ser de un tercero; aquí lo pone quien instala y entra con
@@ -49,6 +55,86 @@ export async function pensarPorElCerebro(input: {
     };
   }
   const { provider } = r;
+
+  if (provider.provider === "claude_mwapi") {
+    if (!/(?:^|\/)chat\/completions$/.test(input.ruta)) {
+      return {
+        ok: false,
+        status: 404,
+        code: "ruta_no_compatible",
+        message: "Claude por MWAPI solo admite el endpoint Chat Completions del cerebro",
+      };
+    }
+    let requestBody: Record<string, unknown>;
+    try {
+      requestBody = solicitudOpenAiAAnthropic(
+        JSON.parse(input.cuerpoCrudo) as unknown,
+        provider.model
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        status: 422,
+        code: "solicitud_no_compatible",
+        message: err instanceof Error ? err.message : "La solicitud no es compatible con Claude",
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), LLM_PROXY_TIMEOUT_MS);
+    try {
+      const res = await fetch(anthropicMessagesUrl(provider.baseUrl), {
+        method: "POST",
+        headers: anthropicHeaders(provider.token),
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+      const cuerpo = await res.text();
+      if (!res.ok) {
+        if (provider.source === "org") {
+          await marcarEstadoPorRespuesta(
+            input.organizationId,
+            res.status,
+            cuerpo.slice(0, 200)
+          ).catch(() => {});
+        }
+        return {
+          ok: true,
+          status: res.status,
+          cuerpo,
+          contentType: res.headers.get("content-type") ?? "application/json",
+        };
+      }
+      try {
+        const translated = respuestaAnthropicAOpenAi(JSON.parse(cuerpo) as unknown);
+        return {
+          ok: true,
+          status: res.status,
+          cuerpo: JSON.stringify(translated),
+          contentType: "application/json",
+        };
+      } catch {
+        return {
+          ok: false,
+          status: 502,
+          code: "respuesta_no_compatible",
+          message: "MWAPI respondió, pero el cuerpo no tiene el formato Messages de Claude",
+        };
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        status: 504,
+        code: "proveedor_sin_respuesta",
+        message:
+          err instanceof Error && err.name === "AbortError"
+            ? "El proveedor no contestó a tiempo"
+            : "No se pudo hablar con el proveedor",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LLM_PROXY_TIMEOUT_MS);

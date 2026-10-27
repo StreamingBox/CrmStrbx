@@ -21,7 +21,8 @@ export const POST = withAuth(async (session, req: Request) => {
   const llave = await llaveParaProbar(
     session.organizationId,
     body.data.token,
-    baseUrl
+    baseUrl,
+    body.data.provider
   );
   if (!llave) {
     return apiError(
@@ -31,7 +32,11 @@ export const POST = withAuth(async (session, req: Request) => {
     );
   }
 
-  const result = await listModels({ baseUrl, token: llave.token });
+  const result = await listModels({
+    provider: body.data.provider,
+    baseUrl,
+    token: llave.token,
+  });
   if (result.ok) {
     return Response.json({ soportado: true, modelos: result.modelos });
   }

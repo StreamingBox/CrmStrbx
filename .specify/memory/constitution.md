@@ -1,16 +1,17 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Versión: 1.4.0 → 1.4.1
+Versión: 1.4.1 → 1.4.2
 
 Cambios:
   - Alinea el nombre, la base MariaDB/MySQL y la guía de operación con Strbx CRM.
   - Reconoce Cloud API y WhatsApp Web por QR como transportes distintos; la
     restricción de 24 horas corresponde a Cloud API, no al modo QR.
-  - AGENTS.md es la guía técnica activa. No se configura una integración de Claude.
+  - Autoriza Claude mediante un gateway Anthropic Messages-compatible dedicado,
+    además del adaptador OpenAI-compatible.
 
-Bump: PATCH — correcciones de identidad y precisión documental; no se cambia
-el modelo de seguridad ni la gobernanza.
+Bump: PATCH — el dueño solicitó compatibilidad explícita con Claude por MWAPI;
+se conserva el aislamiento del adaptador y el cifrado de credenciales.
 -->
 
 # Strbx CRM Constitution
@@ -49,9 +50,10 @@ dependencias externas en runtime es CERRADA:
   1. **WhatsApp Cloud API** (Meta Graph API) y **WhatsApp Web por QR** —
      transportes separados; QR es experimental y puede ser restringido por
      WhatsApp. El CRM permite usar la bandeja manual con cualquiera de ellos.
-  2. **El proveedor LLM**, opcional, accedido EXCLUSIVAMENTE a través del adaptador
-     OpenRouter-compatible (`OPENROUTER_BASE_URL` / `OPENROUTER_MODEL`). Sin token
-     configurado, el producto funciona como CRM sin agente de IA.
+  2. **El proveedor LLM**, opcional, accedido EXCLUSIVAMENTE a través de un
+     adaptador dedicado: OpenRouter-compatible (`OPENROUTER_BASE_URL` /
+     `OPENROUTER_MODEL`) o Anthropic Messages-compatible para el gateway MWAPI.
+     Sin token configurado, el producto funciona como CRM sin agente de IA.
   3. **Conectores opcionales**, únicamente bajo TODAS estas condiciones:
      1. **Apagados por defecto**: se encienden con una bandera de despliegue
         explícita (patrón ADR-001); una instancia default no los carga, no los
@@ -251,8 +253,8 @@ Estas restricciones derivan de los Principios I y II y son verificables en revis
 - **Frontera de tenant**: la capa de acceso a datos exige el identificador
   de tenant; cualquier acceso que pueda omitirlo requiere justificación explícita.
 - **Aislamiento de integraciones**: las dependencias de APIs externas se acceden a
-  través de adaptadores dedicados (cliente Graph API propio, adaptador LLM
-  OpenRouter-compatible), no dispersas por el dominio.
+  través de adaptadores dedicados (cliente Graph API propio, adaptadores LLM
+  OpenRouter-compatible y Anthropic Messages-compatible), no dispersas por el dominio.
 - **Instancia pública endurecida**: las rutas de mock/desarrollo devuelven 404
   incondicional en producción; el registro se cierra tras la primera organización
   (salvo habilitación explícita); los entornos de prueba internos JAMÁS alcanzan la

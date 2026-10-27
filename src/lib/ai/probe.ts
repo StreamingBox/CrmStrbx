@@ -1,4 +1,10 @@
-import { chatCompletionsUrl, modelsUrl } from "@/lib/ai/presets";
+import {
+  anthropicMessagesUrl,
+  chatCompletionsUrl,
+  modelsUrl,
+  type AiProviderId,
+} from "@/lib/ai/presets";
+import { anthropicHeaders, textoAnthropic } from "@/lib/ai/anthropic";
 
 /**
  * Sonda del proveedor para Ajustes → IA: «Probar conexión» y «Traer modelos».
@@ -34,6 +40,7 @@ const MAX_BODY = 2000;
 
 /** Una llamada mínima: un turno de pocos tokens con el modelo elegido. */
 export async function probeProvider(input: {
+  provider?: AiProviderId;
   baseUrl: string;
   model: string;
   token: string;
@@ -43,7 +50,9 @@ export async function probeProvider(input: {
 }): Promise<ProbeResult> {
   let url: string;
   try {
-    url = chatCompletionsUrl(input.baseUrl);
+    url = input.provider === "claude_mwapi"
+      ? anthropicMessagesUrl(input.baseUrl)
+      : chatCompletionsUrl(input.baseUrl);
     const parsed = new URL(url);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new Error("protocolo");
@@ -66,29 +75,44 @@ export async function probeProvider(input: {
   try {
     const res = await (input.fetchImpl ?? fetch)(url, {
       method: "POST",
-      headers: {
-        // El token jamás se loguea; solo viaja en este header.
-        Authorization: `Bearer ${input.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: input.model,
-        messages: [{ role: "user", content: "Responde solo: ok" }],
-        max_tokens: 5,
-      }),
+      headers: input.provider === "claude_mwapi"
+        ? anthropicHeaders(input.token)
+        : {
+            // El token jamás se loguea; solo viaja en este header.
+            Authorization: `Bearer ${input.token}`,
+            "Content-Type": "application/json",
+          },
+      body: JSON.stringify(
+        input.provider === "claude_mwapi"
+          ? {
+              model: input.model,
+              max_tokens: 5,
+              messages: [{ role: "user", content: "Responde solo: ok" }],
+            }
+          : {
+              model: input.model,
+              messages: [{ role: "user", content: "Responde solo: ok" }],
+              max_tokens: 5,
+            }
+      ),
       signal: controller.signal,
     });
     if (res.ok) {
       const json = (await res.json().catch(() => null)) as {
         choices?: { message?: { content?: string } }[];
+        content?: unknown;
       } | null;
-      if (!json?.choices?.length) {
+      const hasContent = input.provider === "claude_mwapi"
+        ? Boolean(textoAnthropic(json))
+        : Boolean(json?.choices?.length);
+      if (!hasContent) {
         return {
           ok: false,
           code: "provider_error",
           httpStatus: res.status,
-          message:
-            "El proveedor contestó, pero no con el formato de la API de OpenAI (sin `choices`)",
+          message: input.provider === "claude_mwapi"
+            ? "MWAPI contestó, pero la respuesta no trae bloques de texto de Claude"
+            : "El proveedor contestó, pero no con el formato de la API de OpenAI (sin `choices`)",
         };
       }
       return { ok: true, latencyMs: Date.now() - inicio };
@@ -195,6 +219,7 @@ const MAX_MODELS = 1000;
  * modelo se puede escribir a mano.
  */
 export async function listModels(input: {
+  provider?: AiProviderId;
   baseUrl: string;
   token: string;
   timeoutMs?: number;
@@ -225,10 +250,12 @@ export async function listModels(input: {
   try {
     const res = await (input.fetchImpl ?? fetch)(url, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${input.token}`,
-        Accept: "application/json",
-      },
+      headers: input.provider === "claude_mwapi"
+        ? anthropicHeaders(input.token)
+        : {
+            Authorization: `Bearer ${input.token}`,
+            Accept: "application/json",
+          },
       signal: controller.signal,
     });
     if (res.status === 401 || res.status === 403) {

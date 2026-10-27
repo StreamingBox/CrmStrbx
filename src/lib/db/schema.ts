@@ -1515,7 +1515,7 @@ export const aiCredentials = mysqlTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     /** Preset de la UI; `base_url` es lo que de verdad identifica al proveedor. */
     provider: text("provider", {
-      enum: ["openrouter", "gemini", "meta_muse_spark", "openai_compatible"],
+      enum: ["openrouter", "gemini", "meta_muse_spark", "claude_mwapi", "openai_compatible"],
     })
       .notNull()
       .default("openrouter"),
