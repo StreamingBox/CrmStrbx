@@ -11,6 +11,8 @@
   respuesta inventada de un escalado correcto por falta de conocimiento.
 - Importador privado de la guía comercial del dueño y casos de Laboratorio
   para plataformas, modalidades, pago y novedades sin reglas aprobadas.
+- Sin catálogo aprobado independiente, el piloto saluda una vez y pasa las
+  consultas al dueño; no deja la disponibilidad a la interpretación del modelo.
 
 ## 1.10.26 — Proveedor Claude por MWAPI
 

@@ -34,7 +34,7 @@ export function commercialGuideContent(source: string, profile: { instructions?:
     .replace(/\$\s?15[.,]000\b/g, "[tarifa de ejemplo]")
     .replace(/\$\s?30[.,]000\b/g, "[total de ejemplo]")
     .replace(/\$\s?1[.,]000\b/g, "[recargo de otro canal]");
-  const content = `Guía comercial aprobada — FLUJO-DE-ATENCION-COMERCIAL.md\n\nAplicación en Strbx CRM (prioritaria para adaptar el canal):\n${APPLICATION}\n\nDocumento de referencia (importes hipotéticos sustituidos por marcadores):\n${reference}`;
+  const content = `[GUIA_DE_PROCEDIMIENTO_COMERCIAL]\nGuía comercial aprobada — FLUJO-DE-ATENCION-COMERCIAL.md\n\nAplicación en Strbx CRM (prioritaria para adaptar el canal):\n${APPLICATION}\n\nDocumento de referencia (importes hipotéticos sustituidos por marcadores):\n${reference}\n[/GUIA_DE_PROCEDIMIENTO_COMERCIAL]`;
   if (instructions.length > 8000 || escalationRules.length > 4000 || content.length > 8000) {
     throw new Error("La guía y las instrucciones superan el límite del editor; requieren revisión");
   }

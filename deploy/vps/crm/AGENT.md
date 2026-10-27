@@ -77,6 +77,10 @@ de canal y la regla de escalar novedades no cubiertas.
 La copia de consulta sustituye los importes hipotéticos del ejemplo por
 marcadores para que el modelo no los copie como tarifas. El original privado
 se conserva íntegro; los precios reales deben cargarse como conocimiento aprobado.
+Si ese bloque de procedimientos es el único conocimiento, un control previo al
+modelo permite el saludo una vez y deriva las demás consultas al dueño. No
+depende de que el modelo decida respetar la falta de catálogo. Al añadir entradas
+aprobadas independientes vuelve el agente normal, sujeto a las reglas de la guía.
 
 La guía viaja en el conocimiento de cada turno, sin entrenar pesos del modelo.
 Editar el archivo original en el PC no modifica por sí solo la copia de la VPS:
