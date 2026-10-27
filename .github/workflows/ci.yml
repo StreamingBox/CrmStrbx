@@ -23,6 +23,14 @@ permissions:
   contents: read
 
 jobs:
+  agent-image:
+    name: agente comercial · build y reglas de seguridad
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Construir adaptación del agente y verificar su chasis
+        run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -f deploy/vps/crm/agent.Dockerfile deploy/vps/crm
+
   gates:
     name: ${{ matrix.config.name }} · typecheck · lint · test · build
     runs-on: ubuntu-latest

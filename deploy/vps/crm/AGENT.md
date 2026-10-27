@@ -5,6 +5,12 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en `docker-compose.agent.yml`. La MariaDB del CRM no cambia.
 
+La imagen local `2.0.2-strbx-commercial.1` añade un guion por rol: el comercial
+responde a la plataforma ya nombrada y escala datos faltantes, en vez de usar
+el guion inicial de calificación/citas. Conserva sin modificar los NUNCA, la
+privacidad y las reglas de handoff de Nea. La construcción falla si cambia el
+punto de extensión esperado de la versión fijada.
+
 ## Instalación en la VPS
 
 Desde `/opt/strbx/sites/crm`, con el CRM ya instalado:
@@ -14,6 +20,9 @@ python3 deploy/vps/crm/configure-agent.py --test-phone NUMERO_INTERNACIONAL
 docker compose --env-file .env -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build app agent
 docker compose --env-file .env -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml up -d app agent-db agent

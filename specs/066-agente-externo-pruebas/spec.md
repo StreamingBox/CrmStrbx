@@ -56,3 +56,10 @@ en una base propia de PostgreSQL, sin consultar directamente la MariaDB del CRM.
 Se usa la versión publicada Nea 2.0.2 fijada por digest. La prueba inicial será
 comercial y el administrador conserva el control del interruptor. Su conocimiento
 guardado determina qué puede responder; el agente escala lo que no conoce.
+
+La prueba comercial detectó que el chasis upstream siempre exigía saludo y
+calificación inicial, aun con `role=asistente_comercial`. Se añade una capa
+local probada que cambia exclusivamente ese guion para el rol comercial,
+conservando literalmente las reglas posteriores de handoff y los NUNCA. Los
+otros roles conservan su chasis original. La imagen informa su variante y
+commit de construcción para distinguirla de la imagen upstream.
