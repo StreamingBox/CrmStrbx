@@ -49,6 +49,18 @@ def _last_assistant(history) -> str:
     return ""
 
 
+def _user_messages_after_last_assistant(history) -> int:
+    """Cuenta respuestas desde la última pregunta del agente, incluida la actual."""
+    count = 0
+    for item in reversed(history or []):
+        role = _history_value(item, "role")
+        if role == "assistant":
+            break
+        if role == "user":
+            count += 1
+    return count
+
+
 def _quick_replies(profile):
     entries = getattr(profile, "quick_replies", []) or []
     return [
@@ -160,5 +172,16 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         and not refuses_netflix
     ):
         return (netflix_reply, netflix_reply is None)
+
+    # Una respuesta que no se reconoce (por ejemplo, una errata como
+    # «metflix») queda en silencio y permite una corrección del cliente.
+    # Una plataforma conocida distinta de Netflix sí pasa al dueño de inmediato.
+    if (
+        platform_was_requested
+        and not OTHER_PLATFORM.search(normalized_text)
+        and not refuses_netflix
+        and _user_messages_after_last_assistant(history) <= 1
+    ):
+        return (None, False)
 
     return (None, True)

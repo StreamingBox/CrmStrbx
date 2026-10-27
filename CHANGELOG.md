@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.29 — Atender correcciones y habilitar todas las líneas
+
+- Una respuesta de plataforma que no se reconoce queda en espera de una corrección; las plataformas distintas conocidas siguen pasando a atención humana.
+- La automatización se habilita para chats individuales de WhatsApp en todas las líneas; los grupos y otros canales permanecen excluidos.
+- La lista de prueba queda separada y solo se usa para el comando `/reset`.
+
 ## 1.10.28 — Flujo comercial con respuestas rápidas
 
 - El agente comercial usa los atajos guardados `/netflix`, `/proceso`, `/pago` y `/nequi` como respuestas directas, sin llamar al modelo.

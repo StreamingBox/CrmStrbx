@@ -12,9 +12,11 @@ const destino = {
 };
 
 describe("lista de teléfonos del agente", () => {
-  it("sin lista mantiene el comportamiento previo", () => {
+  it("sin lista admite chats individuales de WhatsApp en todas las líneas", () => {
     expect(numerosPermitidosParaAutoRespuesta(undefined)).toBeNull();
     expect(destinoPermitidoParaAutoRespuesta(destino, undefined)).toBe(true);
+    expect(destinoPermitidoParaAutoRespuesta({ ...destino, isGroup: true }, undefined)).toBe(false);
+    expect(destinoPermitidoParaAutoRespuesta({ ...destino, channel: "messenger" }, undefined)).toBe(false);
   });
 
   it("normaliza E.164 y deduplica los teléfonos configurados", () => {

@@ -56,6 +56,30 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertEqual(nequi, "Nequi: ...")
         self.assertTrue(handoff)
 
+    def test_unrecognized_platform_answer_can_be_corrected_without_pausing_ai(self):
+        prompt = {"role": "assistant", "content": "¿En qué plataforma tienes interés?"}
+        typo = {"role": "user", "content": "Buena tarde, metflix"}
+        self.assertEqual(
+            procedural_only_reply(
+                self.profile,
+                typo["content"],
+                [],
+                True,
+                [prompt, typo],
+            ),
+            (None, False),
+        )
+        corrected = {"role": "user", "content": "Netflix"}
+        answer, handoff = procedural_only_reply(
+            self.profile,
+            corrected["content"],
+            [],
+            True,
+            [prompt, typo, corrected],
+        )
+        self.assertEqual(answer, "Netflix mensual: $10.800.")
+        self.assertFalse(handoff)
+
     def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
         for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:
             self.assertEqual(
