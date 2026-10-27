@@ -27,7 +27,7 @@ jobs:
     name: agente comercial · build y reglas de seguridad
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Construir adaptación del agente y verificar su chasis
         run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -f deploy/vps/crm/agent.Dockerfile deploy/vps/crm
 

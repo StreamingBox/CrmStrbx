@@ -3,7 +3,7 @@
 El servicio Nea 2.0.2 recibe despachos del CRM y responde usando sus APIs.
 Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM.
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
-fijadas por digest en `docker-compose.agent.yml`. La MariaDB del CRM no cambia.
+fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
 La imagen local `2.0.2-strbx-commercial.1` añade un guion por rol: el comercial
 responde a la plataforma ya nombrada y escala datos faltantes, en vez de usar
