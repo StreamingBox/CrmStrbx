@@ -17,6 +17,25 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  if (process.env.NODE_ENV === "production") {
+    return (
+      <Card className="shadow-md">
+        <CardHeader>
+          <CardTitle>Registro cerrado</CardTitle>
+          <CardDescription>
+            La creación pública de cuentas está deshabilitada. Solicita acceso
+            al propietario de la plataforma.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href="/login" className="text-sm text-primary hover:underline">
+            Volver al inicio de sesión
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -26,7 +45,7 @@ export default function RegisterPage() {
     if (err) {
       if (err.status === 403) {
         setError(
-          "El registro está cerrado: esta instancia ya tiene su organización. Pide acceso al propietario."
+          "El registro público está cerrado. Pide acceso al propietario."
         );
       } else if (err.status === 429) {
         setError("Demasiados intentos. Espera unos minutos.");

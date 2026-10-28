@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/** FR-060/FR-081: registro cerrado tras la 1ª organización, salvo escape. */
+/** FR-060/FR-081: producción siempre cierra el registro público; escape solo local. */
 
 let orgCount = 0;
 
@@ -30,7 +30,7 @@ describe("registro público cerrado", () => {
     expect(await isPublicSignupAllowed()).toBe(false);
   });
 
-  it("escape ALLOW_SIGNUP=true → permitido aunque exista organización", async () => {
+  it("escape local ALLOW_SIGNUP=true → permitido aunque exista organización", async () => {
     orgCount = 1;
     vi.stubEnv("ALLOW_SIGNUP", "true");
     expect(await isPublicSignupAllowed()).toBe(true);

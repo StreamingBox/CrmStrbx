@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.40 — Cerrar el registro público en producción
+
+- Producción rechaza cualquier alta pública desde la página o la API, incluso si el entorno conserva `ALLOW_SIGNUP=true`.
+- La pantalla de login ya no ofrece crear cuentas; el acceso directo a /register informa que el registro está cerrado.
+- El propietario puede seguir creando cuentas de equipo desde Configuración.
+
 ## 1.10.39 — Saludo antes de la respuesta comercial
 
 - Cuando el cliente saluda y enseguida pregunta por una plataforma, el agente reconoce el saludo y contesta la consulta con información aprobada en un solo mensaje natural.

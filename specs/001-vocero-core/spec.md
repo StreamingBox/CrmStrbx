@@ -282,26 +282,26 @@ cerrada → enviar la plantilla → verificar el envío en la bandeja de salida 
 
 ### User Story 7 - Multi-usuario mínimo (Priority: P3)
 
-Como dueño del negocio, me registro como el primer usuario (creando la organización) y
-creo cuentas para mi equipo desde Configuración (email + contraseña temporal), sin
-sistema de invitaciones ni emails. Después de la primera organización, el registro
-público queda cerrado.
+Como dueño del negocio, uso el mecanismo controlado de alta de propietario y creo
+cuentas para mi equipo desde Configuración (email + contraseña temporal), sin sistema
+de invitaciones ni emails. En producción, el registro público siempre está cerrado;
+el alta inicial de desarrollo solo existe para pruebas locales.
 
 **Why this priority**: El negocio puede operar con una sola cuenta; el equipo mínimo es
 mejora incremental.
 
-**Independent Test**: Registrar el primer usuario → org creada; intentar un segundo
-registro público → deshabilitado; crear cuenta de equipo desde Configuración → login
-funciona.
+**Independent Test**: En producción, intentar cualquier registro público (incluso con
+ALLOW_SIGNUP=true) → deshabilitado; crear cuenta de equipo desde Configuración → login
+funciona. En desarrollo local se permite el primer propietario.
 
 **Acceptance Scenarios**:
 
-1. **Given** una instancia recién instalada sin organizaciones, **When** el primer
+1. **Given** una instancia en producción, **When** alguien intenta registrarse desde la
+   página o la API pública, **Then** la solicitud se rechaza siempre, aunque no haya
+   organización o ALLOW_SIGNUP esté configurado.
+2. **Given** una instancia de desarrollo local sin organizaciones, **When** el primer
    usuario se registra, **Then** se crean su cuenta y la organización, y él queda como
    propietario.
-2. **Given** una organización existente, **When** alguien más intenta registrarse desde
-   la página pública, **Then** el registro está deshabilitado con mensaje claro (salvo
-   que el operador habilite explícitamente la variable de escape).
 3. **Given** el propietario en Configuración → Equipo, **When** crea una cuenta con email
    y contraseña temporal, **Then** el nuevo usuario puede iniciar sesión con esa
    contraseña.
@@ -492,9 +492,9 @@ Ruta B literalmente (modo de pruebas interno) hasta ver la bandeja funcionando.
 
 **Multi-usuario (US7)**
 
-- **FR-060**: El primer registro MUST crear usuario + organización (propietario); con
-  una organización existente el registro público MUST estar cerrado salvo variable de
-  escape explícita.
+- **FR-060**: En producción, todo registro público MUST estar cerrado en la interfaz y
+  en la API, independientemente de si existe una organización o de ALLOW_SIGNUP. El
+  primer registro de propietario solo está disponible en desarrollo local.
 - **FR-061**: El propietario MUST poder crear cuentas de equipo (email + contraseña
   temporal) desde Configuración, sin emails ni invitaciones.
 - **FR-062**: Login y registro MUST tener limitación de tasa por IP.

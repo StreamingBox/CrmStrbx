@@ -36,7 +36,7 @@ repositorio; no depende de herramientas de asistentes.
 |---|---|
 | Framework | Next.js 15 (App Router) + React 19, TypeScript estricto (`strict` + `noUncheckedIndexedAccess`), alias `@/` → `src/` |
 | BD / ORM | MariaDB/MySQL + Drizzle ORM; migraciones SQL versionadas en `drizzle/mysql/`, aplicadas al arrancar el contenedor (`scripts/migrate.mjs`) |
-| Auth | Better Auth + plugin organization (`src/lib/auth/`); registro público cerrado tras la primera organización |
+| Auth | Better Auth + plugin organization (`src/lib/auth/`); registro público siempre cerrado en producción |
 | Validación | Zod en todo input externo (`parseBody` en `src/lib/api.ts`) |
 | Tiempo real | SSE en `GET /api/events` sobre un bus in-process (`src/server/events/bus.ts`); sin WebSockets ni colas: el trabajo en segundo plano corre dentro del proceso |
 | UI | Tailwind CSS con tokens en `src/app/globals.css`, tema claro/oscuro, white-label por organización |
@@ -76,7 +76,7 @@ Variables obligatorias (`src/lib/env.ts` las valida en el primer uso; cada una t
 | `META_WEBHOOK_VERIFY_TOKEN` | Verify token y segmento secreto de `/api/webhooks/wa/<token>` |
 | `META_GRAPH_API_VERSION` | Versión de la Graph API (tiene default `v25.0`; las cinco de arriba no) |
 
-Opcionales con efecto grande: `META_APP_SECRET` (firma del webhook), `OPENROUTER_API_TOKEN` / `OPENROUTER_MODEL` (respaldo del proveedor de IA: lo normal es Ajustes → IA, que manda sobre ellas; sin ninguna de las dos cosas el cerebro no puede pensar por `/api/bot/llm` ni hay juez del Laboratorio), `BOT_API_KEY` (abre `/api/bot/*` y firma el despacho), `BRAIN_DISPATCH_URL` (con ella y `BOT_API_KEY`, el CRM le despacha cada turno al cerebro mientras el interruptor del Agente esté encendido), `BRAIN_HEALTH_URL` (el `/health` del cerebro: «Quién responde», la guía y el permiso para encender), `ALLOW_SIGNUP`, `AGENT_COALESCE_MS` (la ventana del despacho), `WA_MOCK_ENABLED` (solo desarrollo).
+Opcionales con efecto grande: `META_APP_SECRET` (firma del webhook), `OPENROUTER_API_TOKEN` / `OPENROUTER_MODEL` (respaldo del proveedor de IA: lo normal es Ajustes → IA, que manda sobre ellas; sin ninguna de las dos cosas el cerebro no puede pensar por `/api/bot/llm` ni hay juez del Laboratorio), `BOT_API_KEY` (abre `/api/bot/*` y firma el despacho), `BRAIN_DISPATCH_URL` (con ella y `BOT_API_KEY`, el CRM le despacha cada turno al cerebro mientras el interruptor del Agente esté encendido), `BRAIN_HEALTH_URL` (el `/health` del cerebro: «Quién responde», la guía y el permiso para encender), `ALLOW_SIGNUP` (solo desarrollo local; producción lo ignora y siempre bloquea), `AGENT_COALESCE_MS` (la ventana del despacho), `WA_MOCK_ENABLED` (solo desarrollo).
 
 Banderas de despliegue (apagadas por defecto; su código viaja siempre en `main` y su migración se aplica igual):
 
@@ -99,7 +99,7 @@ Apagada, cada superficie responde 404 (no 403). La única guía operativa vigent
 | `ai/` | Ya no hay turno dentro del proceso (036). Queda la credencial del proveedor de IA por organización (cifrada; estado `active` o pausada por 401/402), lo que valida y devuelve Ajustes → IA, el aviso de «sin IA» y, de `prompts.ts`, solo `renderKb` (el conocimiento para el perfil) y el prompt del juez (`JUDGE_MARKER`, `buildJudgePrompt`) | `credentials.ts`, `settings.ts`, `aviso.ts`, `prompts.ts` |
 | `analytics/` | Números de Resultados (ventas, agente, anuncios, higiene) agregados en SQL; excluye el Laboratorio | `sales.ts`, `bot.ts`, `ads.ts`, `hygiene.ts`, `shared.ts` |
 | `attribution/` | De qué anuncio llegó cada conversación y reporte a la CAPI tras `ATRIBUCION` | `referral.ts`, `store.ts`, `conversions.ts`, `flag.ts` |
-| `auth/` | Registro cerrado tras la primera organización; alta del primer dueño con pipeline y perfil sembrados | `registration.ts`, `on-signup.ts` |
+| `auth/` | Alta pública siempre bloqueada en producción; primer dueño permitido solo en desarrollo local | `registration.ts`, `on-signup.ts` |
 | `bot/` | API de servicio para el cerebro: auth por `X-API-Key` o `Authorization: Bearer`, perfil (con `llm`), ficha, handoff, «quién responde» (avisos `sin_cerebro` y `apagado`) y, 036, el proxy del modelo (`/api/bot/llm`: reenvía tal cual con la llave de Ajustes → IA; 401/402 del proveedor la pausan) | `auth.ts`, `status.ts`, `profile.ts`, `llm-proxy.ts` |
 | `brains/` | 021 — El despacho hacia el cerebro: forma del evento y firma (pura; el orden de las claves es contrato), si hay despacho configurado (`despachoActivo`; 036 — `urlSaludCerebro` para su `/health`), y el POST firmado. 026 — el evento `conversation.deleted` (`construirEventoOlvido`, `avisarOlvido`: un intento, fuera del outbox) | `contract.ts`, `config.ts`, `deliver.ts` |
 | `channels/` | Qué canales están encendidos y qué puede hacer cada uno (duración de la ventana, plantillas, longitud en bytes o caracteres, tope de mensajes desde el último entrante). 023 — el estado de cada canal para Ajustes → Estado | `enabled.ts`, `capabilities.ts`, `status.ts` |
