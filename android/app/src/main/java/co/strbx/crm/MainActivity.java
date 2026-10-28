@@ -30,7 +30,6 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 public final class MainActivity extends Activity {
     private static final String CRM_HOST = "crm.strbx.com.co";
-    private static final String START_URL = "https://crm.strbx.com.co/login";
     private static final String INBOX_URL = "https://crm.strbx.com.co/inbox";
     private static final String OPEN_INBOX_ACTION = "co.strbx.crm.OPEN_INBOX";
     private static final String STATE_WEBVIEW = "crm-webview-state";
@@ -57,11 +56,11 @@ public final class MainActivity extends Activity {
             webView.loadUrl(INBOX_URL);
         } else if (savedInstanceState != null && savedInstanceState.getBundle(STATE_WEBVIEW) != null) {
             Bundle webViewState = savedInstanceState.getBundle(STATE_WEBVIEW);
-            if (webView.restoreState(webViewState) == null) {
-                webView.loadUrl(START_URL);
+            if (webView.restoreState(webViewState) == null || isLoginPage(webView.getUrl())) {
+                webView.loadUrl(INBOX_URL);
             }
         } else {
-            webView.loadUrl(START_URL);
+            webView.loadUrl(INBOX_URL);
         }
     }
 
@@ -326,6 +325,12 @@ public final class MainActivity extends Activity {
                 && CRM_HOST.equalsIgnoreCase(uri.getHost())
                 && (uri.getPort() == -1 || uri.getPort() == 443)
                 && uri.getUserInfo() == null;
+    }
+
+    private boolean isLoginPage(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        return isCrmOrigin(uri) && "/login".equals(uri.getPath());
     }
 
     private void openExternal(Uri uri) {

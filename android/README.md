@@ -1,7 +1,8 @@
 # App Android de Strbx CRM
 
-Este proyecto crea un APK instalable que abre `https://crm.strbx.com.co/login`
-en un WebView nativo. No contiene una copia del CRM ni cambia el servidor.
+Este proyecto crea un APK instalable que abre `https://crm.strbx.com.co/inbox`
+en un WebView nativo. Si no existe una sesión válida, el CRM redirige al login.
+No contiene una copia del CRM ni cambia el servidor.
 Su `versionName` y `versionCode` se calculan desde `package.json`, para que cada
 release sea una actualización de Android y no una reinstalación de igual o menor
 versión.
