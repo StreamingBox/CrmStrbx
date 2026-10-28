@@ -8,5 +8,5 @@ RUN PYTHONPATH=/app/app python /tmp/strbx-agent-build/test_agent_chassis.py \
     && python /tmp/strbx-agent-build/patch_agent.py \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
-ENV NEA_VERSION=2.0.2-strbx-commercial.1 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
+ENV NEA_VERSION=2.0.2-strbx-commercial.2 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
 USER 10001:10001

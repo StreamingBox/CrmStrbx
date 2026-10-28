@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.1` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.2` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -46,32 +46,35 @@ conversaciones individuales de WhatsApp en todas las líneas, deja
 `NEA_TESTER_WA_IDS` con el teléfono de prueba: solo habilita `/reset`. Grupos y
 otros canales siguen excluidos. El Laboratorio no envía mensajes reales.
 
-## Flujo automático de Netflix
+## Flujo automático de ventas
 
 Con la guía comercial cargada, el agente comercial usa las respuestas rápidas
 que ya están guardadas en **Ajustes → Respuestas rápidas**. El perfil del agente
-solo entrega al servicio los atajos relacionados con Netflix, proceso, pago o
-Nequi; sus textos no se incorporan al prompt del modelo.
+solo entrega al servicio los atajos de plataformas que están en el catálogo,
+proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
 1. Si el primer mensaje es un saludo o pregunta por disponibilidad con un
    enlace de Facebook Marketplace, responde una vez con el saludo configurado
    y pregunta qué plataforma le interesa.
-2. Si el cliente elige Netflix, manda el cuerpo guardado en `/netflix` (o el
-   único atajo que contenga Netflix).
-3. Si confirma interés tras esa respuesta, manda `/proceso`.
-4. Si luego solicita el medio de pago o dice que va a pagar por Daviplata,
-   manda `/pago`; si pide Nequi, manda `/nequi` y, si no existe, intenta
-   `/pago`. Después pausa la IA para que el dueño revise la operación.
-5. Para otras plataformas, respuestas ambiguas, medios de pago no configurados
-   o cualquier texto fuera de esos pasos, no manda un mensaje y pasa el chat al
-   dueño. No inventa ni modifica plantillas.
+2. Si el cliente nombra una plataforma del catálogo, manda su respuesta rápida
+   exacta (por ejemplo `/netflix`, `/disney` o `/prime`). Si falta una plantilla
+   única para esa plataforma, no responde y pasa el chat al dueño.
+3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una
+   oferta ni precio y pasa el chat al dueño en silencio.
+4. Si confirma interés tras la oferta con una frase o una confirmación breve
+   como «dale», manda `/proceso`.
+5. Si después de una oferta o del proceso pide un medio de pago o dice que va a
+   pagar por Daviplata, manda `/pago`; si pide Nequi, manda `/nequi` y, si no
+   existe, usa `/pago`. Después pausa la IA para que el dueño revise la operación.
+6. Para una plataforma sin plantilla, respuestas ambiguas, pagos sin datos
+   configurados o cualquier texto fuera de esos pasos, no inventa una respuesta
+   y pasa el chat al dueño.
 
 En producción el flujo se habilita para conversaciones individuales de todas
 las líneas conectadas. Respeta el interruptor global y el de cada chat; una
 conversación pausada por atención humana requiere que el dueño reactive su IA.
 Una respuesta de plataforma no reconocida queda en silencio una vez para
-permitir una corrección; una plataforma conocida distinta de Netflix pasa al
-dueño. Los atajos se releen con el perfil del agente; los cambios pueden tardar
+permitir una corrección. Los atajos se releen con el perfil del agente; los cambios pueden tardar
 hasta cinco minutos. El flujo determinista no hace llamadas pagadas al modelo.
 
 ## Pruebas desde el CRM

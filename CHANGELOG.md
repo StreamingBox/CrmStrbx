@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.32 — Corregir intención de compra y respuestas por plataforma
+
+- Los problemas de acceso a una cuenta ya no disparan precios ni ofertas; quedan en silencio y pasan a atención humana.
+- El agente recibe y utiliza las respuestas rápidas específicas de Disney, Prime Video y las demás plataformas del catálogo.
+- Las confirmaciones breves como «dale» avanzan al proceso y las solicitudes de Nequi/Daviplata usan las respuestas de pago configuradas tras cualquier plataforma.
+
 ## 1.10.31 — Evitar etiquetas de cliente duplicadas en Google Contacts
 
 - La base ya mantiene único cada consecutivo de cliente. Ahora las restauraciones del nombre original para contactos personales excluidos también quedan persistidas y se reintentan después de reinicios, para que un número liberado no siga apareciendo en Google bajo el contacto anterior.

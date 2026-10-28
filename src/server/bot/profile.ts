@@ -31,7 +31,9 @@ export type BotQuickReply = { shortcut: string; body: string };
 function respuestasDelFlujoComercial(items: BotQuickReply[]): BotQuickReply[] {
   return items.filter(({ shortcut }) => {
     const normalized = normalizeQuickReplyShortcut(shortcut);
-    return /netflix|proceso|pago|nequi/.test(normalized);
+    return /netflix|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple|iptv|canva|capcut|chatgpt|notion|directv|gemini|proceso|pago|nequi/.test(
+      normalized,
+    );
   });
 }
 
