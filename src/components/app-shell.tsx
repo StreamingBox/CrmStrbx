@@ -17,9 +17,9 @@ import { BrandLogo } from "@/components/brand-mark";
  *   y arriba queda una barra azul marino con el hamburguesa y la marca. El
  *   cajón se cierra solo al navegar (el `pathname` cambia) y con Escape.
  *
- * La altura usa `100dvh` (no `100vh`) porque en el navegador móvil la barra de
- * direcciones se encoge al hacer scroll: con `vh` el compositor de la Bandeja
- * queda debajo del borde visible.
+ * La altura se sincroniza con `visualViewport`: en Android el teclado puede
+ * reducir solo el viewport visible, mientras `100dvh` conserva la altura del
+ * layout. Sin este ajuste, el compositor de la Bandeja queda detrás del teclado.
  */
 export function AppShell({
   branding,
@@ -74,8 +74,39 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
 
+  // En Chrome/Brave móvil, el teclado suele encoger el visual viewport sin
+  // cambiar el layout viewport. Ajustar la altura del cascarón hace que el hilo
+  // ceda espacio y deja el compositor justo encima del teclado.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const root = document.documentElement;
+    let frame = 0;
+    const syncVisibleHeight = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        root.style.setProperty("--app-visible-height", `${Math.round(viewport.height)}px`);
+      });
+    };
+
+    syncVisibleHeight();
+    viewport.addEventListener("resize", syncVisibleHeight);
+    window.addEventListener("resize", syncVisibleHeight);
+
+    return () => {
+      viewport.removeEventListener("resize", syncVisibleHeight);
+      window.removeEventListener("resize", syncVisibleHeight);
+      window.cancelAnimationFrame(frame);
+      root.style.removeProperty("--app-visible-height");
+    };
+  }, []);
+
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div
+      className="flex overflow-hidden bg-background"
+      style={{ height: "var(--app-visible-height, 100dvh)" }}
+    >
       {navOpen && (
         <button
           aria-label="Cerrar el menú"

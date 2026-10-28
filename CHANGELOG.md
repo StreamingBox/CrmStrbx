@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.42 — Compositor visible con el teclado móvil
+
+- La Bandeja ajusta su alto al viewport visible del teléfono para mantener el campo de respuesta sobre el teclado.
+
 ## 1.10.41 — Corregir la instalación de Android
 
 - El APK de producción usa una firma de publicación estable y conserva el certificado del APK ya distribuido.
