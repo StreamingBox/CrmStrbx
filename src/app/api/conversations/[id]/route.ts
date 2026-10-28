@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 const patchSchema = z.object({
   aiEnabled: z.boolean().optional(),
   reactivate: z.boolean().optional(),
+  handoff: z.boolean().optional(),
   markRead: z.boolean().optional(),
   markUnread: z.boolean().optional(),
 });

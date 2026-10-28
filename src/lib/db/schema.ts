@@ -526,6 +526,7 @@ export const conversation = mysqlTable(
         "ventana",
         "hostilidad",
         "manual_reply",
+        "soporte",
       ],
     }),
     lastInboundAt: timestamp("last_inbound_at"),

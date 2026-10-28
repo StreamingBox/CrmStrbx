@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, PanelRight, ShoppingCart } from "lucide-react";
+import { Check, ChevronLeft, Headset, PanelRight, ShoppingCart } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -82,6 +82,7 @@ export function InboxClient({
   const [editingMessage, setEditingMessage] = useState<MessageDto | null>(null);
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
   const [saleDialogOpen, setSaleDialogOpen] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
     conversationId: null, messages: [], loading: false, error: false,
@@ -637,6 +638,32 @@ export function InboxClient({
     [refetchConversations]
   );
 
+  const sendConversationToSupport = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    if (!conversationId || supportBusy) return;
+    setSupportBusy(true);
+    const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ handoff: true }),
+    }).catch(() => null);
+    if (!response) {
+      setInboxNotice("No hay conexión con el servidor. No se pudo activar soporte.");
+    } else {
+      const payload = await response.json().catch(() => null) as {
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        setInboxNotice(payload?.error?.message ?? "No se pudo activar soporte.");
+      } else {
+        setInboxNotice("Conversación asignada a soporte. La IA quedó pausada.");
+        void refetchConversations();
+        setDetailRev((revision) => revision + 1);
+      }
+    }
+    setSupportBusy(false);
+  }, [refetchConversations, supportBusy]);
+
   const contextAction = useCallback(
     async (id: string, action: ConversationMenuAction): Promise<string | null> => {
       const response = await fetch(`/api/conversations/${id}/actions`, {
@@ -835,6 +862,25 @@ export function InboxClient({
                 >
                   <ShoppingCart className="h-4 w-4" aria-hidden />
                   <span className="hidden sm:inline">Venta</span>
+                </Button>
+              )}
+              {!selected.contact.isGroup && (
+                <Button
+                  type="button"
+                  variant={selected.handoffAt ? "secondary" : "outline"}
+                  size="sm"
+                  className="shrink-0 px-2.5 md:px-3"
+                  aria-label={selected.handoffAt ? "Conversación en soporte" : "Pasar conversación a soporte"}
+                  title={selected.handoffAt
+                    ? "La IA está pausada; puedes reactivarla desde el panel de detalles"
+                    : "Pasar la conversación a soporte y pausar la IA"}
+                  disabled={supportBusy || Boolean(selected.handoffAt)}
+                  onClick={() => void sendConversationToSupport()}
+                >
+                  {selected.handoffAt
+                    ? <Check className="h-4 w-4" aria-hidden />
+                    : <Headset className="h-4 w-4" aria-hidden />}
+                  <span className="hidden sm:inline">{selected.handoffAt ? "En soporte" : "Soporte"}</span>
                 </Button>
               )}
               <button

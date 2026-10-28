@@ -42,6 +42,7 @@ const HANDOFF_LABELS: Record<string, string> = {
   error: "Error del proveedor de IA",
   ventana: "Ventana de 24h cerrada",
   manual_reply: "Respondiste desde el teléfono — IA en pausa",
+  soporte: "Pasaste esta conversación a soporte — IA en pausa",
 };
 
 export function ContactPanel({
