@@ -22,7 +22,8 @@ if text.count(field_anchor) != 1:
     raise SystemExit("El modelo de perfil de Nea cambió; revisar quick replies")
 text = text.replace(
     field_anchor,
-    field_anchor + "    quick_replies: list[dict[str, str]] = field(default_factory=list)\n",
+    field_anchor + "    quick_replies: list[dict[str, str]] = field(default_factory=list)\n"
+    "    learning_rules: list[dict[str, Any]] = field(default_factory=list)\n",
     1,
 )
 payload_anchor = "        tools=_herramientas(prof.get(\"tools\")),\n        **_ia(payload.get(\"llm\")),\n"
@@ -32,6 +33,7 @@ text = text.replace(
     payload_anchor,
     "        tools=_herramientas(prof.get(\"tools\")),\n"
     "        quick_replies=_quick_replies(payload.get(\"quickReplies\")),\n"
+    "        learning_rules=_learning_rules(payload.get(\"learningRules\")),\n"
     "        **_ia(payload.get(\"llm\")),\n",
     1,
 )
@@ -39,6 +41,25 @@ helper_anchor = "\ndef _ia(valor: Any) -> dict[str, str | None]:\n"
 if text.count(helper_anchor) != 1:
     raise SystemExit("El parser de perfil de Nea cambió; no pude añadir su filtro")
 helper = '''
+def _learning_rules(valor: Any) -> list[dict[str, Any]]:
+    """Solo conserva reglas aprobadas con frases y acciones cerradas."""
+    if not isinstance(valor, list):
+        return []
+    reglas: list[dict[str, Any]] = []
+    for item in valor[:100]:
+        if not isinstance(item, dict):
+            continue
+        triggers, action = item.get("triggerPhrases"), item.get("action")
+        shortcut = item.get("quickReplyShortcut")
+        if not isinstance(triggers, list) or action not in {"handoff", "quick_reply"}:
+            continue
+        if action == "quick_reply" and not isinstance(shortcut, str):
+            continue
+        valid = [phrase.strip() for phrase in triggers[:5] if isinstance(phrase, str) and len(phrase.strip()) >= 4]
+        if valid:
+            reglas.append({"triggerPhrases": valid, "action": action, "quickReplyShortcut": shortcut})
+    return reglas
+
 def _quick_replies(valor: Any) -> list[dict[str, str]]:
     """Acepta solo atajos y textos completos, nunca valores parciales."""
     if not isinstance(valor, list):

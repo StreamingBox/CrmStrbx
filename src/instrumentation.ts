@@ -12,6 +12,7 @@ export async function register(): Promise<void> {
       resumeDispatch,
       startGoogleContactsSyncWorker,
       startSalesReminderWorkerIfEnabled,
+      startDailyConversationLearningWorker,
       startMarketplaceGreetingWorker,
       resumeWhatsappOnBoot,
     } =
@@ -22,6 +23,7 @@ export async function register(): Promise<void> {
     resumeDispatch();
     startGoogleContactsSyncWorker();
     startSalesReminderWorkerIfEnabled();
+    startDailyConversationLearningWorker();
     startMarketplaceGreetingWorker();
     resumeWhatsappOnBoot();
   }

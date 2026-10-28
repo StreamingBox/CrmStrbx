@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.44`
+**Estado:** reglas implementadas en producción, versión `1.10.47`
 **Última actualización:** 2026-10-28
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -127,6 +127,31 @@ las posteriores.
 - Cualquier caso que no encaje de forma segura en las reglas anteriores termina
   sin respuesta automática y queda para el dueño.
 
+### 10. Aprendizaje diario supervisado
+
+- Cada día, después de las 2:00 a. m. de `America/Bogota`, se revisa únicamente
+  el día calendario anterior. La fecha local es única por organización: un día
+  completado no vuelve a enviarse al modelo ni se importa el historial anterior.
+- Solo se consideran conversaciones individuales de WhatsApp donde el dueño
+  intervino. Se excluyen grupos, conversaciones de prueba, revendedores y
+  contactos personales excluidos; no se usan los chats de otros canales.
+- Antes de llamar a la API configurada en Ajustes → IA se eliminan teléfonos,
+  correos, enlaces, números de cuenta y códigos. Se analizan como máximo 12
+  conversaciones por día y se limita la salida a 750 tokens. No se guardan
+  transcripciones completas ni identificadores de contacto como evidencia.
+- La IA únicamente propone frases de activación y una acción cerrada:
+  atención del dueño o una respuesta rápida existente. No redacta mensajes,
+  precios, medios de pago ni credenciales.
+- Las propuestas quedan pendientes. Solo el propietario/administrador puede
+  aprobarlas; rechazarlas no cambia el agente. Una regla aprobada solo coincide
+  con las frases específicas guardadas y usa el texto exacto de la respuesta
+  rápida. Nunca se inserta en el prompt ni consume tokens en cada conversación.
+- Las reglas fijas de soporte, atención humana, revendedores, pagos y catálogo
+  tienen prioridad. El aprendizaje no puede redefinirlas ni responder en un
+  caso que el árbol fijo ya pasó a atención humana.
+- El módulo **Agente → Aprendizaje** muestra fecha, conteos, propuestas,
+  evidencia anonimizada e historial de los últimos 30 análisis.
+
 ## Mantenimiento del registro
 
 Cada cambio del árbol debe añadir una entrada al historial y actualizar la
@@ -140,5 +165,6 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 |---|---|---|
 | 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
 | 2026-10-28 | `1.10.44` | Un ID de cuenta o una solicitud de ayuda/acceso asociada a una plataforma pasa a soporte antes de cualquier cotización. La IA se pausa, no responde comercialmente y la sincronización histórica no activa el cambio. |
+| 2026-10-28 | `1.10.47` | Se agrega el análisis incremental diario de chats individuales de WhatsApp con intervención humana. La API produce propuestas anonimizadas y limitadas; solo reglas aprobadas se aplican como coincidencias deterministas, sin sobrepasar el árbol fijo. |
 | 2026-10-27 | `1.10.35` / `0c19dc4` | Los reportes de acceso como «se salió Disney otra vez» pasan a soporte sin enviar precios; los contactos Revendedor quedan excluidos de todas las respuestas automáticas. |
 | 2026-10-27 | Registro inicial | Se documentan el saludo de Marketplace, las respuestas rápidas por plataforma, el proceso de compra, los medios de pago y las reglas de silencio/escalado que ya estaban implementadas. |

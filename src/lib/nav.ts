@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   CalendarClock,
+  BrainCircuit,
   ChartColumn,
   FlaskConical,
   Inbox,
@@ -46,7 +47,7 @@ export const SETTINGS_ITEM: NavItem = {
 };
 
 /** APK de la app Android, servido como archivo estático por la misma instancia. */
-export const ANDROID_APP_DOWNLOAD_URL = "/downloads/strbx-crm.apk?v=1.10.46";
+export const ANDROID_APP_DOWNLOAD_URL = "/downloads/strbx-crm.apk?v=1.10.47";
 
 /**
  * Grupos de la barra lateral, en el orden en que se leen: lo que se atiende
@@ -86,6 +87,9 @@ export function appNavGroups({
     { href: "/agent", label: "Agente", icon: Sparkles },
     { href: "/lab", label: "Laboratorio", icon: FlaskConical }
   );
+  if (canConfigure(role)) {
+    agente.push({ href: "/learning", label: "Aprendizaje", icon: BrainCircuit });
+  }
 
   return [
     { title: "Trabajo", items: trabajo },

@@ -29,6 +29,12 @@ repositorio; no depende de herramientas de asistentes.
 - Cada entrada nueva debe explicar el disparador, la acción automática, cuándo
   guardar silencio o pasar a atención humana y la versión/fecha del cambio.
   Mantén también el historial de cambios del documento.
+- El análisis de aprendizaje diario solo recibe evidencia anonimizada de chats
+  individuales del día anterior; nunca grupos ni el historial completo. Las
+  reglas propuestas no gobiernan al agente hasta la aprobación del propietario
+  o administrador y no pueden superar las ramas fijas de soporte, pagos,
+  revendedores o catálogo. Toda activación aprobada se registra en el documento
+  canónico dentro del mismo cambio.
 
 ## Stack
 
@@ -110,6 +116,7 @@ Apagada, cada superficie responde 404 (no 403). La única guía operativa vigent
 | `inbox/` | Ingesta idempotente, identidad del contacto, envío con guardas, ventana de servicio (la duración es del canal), tope de mensajes del canal, estados monotónicos. 026 — eliminar una conversación (hilo o contacto): lo que las cascadas no hacen (adjuntos, ficha, cita por venir) | `ingest.ts`, `send.ts`, `identity.ts`, `webhook.ts`, `window.ts`, `outbound-cap.ts`, `eliminar.ts` |
 | `instagram/` | Adaptador del canal de Instagram (Meta o Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `lab/` | Laboratorio: corrida en segundo plano con personas guionadas que le escriben al cerebro conectado por el despacho (sin despacho, 409 `sin_cerebro`) y juez LLM con la llave de Ajustes → IA; conversaciones `is_test` | `runner.ts`, `personas.ts`, `judge.ts` |
+| `conversation-learning/` | Análisis diario incremental del día anterior en America/Bogota: selecciona conversaciones individuales de WhatsApp con intervención humana, anonimiza evidencia, limita el consumo de IA, guarda propuestas pendientes y publica al bot solo reglas aprobadas | `service.ts`, `worker.ts` |
 | `leads/` | Única puerta que escribe `lead.stage_id` (con bitácora) y prioridad del lead | `stage-history.ts`, `priority.ts` |
 | `messenger/` | Adaptador del canal de Messenger (Meta o Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |
 | `tiktok/` | 022 — Adaptador del canal de TikTok (solo Zernio), tras `CHANNELS` | `ingest.ts`, `send.ts`, `credentials.ts` |

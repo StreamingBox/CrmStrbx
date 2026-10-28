@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.47 — Aprendizaje diario supervisado de conversaciones
+
+- Se agrega **Agente → Aprendizaje** para analizar una vez al día los chats individuales de WhatsApp del día anterior con intervención humana; grupos, pruebas, revendedores y contactos personales quedan fuera.
+- Los ejemplos se anonimizan y el análisis se limita a 12 conversaciones y 750 tokens de salida. Las reglas quedan como propuestas y no cambian respuestas hasta que el dueño las aprueba.
+- Las reglas aprobadas se aplican mediante coincidencias de frases y respuestas rápidas guardadas, conservando prioridad para soporte y el árbol comercial fijo.
+- Se añaden índices de fecha para leer mensajes del día sin escanear de nuevo el historial sincronizado.
+
 ## 1.10.46 — Activar y reactivar soporte desde el chat
 
 - El botón de soporte ya no queda deshabilitado cuando la conversación está en atención humana.

@@ -48,6 +48,10 @@ export async function chatJson<T>(
     model?: string;
     judge?: boolean;
     timeoutMs?: number;
+    /** Para tareas de fondo con presupuesto estricto. */
+    maxOutputTokens?: number;
+    /** Permite evitar reintentos facturables en análisis por lotes. */
+    maxAttempts?: number;
     /**
      * De quién es la configuración con la que se paga esta llamada. Sin ella
      * solo cuenta el entorno: no hay fila que consultar ni que pausar.
@@ -75,7 +79,8 @@ export async function chatJson<T>(
   }
 
   let lastDetail = "";
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  const maxAttempts = Math.max(1, Math.min(opts?.maxAttempts ?? MAX_ATTEMPTS, MAX_ATTEMPTS));
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const attemptMessages: ChatMessage[] =
       attempt === 1
         ? messages
@@ -92,7 +97,8 @@ export async function chatJson<T>(
         provider,
         model,
         attemptMessages,
-        opts?.timeoutMs
+        opts?.timeoutMs,
+        opts?.maxOutputTokens
       );
       const extracted = extractJson(raw);
       if (extracted === null) {
@@ -131,7 +137,7 @@ export async function chatJson<T>(
         ).catch(() => false);
         if (pausada) break;
       }
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < maxAttempts) {
         await sleep(RETRY_DELAY_MS * attempt);
       }
     }
@@ -161,7 +167,8 @@ async function callProvider(
   provider: AiProvider,
   model: string,
   messages: ChatMessage[],
-  timeoutMs = 60_000
+  timeoutMs = 60_000,
+  maxOutputTokens?: number
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -185,8 +192,12 @@ async function callProvider(
       },
       body: JSON.stringify(
         esClaude
-          ? { model, max_tokens: 4096, ...converted }
-          : { model, messages }
+          ? { model, max_tokens: maxOutputTokens ?? 4096, ...converted }
+          : {
+              model,
+              messages,
+              ...(maxOutputTokens ? { max_tokens: maxOutputTokens } : {}),
+            }
       ),
       signal: controller.signal,
       }

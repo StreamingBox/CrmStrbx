@@ -21,6 +21,7 @@ const largeTextColumns = new Set([
   "body",
   "content",
   "error",
+  "explanation",
   "escalation_rules",
   "fetch_error",
   "greeting",
@@ -36,6 +37,7 @@ const largeTextColumns = new Set([
   "reply_to_text",
   "source_url",
   "status_reason",
+  "summary",
   "text",
   "user_agent",
   "webhook_secret",
@@ -774,6 +776,10 @@ export const message = mysqlTable(
       t.conversationId,
       t.createdAt
     ),
+    // Lectura incremental del día anterior; `wa_timestamp` evita volver a
+    // analizar mensajes históricos que WhatsApp sincronice hoy.
+    index("message_org_created_idx").on(t.organizationId, t.createdAt),
+    index("message_org_wa_ts_idx").on(t.organizationId, t.waTimestamp),
   ]
 );
 
@@ -1089,6 +1095,67 @@ export const quickReply = mysqlTable(
       t.shortcut
     ),
     index("quick_reply_org_created_idx").on(t.organizationId, t.createdAt),
+  ]
+);
+
+/** Análisis diario incremental de chats individuales con intervención humana. */
+export const conversationLearningRun = mysqlTable(
+  "conversation_learning_run",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Fecha civil de America/Bogota, clave de idempotencia del proceso. */
+    localDate: varchar("local_date", { length: 10 }).notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] })
+      .notNull()
+      .default("running"),
+    eligibleConversations: integer("eligible_conversations").notNull().default(0),
+    analyzedConversations: integer("analyzed_conversations").notNull().default(0),
+    proposedRules: integer("proposed_rules").notNull().default(0),
+    summary: text("summary"),
+    error: text("error"),
+    startedAt: timestamp("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    finishedAt: timestamp("finished_at"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("conversation_learning_org_day_uq").on(t.organizationId, t.localDate),
+    index("conversation_learning_org_started_idx").on(t.organizationId, t.startedAt),
+  ]
+);
+
+/** Una propuesta solo cambia el comportamiento comercial después de aprobarse. */
+export const conversationLearningRule = mysqlTable(
+  "conversation_learning_rule",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    runId: text("run_id")
+      .notNull()
+      .references(() => conversationLearningRun.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "approved", "rejected"] })
+      .notNull()
+      .default("pending"),
+    action: text("action", { enum: ["handoff", "quick_reply"] }).notNull(),
+    triggerPhrases: jsonb("trigger_phrases").$type<string[]>().notNull(),
+    quickReplyShortcut: text("quick_reply_shortcut"),
+    explanation: text("explanation").notNull(),
+    /** Evidencia redactada; no guarda IDs, nombres, teléfonos ni transcripciones. */
+    examples: jsonb("examples")
+      .$type<Array<{ customer: string; owner: string }>>()
+      .notNull(),
+    reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("conversation_learning_rule_org_status_idx").on(t.organizationId, t.status),
+    index("conversation_learning_rule_run_idx").on(t.runId),
   ]
 );
 

@@ -32,13 +32,20 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  */
 export type BotLlm = { path: string; model: string } | null;
 export type BotQuickReply = { shortcut: string; body: string };
+export type BotLearningRule = {
+  triggerPhrases: string[];
+  action: "handoff" | "quick_reply";
+  quickReplyShortcut: string | null;
+};
 
-function respuestasDelFlujoComercial(items: BotQuickReply[]): BotQuickReply[] {
+function respuestasDelFlujoComercial(
+  items: BotQuickReply[],
+  learnedShortcuts: Set<string> = new Set(),
+): BotQuickReply[] {
   return items.filter(({ shortcut }) => {
     const normalized = normalizeQuickReplyShortcut(shortcut);
-    return /netflix|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple|iptv|canva|capcut|chatgpt|notion|directv|gemini|proceso|pago|nequi/.test(
-      normalized,
-    );
+    return learnedShortcuts.has(normalized)
+      || /netflix|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple|iptv|canva|capcut|chatgpt|notion|directv|gemini|proceso|pago|nequi/.test(normalized);
   });
 }
 
@@ -46,9 +53,15 @@ export function serializeBotProfile(
   profile: AgentProfile,
   kb: KbEntry[],
   llm: BotLlm = null,
-  quickReplies: BotQuickReply[] = []
+  quickReplies: BotQuickReply[] = [],
+  learningRules: BotLearningRule[] = []
 ) {
   const role = rolDe(profile.role);
+  const learnedShortcuts = new Set(
+    learningRules
+      .filter((rule) => rule.action === "quick_reply" && rule.quickReplyShortcut)
+      .map((rule) => normalizeQuickReplyShortcut(rule.quickReplyShortcut ?? "")),
+  );
   const savedInstructions = profile.instructions?.trim() ?? "";
   // El perfil puede llevar meses guardado en la BD. Incluir estas reglas al
   // serializar aplica los cambios comerciales sin exigir recargar el preset.
@@ -82,8 +95,12 @@ export function serializeBotProfile(
     // agregan al prompt ni se consumen como tokens del modelo.
     quickReplies:
       role.clave === "asistente_comercial"
-        ? respuestasDelFlujoComercial(quickReplies)
+        ? respuestasDelFlujoComercial(quickReplies, learnedShortcuts)
         : [],
+    // Reglas aprendidas se aplican en la guarda determinista, no se agregan
+    // al prompt de IA ni consumen tokens en conversaciones.
+    learningRules:
+      role.clave === "asistente_comercial" ? learningRules.slice(0, 100) : [],
     llm,
   };
 }

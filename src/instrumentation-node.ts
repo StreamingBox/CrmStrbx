@@ -7,6 +7,7 @@ import { cifrarSecretosEnClaro } from "@/server/zernio/secreto-guardado";
 import { googleContactsEnabled } from "@/server/google-contacts/flag";
 import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync";
 import { startSalesReminderWorker } from "@/server/sales-reminders/worker";
+import { startConversationLearningWorker } from "@/server/conversation-learning/worker";
 export { startMarketplaceGreetingWorker } from "@/server/marketplace-greeting/worker";
 export { resumeWhatsappOnBoot } from "@/server/whatsapp-web/boot";
 
@@ -151,4 +152,9 @@ export function startGoogleContactsSyncWorker(): void {
 /** 058 — Automatiza los recordatorios de vencimiento asociados a ventas. */
 export function startSalesReminderWorkerIfEnabled(): void {
   startSalesReminderWorker();
+}
+
+/** 059 — Análisis incremental diario de conversaciones, solo chats individuales. */
+export function startDailyConversationLearningWorker(): void {
+  startConversationLearningWorker();
 }

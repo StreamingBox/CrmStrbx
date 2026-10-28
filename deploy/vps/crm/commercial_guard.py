@@ -55,6 +55,9 @@ SUPPORT_ISSUE = re.compile(
     r"me\s+(?:saca|desconecto|desconecta|expulsa|echo|echa)(?:\s+(?:de|del))?|"
     r"me\s+(?:volvio|vuelve)\s+a\s+(?:sacar|expulsar))\b"
 )
+ACCOUNT_SUPPORT_REQUEST = re.compile(
+    r"\b(?:id de cuenta|necesito ayuda con mi cuenta)\b"
+)
 DECLINES_PURCHASE = re.compile(
     r"\bno\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)\b"
 )
@@ -215,6 +218,43 @@ def _same_message(left: str, right: str | None) -> bool:
     return bool(right and _normalized(left) == _normalized(right))
 
 
+def _learned_reply(profile, text: str):
+    """Aplica solo una regla exacta aprobada; jamás genera texto nuevo."""
+    normalized_text = _normalized(text)
+    entries = _quick_replies(profile)
+    rules = getattr(profile, "learning_rules", []) or []
+    reserved = re.compile(
+        r"\b(?:netflix|disney|prime|amazon|spotify|hbo|max|paramount|"
+        r"nequi|daviplata|pago|pagos|soporte|ayuda|cuenta|contrasena|"
+        r"clave|codigo|entrar|ingresar|error|revendedor)\b"
+    )
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        triggers = rule.get("triggerPhrases")
+        action = rule.get("action")
+        shortcut = rule.get("quickReplyShortcut")
+        if action not in {"handoff", "quick_reply"} or not isinstance(triggers, list):
+            continue
+        for trigger in triggers[:5]:
+            if not isinstance(trigger, str):
+                continue
+            phrase = _normalized(trigger)
+            if len(phrase.split()) < 2 or reserved.search(phrase):
+                continue
+            if f" {phrase} " not in f" {normalized_text} ":
+                continue
+            if action == "handoff":
+                return (None, True)
+            if not isinstance(shortcut, str):
+                continue
+            key = _normalized(shortcut.lstrip("/"))
+            bodies = [body for candidate, body in entries if candidate == key]
+            if len(bodies) == 1:
+                return (bodies[0].strip(), False)
+    return None
+
+
 def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None):
     """Devuelve (texto, handoff) en el piloto; None deja el flujo normal.
 
@@ -246,7 +286,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     last = _last_assistant(history)
     normalized_text = _normalized(text)
     # Una consulta de acceso/funcionamiento nunca se trata como intención de compra.
-    if SUPPORT_ISSUE.search(normalized_text) or DECLINES_PURCHASE.search(normalized_text):
+    if (SUPPORT_ISSUE.search(normalized_text)
+            or ACCOUNT_SUPPORT_REQUEST.search(normalized_text)
+            or DECLINES_PURCHASE.search(normalized_text)):
         return (None, True)
 
     commercial_step = _last_commercial_step(profile, history)
@@ -287,6 +329,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
     if commercial_step == "process":
         return (None, True)
+
+    learned = _learned_reply(profile, text)
+    if learned is not None:
+        return learned
 
     if platform_was_requested and _user_messages_after_last_assistant(history) <= 1:
         # Plataforma nueva o respuesta ambigua: el dueño puede intervenir sin inventar oferta.
