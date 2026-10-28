@@ -10,10 +10,53 @@ GREETINGS = re.compile(
     r"sigue estando disponible|sigue disponible|aun esta disponible|"
     r"todavia esta disponible|esta disponible)\s*)+"
 )
-NETFLIX = re.compile(r"\bnetflix\b")
-OTHER_PLATFORM = re.compile(
-    r"\b(?:spotify|prime|amazon|disney|hbo|max|paramount|crunchyroll|youtube|"
-    r"apple tv|iptv|canva|capcut|chatgpt|notion|directv|directv go)\b"
+PLATFORM_CATALOG = {
+    "netflix": (("netflix",), ("netflix", "respuesta netflix", "precio netflix", "info netflix")),
+    "disney": (
+        ("disney plus", "disney"),
+        ("disney", "disney plus", "respuesta disney", "precio disney", "info disney"),
+    ),
+    "prime": (
+        ("amazon prime video", "prime video", "amazon prime", "prime"),
+        ("prime", "prime video", "amazon prime", "amazon prime video", "respuesta prime", "precio prime", "info prime"),
+    ),
+    "spotify": (("spotify",), ("spotify", "respuesta spotify", "precio spotify", "info spotify")),
+    "max": (
+        ("hbo max", "hbo", "max"),
+        ("hbo max", "hbo", "max", "respuesta max", "precio max", "info max"),
+    ),
+    "paramount": (
+        ("paramount plus", "paramount"),
+        ("paramount", "paramount plus", "respuesta paramount", "precio paramount", "info paramount"),
+    ),
+    "crunchyroll": (("crunchyroll",), ("crunchyroll",)),
+    "youtube": (("youtube music", "youtube"), ("youtube", "youtube music")),
+    "apple_tv": (("apple tv",), ("apple tv", "appletv")),
+    "iptv": (("iptv",), ("iptv",)),
+    "canva": (("canva",), ("canva",)),
+    "capcut": (("capcut",), ("capcut",)),
+    "chatgpt": (("chatgpt",), ("chatgpt",)),
+    "notion": (("notion",), ("notion",)),
+    "directv": (("directv go", "directv"), ("directv go", "directv", "directv con win")),
+    "gemini": (("google gemini", "gemini"), ("gemini", "link gemini")),
+}
+SUPPORT_ISSUE = re.compile(
+    r"\b(?:no puedo entrar|no puedo dentrar|no puedo dentral|no pude entrar|"
+    r"no pude dentrar|no puedo ingresar|no me deja entrar|"
+    r"no me deja ingresar|no puedo acceder|no pude acceder|no funciona|no sirve|"
+    r"no abre|no carga|me sale error|me aparece error|me pide (?:un )?codigo|"
+    r"me saco|me expulso|contrasena incorrecta|clave incorrecta|olvide la contrasena)\b"
+)
+DECLINES_PURCHASE = re.compile(
+    r"\bno\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)\b"
+)
+POSITIVE_CONFIRMATION = re.compile(
+    r"^(?:si|claro|dale|listo|perfecto|ok|okay|de acuerdo|acepto|hagale|"
+    r"de una|me interesa|si me interesa|lo quiero|quiero comprar)"
+    r"(?: por favor)?[.!?]*$"
+)
+PURCHASE_INTENT = re.compile(
+    r"\b(?:si|cuando)\s+(?:te\s+)?(?:envio|mando|pago|consigno)\b"
 )
 INTEREST = re.compile(
     r"\b(?:me interesa|estoy interesad[oa]|si me interesa|quiero comprar|"
@@ -31,7 +74,9 @@ PAYMENT_REQUEST = re.compile(
     r"metodo de pago|metodos de pago|datos de pago|como pago|donde pago|"
     r"regalame el pago|regalame el nequi|mandame el nequi|pasame el nequi|"
     r"envia(?:me)? el nequi|envia(?:me)? los medios de pago|"
-    r"dame los medios de pago)\b"
+    r"dame los medios de pago|pasar el nequi|pasar nequi|comparteme el nequi|"
+    r"me puedes pasar el nequi|me puedes regalar el nequi|numero de nequi|"
+    r"numero para pagar|a donde te pago)\b"
 )
 
 
@@ -81,12 +126,20 @@ def _quick_replies(profile):
 
 def _find_reply(profile, kind: str, text: str = ""):
     entries = _quick_replies(profile)
-    if kind == "netflix":
-        exact_names = {"netflix", "respuesta netflix", "precio netflix", "info netflix"}
+    if kind in PLATFORM_CATALOG:
+        _, aliases = PLATFORM_CATALOG[kind]
+        primary = [body for shortcut, body in entries if shortcut == kind]
+        if primary:
+            return primary[0].strip() if len(primary) == 1 else None
+        exact_names = set(aliases)
+        for alias in aliases:
+            exact_names.update({f"respuesta {alias}", f"precio {alias}", f"info {alias}"})
         exact = [body for shortcut, body in entries if shortcut in exact_names]
         candidates = exact or [
-            body for shortcut, body in entries
-            if "netflix" in shortcut and not any(word in shortcut for word in ("proceso", "pago", "nequi"))
+            body
+            for shortcut, body in entries
+            if any(alias in shortcut for alias in aliases)
+            and not any(word in shortcut for word in ("proceso", "pago", "nequi"))
         ]
     elif kind == "proceso":
         names = {"proceso", "proceso de compra"}
@@ -111,6 +164,42 @@ def _find_reply(profile, kind: str, text: str = ""):
             ]
     # No elegir una plantilla al azar cuando hay varias respuestas candidatas.
     return candidates[0].strip() if len(candidates) == 1 else None
+
+
+def _platforms_in_text(text: str):
+    normalized = _normalized(text)
+    matches = []
+    for key, (aliases, _) in PLATFORM_CATALOG.items():
+        if any(re.search(rf"\b{re.escape(alias)}\b", normalized) for alias in aliases):
+            matches.append(key)
+    return matches
+
+
+def _last_commercial_step(profile, history):
+    if not history:
+        return None
+    platform_replies = {
+        key: _find_reply(profile, key) for key in PLATFORM_CATALOG
+    }
+    process_reply = _find_reply(profile, "proceso")
+    for item in reversed(history):
+        if _history_value(item, "role") != "assistant":
+            continue
+        content = str(_history_value(item, "content") or "")
+        if _same_message(content, process_reply):
+            return "process"
+        if any(_same_message(content, reply) for reply in platform_replies.values() if reply):
+            return "platform"
+    return None
+
+
+def _shows_interest(text: str) -> bool:
+    normalized = _normalized(text).strip()
+    return bool(
+        INTEREST.search(normalized)
+        or POSITIVE_CONFIRMATION.fullmatch(normalized)
+        or PURCHASE_INTENT.search(normalized)
+    )
 
 
 def _same_message(left: str, right: str | None) -> bool:
@@ -146,18 +235,18 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (greeting, False)
 
     last = _last_assistant(history)
-    netflix_reply = _find_reply(profile, "netflix")
-    process_reply = _find_reply(profile, "proceso")
-    last_is_netflix = _same_message(last, netflix_reply)
-    last_is_process = _same_message(last, process_reply)
-
     normalized_text = _normalized(text)
+    # Una consulta de acceso/funcionamiento nunca se trata como intención de compra.
+    if SUPPORT_ISSUE.search(normalized_text) or DECLINES_PURCHASE.search(normalized_text):
+        return (None, True)
+
+    commercial_step = _last_commercial_step(profile, history)
     requests_payment = (
         PAYMENT_REQUEST.search(normalized_text)
         or DAVIPLATA_PAYMENT_INTENT.search(normalized_text)
     )
     if requests_payment and not PAID.search(normalized_text):
-        if last_is_netflix or last_is_process:
+        if commercial_step in {"platform", "process"}:
             payment_reply = (
                 _find_reply(profile, "nequi") or _find_reply(profile, "pago")
                 if "nequi" in _normalized(text)
@@ -166,32 +255,32 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (payment_reply, True)
         return (None, True)
 
-    if last_is_netflix:
-        if INTEREST.search(_normalized(text)):
-            return (process_reply, process_reply is None)
-        return (None, True)
+    if commercial_step == "platform" and _shows_interest(normalized_text):
+        process_reply = _find_reply(profile, "proceso")
+        return (process_reply, process_reply is None)
+    if commercial_step == "process" and _shows_interest(normalized_text):
+        # Confirmación del proceso: esperar la solicitud de medio de pago.
+        return (None, False)
 
     platform_was_requested = "plataforma" in _normalized(last) and any(
         word in _normalized(last) for word in ("interes", "buscas", "buscando")
     )
-    refuses_netflix = re.search(r"\bno\s+(?:quiero|busco|me interesa|es)\s+netflix\b", normalized_text)
-    if (
-        (platform_was_requested or not greeted)
-        and NETFLIX.search(normalized_text)
-        and not OTHER_PLATFORM.search(normalized_text)
-        and not refuses_netflix
-    ):
-        return (netflix_reply, netflix_reply is None)
+    platforms = _platforms_in_text(normalized_text)
+    if len(platforms) == 1:
+        platform_reply = _find_reply(profile, platforms[0])
+        if platform_reply:
+            return (platform_reply, False)
+        return (None, True)
+    if len(platforms) > 1:
+        return (None, True)
 
-    # Una respuesta que no se reconoce (por ejemplo, una errata como
-    # «metflix») queda en silencio y permite una corrección del cliente.
-    # Una plataforma conocida distinta de Netflix sí pasa al dueño de inmediato.
-    if (
-        platform_was_requested
-        and not OTHER_PLATFORM.search(normalized_text)
-        and not refuses_netflix
-        and _user_messages_after_last_assistant(history) <= 1
-    ):
+    if commercial_step == "platform":
+        return (None, True)
+    if commercial_step == "process":
+        return (None, True)
+
+    if platform_was_requested and _user_messages_after_last_assistant(history) <= 1:
+        # Plataforma nueva o respuesta ambigua: el dueño puede intervenir sin inventar oferta.
         return (None, False)
 
     return (None, True)

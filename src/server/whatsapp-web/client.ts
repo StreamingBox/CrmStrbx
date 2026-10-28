@@ -87,6 +87,13 @@ type Runtime = {
   crmOutboundIds: Set<string>;
   crmEditIds: Set<string>;
   pendingSends: Set<Promise<string>>;
+  healthCheckTimer: ReturnType<typeof setInterval> | null;
+  startupTimer: ReturnType<typeof setTimeout> | null;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  reconnectAttempts: number;
+  readySetupClient: Client | null;
+  healthCheckInProgress: boolean;
+  initialSyncClient: Client | null;
   /** WhatsApp Web puede mostrar el mismo contacto como teléfono o como LID. */
   webChatIdsByPhone: Map<string, string>;
 };
@@ -156,12 +163,137 @@ function runtime(accountId: string): Runtime {
       crmOutboundIds: new Set(),
       crmEditIds: new Set(),
       pendingSends: new Set(),
+      healthCheckTimer: null,
+      startupTimer: null,
+      reconnectTimer: null,
+      reconnectAttempts: 0,
+      readySetupClient: null,
+      healthCheckInProgress: false,
+      initialSyncClient: null,
       webChatIdsByPhone: new Map(),
     };
     sessions.set(accountId, current);
   }
   current.crmEditIds ??= new Set();
+  current.healthCheckTimer ??= null;
+  current.startupTimer ??= null;
+  current.reconnectTimer ??= null;
+  current.reconnectAttempts ??= 0;
+  current.readySetupClient ??= null;
+  current.healthCheckInProgress ??= false;
+  current.initialSyncClient ??= null;
   return current;
+}
+
+let whatsappInitialSyncQueue: Promise<void> = Promise.resolve();
+
+function clearWhatsappRuntimeTimers(current: Runtime) {
+  if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+  if (current.startupTimer) clearTimeout(current.startupTimer);
+  if (current.reconnectTimer) clearTimeout(current.reconnectTimer);
+  current.healthCheckTimer = null;
+  current.startupTimer = null;
+  current.reconnectTimer = null;
+  current.healthCheckInProgress = false;
+}
+
+function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: string) {
+  if (current.client !== client || !current.autoStart || !current.organizationId) return;
+
+  if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+  current.healthCheckTimer = null;
+  if (current.startupTimer) clearTimeout(current.startupTimer);
+  current.startupTimer = null;
+  if (current.startupTimer) clearTimeout(current.startupTimer);
+  current.startupTimer = null;
+  current.client = null;
+  current.readySetupClient = null;
+  current.initialSyncClient = null;
+  current.state = "disconnected";
+  current.qrDataUrl = null;
+  current.error = reason;
+  void client.destroy().catch(() => {});
+  if (current.reconnectTimer) return;
+
+  const delayMs = Math.min(60_000, 3_000 * 2 ** Math.min(current.reconnectAttempts, 4));
+  current.reconnectAttempts += 1;
+  const accountId = current.accountId;
+  const organizationId = current.organizationId;
+  console.warn("[whatsapp-web] reintento automático programado", {
+    accountId,
+    delaySeconds: Math.round(delayMs / 1000),
+    reason,
+  });
+  current.reconnectTimer = setTimeout(() => {
+    current.reconnectTimer = null;
+    if (!current.autoStart || current.organizationId !== organizationId || current.client) return;
+    void startWhatsappWeb(organizationId, accountId).catch((error: unknown) => {
+      current.error = errorMessage(error);
+      console.error("[whatsapp-web] falló el reintento automático", { accountId, error: current.error });
+    });
+  }, delayMs);
+}
+
+function startWhatsappHealthCheck(current: Runtime, client: Client) {
+  if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+  current.healthCheckTimer = setInterval(() => {
+    if (current.client !== client || current.state !== "ready" || current.healthCheckInProgress) return;
+    current.healthCheckInProgress = true;
+    void (async () => {
+      const browserClient = client as Client & {
+        pupBrowser?: { isConnected?: () => boolean };
+        pupPage?: { isClosed?: () => boolean };
+      };
+      if (browserClient.pupBrowser?.isConnected?.() === false) {
+        scheduleWhatsappReconnect(current, client, "Chromium se cerró inesperadamente");
+        return;
+      }
+      if (browserClient.pupPage?.isClosed?.() === true) {
+        scheduleWhatsappReconnect(current, client, "La página de WhatsApp Web se cerró inesperadamente");
+        return;
+      }
+      const state = await client.getState();
+      if (state !== "CONNECTED") {
+        const detail = `WhatsApp Web dejó de estar conectado (${String(state)})`;
+        if (/UNPAIRED|LOGOUT|AUTH_FAILURE/i.test(String(state))) {
+          if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+          current.healthCheckTimer = null;
+          current.client = null;
+          current.state = "auth_failure";
+          current.error = detail;
+          current.readySetupClient = null;
+          void client.destroy().catch(() => {});
+        } else {
+          scheduleWhatsappReconnect(current, client, detail);
+        }
+      }
+    })().catch((error: unknown) => {
+      scheduleWhatsappReconnect(current, client, `Falló la comprobación de WhatsApp Web: ${errorMessage(error)}`);
+    }).finally(() => {
+      current.healthCheckInProgress = false;
+    });
+  }, 30_000);
+}
+
+function queueInitialWhatsappSync(current: Runtime, client: Client, accountId: string) {
+  if (current.initialSyncClient === client) return;
+  current.initialSyncClient = client;
+  const sync = async () => {
+    if (current.client !== client || current.state !== "ready") return;
+    const chats = await client.getChats();
+    if (current.client !== client) return;
+    await syncWhatsappWebGroups(current, client, chats).catch((error: unknown) => {
+      console.warn("[whatsapp-web] no se pudieron sincronizar los grupos", { accountId, error: errorMessage(error) });
+    });
+    await syncWhatsappWebUnreadCounts(current, client, chats).catch((error: unknown) => {
+      console.warn("[whatsapp-web] no se pudieron sincronizar los no leídos", { accountId, error: errorMessage(error) });
+    });
+    if (current.client === client) await syncWhatsappWebProfilePictures(current, client, chats);
+  };
+  const queued = whatsappInitialSyncQueue.then(sync, sync);
+  whatsappInitialSyncQueue = queued.catch((error: unknown) => {
+    console.warn("[whatsapp-web] no se pudo completar la revisión inicial", { accountId, error: errorMessage(error) });
+  });
 }
 
 export function whatsappWebEnabled(): boolean {
@@ -517,6 +649,12 @@ export async function startWhatsappWeb(
   if (current.client && ["starting", "qr", "ready"].includes(current.state)) {
     return whatsappWebSnapshot(accountId);
   }
+  if (current.reconnectTimer) clearTimeout(current.reconnectTimer);
+  current.reconnectTimer = null;
+  if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+  current.healthCheckTimer = null;
+  if (current.startupTimer) clearTimeout(current.startupTimer);
+  current.startupTimer = null;
 
   // Tras un auth_failure puede quedar un navegador viejo en memoria. Ciérralo
   // antes de crear la siguiente sesión para que el operador pueda regenerar
@@ -534,6 +672,8 @@ export async function startWhatsappWeb(
   current.state = "starting";
   current.qrDataUrl = null;
   current.error = null;
+  current.readySetupClient = null;
+  current.initialSyncClient = null;
 
   const executablePath = env.PUPPETEER_EXECUTABLE_PATH;
   const client = new Client({
@@ -570,6 +710,11 @@ export async function startWhatsappWeb(
     qrMaxRetries: 0,
   });
   current.client = client;
+  current.startupTimer = setTimeout(() => {
+    if (current.client === client && current.state === "starting") {
+      scheduleWhatsappReconnect(current, client, "WhatsApp Web no terminó de iniciar en 60 segundos");
+    }
+  }, 60_000);
 
   client.on("qr", (qr) => {
     if (current.client !== client) return;
@@ -577,6 +722,8 @@ export async function startWhatsappWeb(
     void QRCode.toDataURL(qr, { margin: 2, width: 320 })
       .then((dataUrl) => {
         if (current.client !== client) return;
+        if (current.startupTimer) clearTimeout(current.startupTimer);
+        current.startupTimer = null;
         current.qrDataUrl = dataUrl;
         current.state = "qr";
       })
@@ -598,6 +745,8 @@ export async function startWhatsappWeb(
   });
   client.on("ready", () => {
     if (current.client !== client) return;
+    if (current.readySetupClient === client) return;
+    current.readySetupClient = client;
     void installWebCompatibility(client).then(() => {
       if (current.client !== client) return;
       console.info("[whatsapp-web] sesión lista, compatibilidad de IDs instalada");
@@ -610,30 +759,19 @@ export async function startWhatsappWeb(
       }).then(() => {
         if (current.client !== client) return;
         current.state = "ready";
+        if (current.startupTimer) clearTimeout(current.startupTimer);
+        current.startupTimer = null;
+        current.reconnectAttempts = 0;
+        startWhatsappHealthCheck(current, client);
         void import("@/server/whatsapp/stickers")
           .then(({ retryWhatsappStickers }) => retryWhatsappStickers(organizationId, accountId))
           .catch(() => console.warn("[whatsapp-web] no se pudieron recuperar los stickers pendientes"));
-        void (async () => {
-          const chats = await client.getChats();
-          await syncWhatsappWebGroups(current, client, chats).catch((error: unknown) => {
-            console.warn(
-              `[whatsapp-web] no se pudieron sincronizar los grupos de ${accountId}:`,
-              error instanceof Error ? error.message : error
-            );
-          });
-          await syncWhatsappWebUnreadCounts(current, client, chats).catch((error: unknown) => {
-            console.warn(
-              `[whatsapp-web] no se pudieron sincronizar los no leídos de ${accountId}:`,
-              error instanceof Error ? error.message : error
-            );
-          });
-          await syncWhatsappWebProfilePictures(current, client, chats);
-        })().catch(() => {
-          console.warn(`[whatsapp-web] no se pudo completar la revisión inicial de ${accountId}`);
-        });
+        queueInitialWhatsappSync(current, client, accountId);
       });
     }).catch((error: unknown) => {
       if (current.client !== client) return;
+      if (current.startupTimer) clearTimeout(current.startupTimer);
+      current.startupTimer = null;
       current.state = "auth_failure";
       current.error = "No se pudo preparar la compatibilidad de WhatsApp Web";
       console.error("[whatsapp-web] fallo preparando IDs de mensajes:", error);
@@ -641,6 +779,10 @@ export async function startWhatsappWeb(
   });
   client.on("auth_failure", (message) => {
     if (current.client !== client) return;
+    if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+    current.healthCheckTimer = null;
+    if (current.startupTimer) clearTimeout(current.startupTimer);
+    current.startupTimer = null;
     console.error(`[whatsapp-web] fallo de autenticación: ${message || "sin detalle"}`);
     current.state = "auth_failure";
     current.error = message || "WhatsApp rechazó la sesión vinculada";
@@ -648,12 +790,22 @@ export async function startWhatsappWeb(
   });
   client.on("disconnected", (reason) => {
     if (current.client !== client) return;
-    console.warn(`[whatsapp-web] sesión desconectada: ${reason || "sin detalle"}`);
-    current.state = "disconnected";
-    current.error = reason || "WhatsApp Web desconectó la sesión";
-    current.qrDataUrl = null;
-    current.client = null;
-    void client.destroy().catch(() => {});
+    const detail = String(reason || "WhatsApp Web desconectó la sesión");
+    console.warn("[whatsapp-web] sesión desconectada", { accountId, reason: detail });
+    if (/LOGOUT|UNPAIRED|TOS_BLOCK|DEPRECATED_VERSION|MISMATCH|AUTH_FAILURE/i.test(detail)) {
+      if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+      current.healthCheckTimer = null;
+      current.state = "auth_failure";
+      current.error = detail;
+      current.qrDataUrl = null;
+      if (current.startupTimer) clearTimeout(current.startupTimer);
+      current.startupTimer = null;
+      current.client = null;
+      current.readySetupClient = null;
+      void client.destroy().catch(() => {});
+      return;
+    }
+    scheduleWhatsappReconnect(current, client, detail);
   });
   client.on("message", (message) => {
     if (current.client !== client) return;
@@ -767,11 +919,8 @@ export async function startWhatsappWeb(
     .then(() => recoverReadyState(client, current))
     .catch((error: unknown) => {
       if (current.client !== client) return;
-      current.state = "disconnected";
-      current.error = errorMessage(error);
-      current.qrDataUrl = null;
-      current.client = null;
       console.error("[whatsapp-web] no se pudo iniciar Chromium:", error);
+      scheduleWhatsappReconnect(current, client, errorMessage(error));
     });
 
   return whatsappWebSnapshot(accountId);
@@ -804,8 +953,10 @@ async function recoverReadyState(client: Client, current: Runtime): Promise<void
 
   if (current.client !== client) return;
   if ((current.state as WhatsappWebState) === "ready") return;
+  if (current.readySetupClient === client) return;
   current.error = "WhatsApp Web está conectado, pero no terminó de inicializarse. Recarga para reintentar.";
   console.warn("[whatsapp-web] socket CONNECTED pero no se recibió el evento ready");
+  scheduleWhatsappReconnect(current, client, current.error);
 }
 
 export async function stopWhatsappWeb(
@@ -814,6 +965,7 @@ export async function stopWhatsappWeb(
 ): Promise<void> {
   const current = runtime(accountId);
   const client = current.client;
+  clearWhatsappRuntimeTimers(current);
   current.client = null;
   current.qrDataUrl = null;
   current.state = "disconnected";
@@ -826,6 +978,9 @@ export async function stopWhatsappWeb(
   current.crmEditIds.clear();
   current.pendingSends.clear();
   current.webChatIdsByPhone.clear();
+  current.readySetupClient = null;
+  current.initialSyncClient = null;
+  current.reconnectAttempts = 0;
   if (!client) return;
 
   try {
