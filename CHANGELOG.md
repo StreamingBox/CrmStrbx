@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.35 — Distinguir problemas de acceso como solicitudes de soporte
+
+- Frases como «se salió Disney otra vez», «se volvió a salir» y «me sacó de Netflix» se derivan al dueño sin mandar precios ni respuestas rápidas de venta.
+- La detección de soporte se ejecuta antes del reconocimiento de plataformas.
+
 ## 1.10.34 — Reconocer errores al escribir Netflix
 
 - La respuesta del cliente «Neflix» y otros errores frecuentes se reconocen como Netflix y activan su respuesta rápida guardada.

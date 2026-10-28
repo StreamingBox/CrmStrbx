@@ -61,7 +61,10 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    frecuentes como «neflix» por Netflix. Si falta una plantilla única para esa
    plataforma, no responde y pasa el chat al dueño.
 3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una
-   oferta ni precio y pasa el chat al dueño en silencio.
+   oferta ni precio y pasa el chat al dueño en silencio. Incluye reportes como
+   «se salió Disney otra vez», «se volvió a salir», «Disney se cayó»,
+   «me sacó de Netflix» o «se cerró la sesión», aunque también nombren una
+   plataforma del catálogo.
 4. Si confirma interés tras la oferta con una frase o una confirmación breve
    como «dale», manda `/proceso`.
 5. Si después de una oferta o del proceso pide un medio de pago o dice que va a
