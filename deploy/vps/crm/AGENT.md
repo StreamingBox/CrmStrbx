@@ -48,6 +48,10 @@ otros canales siguen excluidos. El Laboratorio no envía mensajes reales.
 
 ## Flujo automático de ventas
 
+El registro canónico de reglas y ejemplos está en
+[`docs/ARBOL-DECISIONES-CONVERSACIONES.md`](../../../docs/ARBOL-DECISIONES-CONVERSACIONES.md).
+Toda modificación del árbol debe actualizar ese documento en el mismo cambio.
+
 Con la guía comercial cargada, el agente comercial usa las respuestas rápidas
 que ya están guardadas en **Ajustes → Respuestas rápidas**. El perfil del agente
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
