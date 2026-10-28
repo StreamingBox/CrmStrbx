@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.44 — Soporte de cuenta antes que cotización
+
+- Los mensajes que incluyen un ID de cuenta o informan problemas de acceso pasan a soporte en todas las líneas; la IA se pausa y no envía precios ni respuestas rápidas.
+- Se añade una protección antes del envío para impedir respuestas comerciales si el chat ya contiene una solicitud de soporte.
+
 ## 1.10.43 — Reutilizar la sesión al abrir la app
 
 - La APK abre la bandeja, incluso al restaurar una pantalla de login antigua, para reutilizar la cookie recordada y pedir login solo si la sesión expiró.

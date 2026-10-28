@@ -10,6 +10,7 @@ import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
+import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,15 @@ export async function POST(req: Request) {
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
   if (!conv.isTest && !destinoPermitidoParaAutoRespuesta(conv)) {
     return apiError(409, "outside_test_allowlist", "La respuesta automática está limitada a los contactos de prueba configurados");
+  }
+  if (!conv.isTest && conv.aiEnabled && !conv.handoffAt) {
+    const supportHandoff = await pausarPorSoporteDeCuenta({
+      organizationId,
+      conversationId: body.data.conversationId,
+    });
+    if (supportHandoff) {
+      return apiError(409, "ai_paused", "La conversación requiere atención humana por soporte");
+    }
   }
   if (!conv.aiEnabled || conv.handoffAt) {
     return apiError(409, "ai_paused", "La IA está en pausa en esta conversación");

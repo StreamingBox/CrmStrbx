@@ -10,6 +10,7 @@
 
 export const HANDOFF_REASONS = [
   "cliente",
+  "soporte",
   "modelo",
   "error",
   "ventana",

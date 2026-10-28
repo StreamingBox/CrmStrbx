@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.39`
-**Última actualización:** 2026-10-27
+**Estado:** reglas implementadas en producción, versión `1.10.44`
+**Última actualización:** 2026-10-28
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -62,6 +62,15 @@ las posteriores.
 - Esta regla prevalece sobre reconocer el nombre de una plataforma. Mencionar
   Netflix o Disney dentro de un reporte de falla no convierte el mensaje en una
   compra.
+- Una solicitud que incluye **«ID de cuenta»** o **«identificador de cuenta»**,
+  como «Hola, necesito ayuda con mi cuenta. ID de cuenta: 7378. Plataforma:
+  Amazon Prime Video», se considera soporte aunque la plataforma esté en el
+  catálogo. La IA se pausa con motivo `soporte`, no envía precio ni respuesta
+  rápida, y el chat queda para atención humana.
+- También se escala «necesito ayuda con mi cuenta» y los reportes de acceso,
+  códigos o errores ligados a una plataforma. Solo se evalúan mensajes nuevos
+  de clientes individuales, en todas las líneas; la sincronización histórica no
+  dispara la regla.
 - También se deja la conversación para atención humana cuando el cliente
   rechaza explícitamente comprar.
 
@@ -130,5 +139,6 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
 | 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
+| 2026-10-28 | `1.10.44` | Un ID de cuenta o una solicitud de ayuda/acceso asociada a una plataforma pasa a soporte antes de cualquier cotización. La IA se pausa, no responde comercialmente y la sincronización histórica no activa el cambio. |
 | 2026-10-27 | `1.10.35` / `0c19dc4` | Los reportes de acceso como «se salió Disney otra vez» pasan a soporte sin enviar precios; los contactos Revendedor quedan excluidos de todas las respuestas automáticas. |
 | 2026-10-27 | Registro inicial | Se documentan el saludo de Marketplace, las respuestas rápidas por plataforma, el proceso de compra, los medios de pago y las reglas de silencio/escalado que ya estaban implementadas. |
