@@ -49,7 +49,11 @@ SUPPORT_ISSUE = re.compile(
     r"no pude dentrar|no puedo ingresar|no me deja entrar|"
     r"no me deja ingresar|no puedo acceder|no pude acceder|no funciona|no sirve|"
     r"no abre|no carga|me sale error|me aparece error|me pide (?:un )?codigo|"
-    r"me saco|me expulso|contrasena incorrecta|clave incorrecta|olvide la contrasena)\b"
+    r"me saco|me expulso|contrasena incorrecta|clave incorrecta|olvide la contrasena|"
+    r"se\s+(?:(?:volvio|vuelve)\s+a\s+)?(?:salio|sale|salir|cayo|cae)|"
+    r"(?:se|me)\s+(?:cerro|cierra)\s+(?:la\s+)?sesion|"
+    r"me\s+(?:saca|desconecto|desconecta|expulsa|echo|echa)(?:\s+(?:de|del))?|"
+    r"me\s+(?:volvio|vuelve)\s+a\s+(?:sacar|expulsar))\b"
 )
 DECLINES_PURCHASE = re.compile(
     r"\bno\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)\b"

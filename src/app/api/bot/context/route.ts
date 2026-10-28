@@ -130,13 +130,18 @@ export async function GET(req: Request) {
       waIdentity: contact.waIdentity,
       channel: contact.channel,
       phone: contact.phone,
+      // Las conversaciones de revendedores siempre quedan para atención manual.
+      isReseller: contact.isReseller,
       ficha: serializeFicha(contact),
     },
     conversation: {
       id: conversation.id,
       // Una sola verdad para el bot: si hay handoff, la IA está apagada
       // aunque el flag siga en true.
-      aiEnabled: conversation.aiEnabled && !conversation.handoffAt,
+      // También frena al bot cuando el contacto está marcado como revendedor,
+      // aunque el interruptor general o el de la conversación sigan activos.
+      aiEnabled:
+        conversation.aiEnabled && !conversation.handoffAt && !contact.isReseller,
       handoffAt: conversation.handoffAt?.toISOString() ?? null,
       windowOpen: window.open,
       windowRemainingMs: window.remainingMs,
