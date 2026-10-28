@@ -28,6 +28,10 @@ import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
+import {
+  esSolicitudSoporteCuenta,
+  pausarPorSoporteDeCuenta,
+} from "@/server/bot/support-intent";
 
 /** Tipos de contenido soportados; el resto se ignora sin error. */
 const SUPPORTED_TYPES = new Set([
@@ -453,7 +457,6 @@ export async function ingestManualOutboundMessage(input: {
       isGroup: input.identity.isGroup,
     }
   );
-
   const waTimestamp = toDate(input.timestamp);
   const replyTo = await localWhatsappReplySnapshot({
     organizationId: input.organizationId,
@@ -705,6 +708,10 @@ export async function ingestInboundMessage(input: {
       isGroup: input.identity.isGroup,
     }
   );
+  const supportRequest =
+    !input.historicalSync &&
+    !contact.isGroup &&
+    esSolicitudSoporteCuenta(input.text);
 
   // 016/018 — Si el mensaje viene de un anuncio, capturar su origen ANTES del
   // dedup de mensaje: es idempotente por sí mismo (el primer anuncio gana) y
@@ -764,8 +771,23 @@ export async function ingestInboundMessage(input: {
     .limit(1);
   const message = inserted[0];
   if (!message) {
-    await enqueueGreetingForLiveDuplicate({ organizationId, conversationId: conversation.id,
-      waMessageId: input.waMessageId, type: input.type, text: input.text, historicalSync: input.historicalSync });
+    if (supportRequest) {
+      try {
+        await pausarPorSoporteDeCuenta({
+          organizationId,
+          conversationId: conversation.id,
+          inboundText: input.text,
+        });
+      } catch (error) {
+        console.error(
+          `[inbox] no se pudo pausar la IA por solicitud de soporte en ${conversation.id}:`,
+          error instanceof Error ? error.message : error
+        );
+      }
+    } else {
+      await enqueueGreetingForLiveDuplicate({ organizationId, conversationId: conversation.id,
+        waMessageId: input.waMessageId, type: input.type, text: input.text, historicalSync: input.historicalSync });
+    }
     return;
   }
 
@@ -784,6 +806,21 @@ export async function ingestInboundMessage(input: {
       updatedAt: new Date(),
     })
     .where(eq(schema.conversation.id, conversation.id));
+
+  if (supportRequest) {
+    try {
+      await pausarPorSoporteDeCuenta({
+        organizationId,
+        conversationId: conversation.id,
+        inboundText: input.text,
+      });
+    } catch (error) {
+      console.error(
+        `[inbox] no se pudo pausar la IA por solicitud de soporte en ${conversation.id}:`,
+        error instanceof Error ? error.message : error
+      );
+    }
+  }
 
   if (!input.historicalSync) {
     publish(organizationId, {
@@ -836,11 +873,13 @@ export async function ingestInboundMessage(input: {
   }
 
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
-  const greeted = await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,
-    messageId: message.id, type: message.type, text: message.text, historicalSync: input.historicalSync });
+  const greeted = supportRequest
+    ? false
+    : await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,
+        messageId: message.id, type: message.type, text: message.text, historicalSync: input.historicalSync });
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
-  if (!greeted && !input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+  if (!supportRequest && !greeted && !input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
     await despacharAlCerebro(conversation.id, organizationId, message.id);
   }
 }

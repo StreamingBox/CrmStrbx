@@ -5,7 +5,7 @@ import {
 
 const START = "[FLUJO_COMERCIAL_CRM]";
 const END = "[/FLUJO_COMERCIAL_CRM]";
-const RUNTIME_GUARDS = "REGLA PRIORITARIA ANTE DATOS FALTANTES: si no hay una respuesta comercial aprobada que confirme la plataforma, modalidad, tarifa y condición preguntada, responde brevemente que el dueño lo verificará y EJECUTA la herramienta handoff/escalar en ese mismo turno. Decir 'lo consulto' no sustituye el traspaso. No sigas calificando ni preguntes por otras plataformas para postergarlo. No afirmes garantía incluida, múltiples pantallas ni disponibilidad por conocimiento general del producto.";
+const RUNTIME_GUARDS = "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye ID/identificador de cuenta o reporta acceso, código o error de una plataforma, no cotices ni mandes respuestas rápidas comerciales. Ejecuta handoff/escalar y deja el chat para atención humana aunque la plataforma tenga precio configurado. REGLA ANTE DATOS FALTANTES: si no hay una respuesta comercial aprobada que confirme plataforma, modalidad, tarifa y condición, ejecuta handoff/escalar en ese turno; decir 'lo consulto' no sustituye el traspaso. No afirmes garantía, varias pantallas ni disponibilidad sin confirmación.";
 const APPLICATION = [
   "La guía FLUJO-DE-ATENCION-COMERCIAL.md es la política comercial aprobada: consúltala en el conocimiento antes de responder cada novedad.",
   "En este CRM la atención ocurre en WhatsApp. Cuando la guía habla de avisar/responder desde Telegram, usa el traspaso a una persona del CRM; no afirmes que enviaste avisos a Telegram ni Facebook.",
