@@ -122,6 +122,21 @@ export type MessageDto = {
   createdAt: string;
 };
 
+/** Coincidencia del historial para el buscador global de la Bandeja. */
+export type MessageSearchResultDto = {
+  conversationId: string;
+  messageId: string;
+  text: string | null;
+  direction: "in" | "out";
+  type: string;
+  createdAt: string;
+  channel: Channel;
+  contactName: string;
+  contactPhone: string | null;
+  clientNumber: number | null;
+  resellerNumber: number | null;
+};
+
 export type TemplateDto = {
   id: string;
   name: string;

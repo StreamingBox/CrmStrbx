@@ -231,7 +231,7 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, onLoadQuoted }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, hasNewer = false, loadingNewer = false, onLoadLater, focusMessageId, onFocusMessageHandled, onLoadQuoted }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
@@ -246,12 +246,18 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   loadingOlder?: boolean;
   earlierError?: boolean;
   onLoadEarlier?: () => void;
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadLater?: () => void;
+  focusMessageId?: string | null;
+  onFocusMessageHandled?: (messageId: string) => void;
   onLoadQuoted?: () => Promise<void>;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const focusedMessageHandledRef = useRef<string | null>(null);
   const [reactionMessageId, setReactionMessageId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [reactionQuery, setReactionQuery] = useState("");
@@ -328,6 +334,23 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
     target.classList.add("rounded-xl", "ring-2", "ring-brand");
     window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 1600);
   }, [onLoadQuoted]);
+
+  useEffect(() => {
+    if (!focusMessageId) {
+      focusedMessageHandledRef.current = null;
+      return;
+    }
+    if (focusedMessageHandledRef.current === focusMessageId) return;
+    const target = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])
+      .find((node) => node.dataset.messageId === focusMessageId);
+    if (!target) return;
+    focusedMessageHandledRef.current = focusMessageId;
+    followingRef.current = false;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("rounded-xl", "ring-2", "ring-brand");
+    window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 2200);
+    onFocusMessageHandled?.(focusMessageId);
+  }, [focusMessageId, messages, onFocusMessageHandled]);
 
   useEffect(() => {
     if (!reactionMessageId || !reactionsEnabled) return;
@@ -878,6 +901,21 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
           </div>
         );
         })}
+        {hasNewer && (
+          <div className="mt-3 text-center">
+            <button
+              type="button"
+              disabled={loadingNewer}
+              className="rounded-full border bg-background px-4 py-2 text-xs text-text-2 disabled:opacity-50"
+              onClick={() => {
+                followingRef.current = true;
+                onLoadLater?.();
+              }}
+            >
+              {loadingNewer ? "Cargando posteriores…" : "Cargar mensajes posteriores"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
     {showScrollToBottom && (

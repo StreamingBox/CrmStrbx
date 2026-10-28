@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.45 — Buscar dentro de las conversaciones
+
+- La búsqueda de la Bandeja encuentra palabras y frases en los mensajes del historial, además de contactos y teléfonos.
+- Cada coincidencia abre la conversación en el mensaje encontrado y permite avanzar o retroceder por el historial cercano.
+- MariaDB usa un índice de texto completo para reducir el costo de buscar en miles de conversaciones.
+
 ## 1.10.44 — Soporte de cuenta antes que cotización
 
 - Los mensajes que incluyen un ID de cuenta o informan problemas de acceso pasan a soporte en todas las líneas; la IA se pausa y no envía precios ni respuestas rápidas.

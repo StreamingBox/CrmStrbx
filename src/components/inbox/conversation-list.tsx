@@ -16,7 +16,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import type { ConversationDto, ConversationTagDto } from "@/lib/types";
+import type { ConversationDto, ConversationTagDto, MessageSearchResultDto } from "@/lib/types";
 import { formatContactNumber } from "@/lib/contact-label";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
@@ -134,7 +134,7 @@ export function ConversationList({
   channels: readonly Channel[];
   selectedId: string | null;
   loadError: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, messageId?: string) => void;
   onRetry: () => void;
   onWhatsappSyncFinished: () => void;
   onSeeded: () => void;
@@ -146,6 +146,12 @@ export function ConversationList({
   onTagsChanged: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [messageSearch, setMessageSearch] = useState<{
+    results: MessageSearchResultDto[];
+    loading: boolean;
+    failed: boolean;
+    hasMore: boolean;
+  } | null>(null);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [kindFilter, setKindFilter] = useState<"all" | "chats" | "groups">("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -264,6 +270,37 @@ export function ConversationList({
     const typed = inputRef.current?.value ?? "";
     if (typed) setQuery(typed);
   }, []);
+
+  useEffect(() => {
+    const searchText = query.trim();
+    if (searchText.length < 2) {
+      setMessageSearch(null);
+      return;
+    }
+    const controller = new AbortController();
+    setMessageSearch({ results: [], loading: true, failed: false, hasMore: false });
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ q: searchText });
+      void fetch(`/api/conversations/search?${params}`, {
+        signal: controller.signal,
+        cache: "no-store",
+      }).then(async (response) => {
+        const data = await response.json().catch(() => null) as {
+          results?: MessageSearchResultDto[];
+          hasMore?: boolean;
+        } | null;
+        if (!response.ok || !Array.isArray(data?.results)) throw new Error("No se pudo buscar el historial");
+        if (controller.signal.aborted) return;
+        setMessageSearch({ results: data.results, loading: false, failed: false, hasMore: data.hasMore === true });
+      }).catch(() => {
+        if (!controller.signal.aborted) setMessageSearch({ results: [], loading: false, failed: true, hasMore: false });
+      });
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const loading = conversationsProp === null;
   const conversations = conversationsProp ?? [];
@@ -527,8 +564,8 @@ export function ConversationList({
           <Search className="h-4 w-4 shrink-0 text-text-3" strokeWidth={1.7} />
           <input
             ref={inputRef}
-            placeholder="Buscar por nombre o teléfono…"
-            aria-label="Buscar conversación"
+            placeholder="Buscar chats, teléfonos o mensajes…"
+            aria-label="Buscar chats, teléfonos o mensajes"
             defaultValue=""
             onChange={(e) => setQuery(e.target.value)}
             className="w-full bg-transparent text-[13px] outline-none placeholder:text-text-3"
@@ -709,6 +746,54 @@ export function ConversationList({
       )}
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        {messageSearch && (
+          <section aria-label="Resultados en mensajes" className="border-b border-border">
+            <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+              <h3 className="min-w-0 truncate text-[12px] font-semibold text-text-2">
+                Mensajes que contienen “{query.trim()}”
+              </h3>
+              {!messageSearch.loading && !messageSearch.failed && messageSearch.results.length > 0 && (
+                <span className="shrink-0 text-[10px] text-text-3">
+                  {messageSearch.results.length}{messageSearch.hasMore ? "+" : ""}
+                </span>
+              )}
+            </div>
+            {messageSearch.loading ? (
+              <p role="status" className="px-4 pb-3 text-xs text-text-3">Buscando en las conversaciones…</p>
+            ) : messageSearch.failed ? (
+              <p role="alert" className="px-4 pb-3 text-xs text-danger-text">No se pudo buscar en los mensajes. Inténtalo de nuevo.</p>
+            ) : messageSearch.results.length === 0 ? (
+              <p className="px-4 pb-3 text-xs text-text-3">No encontramos esa palabra en los mensajes.</p>
+            ) : (
+              <ul className="pb-1">
+                {messageSearch.results.map((result) => (
+                  <li key={`${result.conversationId}:${result.messageId}`} className="border-t border-border/70">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(result.conversationId, result.messageId)}
+                      className="w-full px-4 py-2.5 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      <span className="mb-1 flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1.5 truncate text-[12px] font-semibold">
+                          {multiChannel && <ChannelBadge channel={result.channel} className="h-3 w-3 rounded-[3px]" />}
+                          <span className="truncate">{result.contactName}</span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-text-3">{formatTime(result.createdAt)}</span>
+                      </span>
+                      <span className="line-clamp-2 block break-words text-[11.5px] leading-relaxed text-text-2">
+                        <span className="text-text-3">{result.direction === "out" ? "Tú: " : ""}</span>
+                        {result.text || (result.type === "sticker" ? "Sticker" : "Adjunto")}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {messageSearch.hasMore && !messageSearch.loading && (
+              <p className="px-4 pb-2 text-[10px] text-text-3">Mostrando las coincidencias más relevantes. Afina la búsqueda para ver otras.</p>
+            )}
+          </section>
+        )}
         {loading ? (
           loadError ? (
             <div className="flex flex-col items-center gap-3 p-6 text-center">
@@ -724,7 +809,7 @@ export function ConversationList({
           )
         ) : conversations.length === 0 ? (
           <InboxEmptyState onSeeded={onSeeded} channels={channels} />
-        ) : visible.length === 0 ? (
+        ) : visible.length === 0 && query.trim().length >= 2 ? null : visible.length === 0 ? (
           <p className="p-6 text-center text-xs text-text-3">
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
             {kindFilter === "groups" && groups.length === 0 && filter === "all"
