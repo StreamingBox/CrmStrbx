@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.46 — Activar y reactivar soporte desde el chat
+
+- El botón de soporte ya no queda deshabilitado cuando la conversación está en atención humana.
+- En ese estado permite reactivar la IA; en los demás chats permite pasar a soporte y pausar la IA.
+
 ## 1.10.45 — Buscar dentro de las conversaciones
 
 - La búsqueda de la Bandeja encuentra palabras y frases en los mensajes del historial, además de contactos y teléfonos.

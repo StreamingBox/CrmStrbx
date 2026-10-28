@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, Headset, PanelRight, ShoppingCart } from "lucide-react";
+import { Bot, ChevronLeft, Headset, PanelRight, ShoppingCart } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -669,25 +669,29 @@ export function InboxClient({
     [refetchConversations]
   );
 
-  const sendConversationToSupport = useCallback(async () => {
+  const toggleConversationSupport = useCallback(async (currentlyInSupport: boolean) => {
     const conversationId = selectedIdRef.current;
     if (!conversationId || supportBusy) return;
     setSupportBusy(true);
     const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handoff: true }),
+      body: JSON.stringify(currentlyInSupport ? { reactivate: true } : { handoff: true }),
     }).catch(() => null);
     if (!response) {
-      setInboxNotice("No hay conexión con el servidor. No se pudo activar soporte.");
+      setInboxNotice("No hay conexión con el servidor. No se pudo actualizar la atención.");
     } else {
       const payload = await response.json().catch(() => null) as {
         error?: { message?: string };
       } | null;
       if (!response.ok) {
-        setInboxNotice(payload?.error?.message ?? "No se pudo activar soporte.");
+        setInboxNotice(payload?.error?.message ?? (currentlyInSupport
+          ? "No se pudo reactivar la IA."
+          : "No se pudo activar soporte."));
       } else {
-        setInboxNotice("Conversación asignada a soporte. La IA quedó pausada.");
+        setInboxNotice(currentlyInSupport
+          ? "IA reactivada para esta conversación."
+          : "Conversación asignada a soporte. La IA quedó pausada.");
         void refetchConversations();
         setDetailRev((revision) => revision + 1);
       }
@@ -898,20 +902,20 @@ export function InboxClient({
               {!selected.contact.isGroup && (
                 <Button
                   type="button"
-                  variant={selected.handoffAt ? "secondary" : "outline"}
+                  variant="outline"
                   size="sm"
                   className="shrink-0 px-2.5 md:px-3"
-                  aria-label={selected.handoffAt ? "Conversación en soporte" : "Pasar conversación a soporte"}
+                  aria-label={selected.handoffAt ? "Reactivar IA en esta conversación" : "Pasar conversación a soporte"}
                   title={selected.handoffAt
-                    ? "La IA está pausada; puedes reactivarla desde el panel de detalles"
+                    ? "La conversación está en soporte; pulsa para reactivar la IA"
                     : "Pasar la conversación a soporte y pausar la IA"}
-                  disabled={supportBusy || Boolean(selected.handoffAt)}
-                  onClick={() => void sendConversationToSupport()}
+                  disabled={supportBusy}
+                  onClick={() => void toggleConversationSupport(Boolean(selected.handoffAt))}
                 >
                   {selected.handoffAt
-                    ? <Check className="h-4 w-4" aria-hidden />
+                    ? <Bot className="h-4 w-4" aria-hidden />
                     : <Headset className="h-4 w-4" aria-hidden />}
-                  <span className="hidden sm:inline">{selected.handoffAt ? "En soporte" : "Soporte"}</span>
+                  <span className="hidden sm:inline">{selected.handoffAt ? "Reactivar IA" : "Soporte"}</span>
                 </Button>
               )}
               <button
