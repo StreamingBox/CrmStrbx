@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.47`
+**Estado:** reglas implementadas en producción, versión `1.10.48`
 **Última actualización:** 2026-10-28
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -163,6 +163,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-10-28 | `1.10.48` | Se corrige el nombre de una clave foránea de la migración para cumplir el límite de MariaDB; no cambia el comportamiento del árbol. |
 | 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
 | 2026-10-28 | `1.10.44` | Un ID de cuenta o una solicitud de ayuda/acceso asociada a una plataforma pasa a soporte antes de cualquier cotización. La IA se pausa, no responde comercialmente y la sincronización histórica no activa el cambio. |
 | 2026-10-28 | `1.10.47` | Se agrega el análisis incremental diario de chats individuales de WhatsApp con intervención humana. La API produce propuestas anonimizadas y limitadas; solo reglas aprobadas se aplican como coincidencias deterministas, sin sobrepasar el árbol fijo. |

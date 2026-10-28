@@ -33,7 +33,7 @@ CREATE TABLE `conversation_learning_run` (
 );
 --> statement-breakpoint
 ALTER TABLE `conversation_learning_rule` ADD CONSTRAINT `conversation_learning_rule_organization_id_organization_id_fk` FOREIGN KEY (`organization_id`) REFERENCES `organization`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE `conversation_learning_rule` ADD CONSTRAINT `conversation_learning_rule_run_id_conversation_learning_run_id_fk` FOREIGN KEY (`run_id`) REFERENCES `conversation_learning_run`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `conversation_learning_rule` ADD CONSTRAINT `conversation_learning_rule_run_fk` FOREIGN KEY (`run_id`) REFERENCES `conversation_learning_run`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `conversation_learning_rule` ADD CONSTRAINT `conversation_learning_rule_reviewed_by_user_id_fk` FOREIGN KEY (`reviewed_by`) REFERENCES `user`(`id`) ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `conversation_learning_run` ADD CONSTRAINT `conversation_learning_run_organization_id_organization_id_fk` FOREIGN KEY (`organization_id`) REFERENCES `organization`(`id`) ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX `conversation_learning_rule_org_status_idx` ON `conversation_learning_rule` (`organization_id`,`status`);--> statement-breakpoint

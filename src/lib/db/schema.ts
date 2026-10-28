@@ -3,6 +3,7 @@ import {
   check,
   date as mysqlDate,
   datetime as timestamp,
+  foreignKey,
   index,
   int as integer,
   json as jsonb,
@@ -1135,8 +1136,7 @@ export const conversationLearningRule = mysqlTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     runId: text("run_id")
-      .notNull()
-      .references(() => conversationLearningRun.id, { onDelete: "cascade" }),
+      .notNull(),
     status: text("status", { enum: ["pending", "approved", "rejected"] })
       .notNull()
       .default("pending"),
@@ -1156,6 +1156,11 @@ export const conversationLearningRule = mysqlTable(
   (t) => [
     index("conversation_learning_rule_org_status_idx").on(t.organizationId, t.status),
     index("conversation_learning_rule_run_idx").on(t.runId),
+    foreignKey({
+      name: "conversation_learning_rule_run_fk",
+      columns: [t.runId],
+      foreignColumns: [conversationLearningRun.id],
+    }).onDelete("cascade"),
   ]
 );
 

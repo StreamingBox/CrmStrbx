@@ -1891,8 +1891,8 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "conversation_learning_rule_run_id_conversation_learning_run_id_fk": {
-          "name": "conversation_learning_rule_run_id_conversation_learning_run_id_fk",
+        "conversation_learning_rule_run_fk": {
+          "name": "conversation_learning_rule_run_fk",
           "tableFrom": "conversation_learning_rule",
           "tableTo": "conversation_learning_run",
           "columnsFrom": [

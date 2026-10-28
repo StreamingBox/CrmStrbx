@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.48 — Corrección de migración del aprendizaje
+
+- Se acorta el nombre de la clave foránea para respetar el límite de MariaDB y completar la migración sin pérdida de datos.
+- El migrador ahora registra el tipo y código del error sin imprimir credenciales de conexión.
+- Se actualiza el APK firmado para mantener sincronizada la descarga móvil con la versión web.
+
 ## 1.10.47 — Aprendizaje diario supervisado de conversaciones
 
 - Se agrega **Agente → Aprendizaje** para analizar una vez al día los chats individuales de WhatsApp del día anterior con intervención humana; grupos, pruebas, revendedores y contactos personales quedan fuera.

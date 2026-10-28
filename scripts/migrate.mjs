@@ -50,15 +50,19 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     process.exit(0);
   } catch (error) {
     await pool.end().catch(() => {});
-    const code = error && typeof error === "object" && "code" in error
-      ? String(error.code)
-      : "unknown";
+    const errorRecord = error && typeof error === "object" ? error : {};
+    const cause = errorRecord.cause && typeof errorRecord.cause === "object"
+      ? errorRecord.cause
+      : {};
+    const code = errorRecord.code ?? cause.code;
+    const kind = typeof errorRecord.name === "string" ? errorRecord.name : "unknown";
+    const detail = code == null ? kind : `${kind}/${String(code)}`;
     if (attempt === maxAttempts) {
-      console.error(`[migrate] falló tras ${maxAttempts} intentos (${code})`);
+      console.error(`[migrate] falló tras ${maxAttempts} intentos (${detail})`);
       process.exit(1);
     }
     console.log(
-      `[migrate] MariaDB no lista (${code}; intento ${attempt}/${maxAttempts}), reintento en 2s…`
+      `[migrate] no se pudo aplicar el esquema (${detail}; intento ${attempt}/${maxAttempts}), reintento en 2s…`
     );
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
