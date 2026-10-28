@@ -1,11 +1,13 @@
 # Guion E2E — US7: Multi-usuario mínimo
 
-> Conducido con Playwright (MCP) contra `pnpm dev` (org ya creada).
+> El guion local corre contra pnpm dev. La regla del build de producción también
+> rechaza el alta pública cuando ALLOW_SIGNUP=true.
 
-1. **Registro cerrado (FR-060)**: POST público a sign-up con otra cuenta.
-   ✅ 403 con mensaje claro (la UI lo muestra en /register).
-2. **Escape**: `ALLOW_SIGNUP=true` reabre el registro (unit test
-   registration.test.ts; requiere reinicio con la variable).
+1. **Registro en producción (FR-060)**: POST público a sign-up.
+   ✅ 403 incluso si ALLOW_SIGNUP=true; /register muestra el aviso de cierre y
+   la pantalla de login no ofrece crear cuentas.
+2. **Bootstrap local**: en desarrollo, una base vacía permite crear el primer owner;
+   ALLOW_SIGNUP=true puede usarse solo en desarrollo.
 3. **Cuenta de equipo (FR-061)**: el owner crea una cuenta desde
    Configuración → Equipo (email + contraseña temporal mostrada una vez).
    ✅ El nuevo miembro puede iniciar sesión y ve la bandeja de la organización.
