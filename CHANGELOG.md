@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.37 — Barra lateral contraíble
+
+- La navegación de escritorio se puede reducir a una columna de iconos y volver a expandir.
+- La preferencia queda guardada en el navegador; el menú móvil mantiene su diseño completo.
+
 ## 1.10.36 — Salir de una conversación con doble Escape
 
 - Al pulsar `Esc` dos veces seguidas en una conversación, vuelve a la lista de la Bandeja sin cambiar de página.
