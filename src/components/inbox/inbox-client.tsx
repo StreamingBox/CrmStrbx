@@ -114,6 +114,7 @@ export function InboxClient({
     }
   }, []);
   const selectedIdRef = useRef<string | null>(null);
+  const escapePressedAtRef = useRef<number | null>(null);
   const messageRequestRef = useRef<AbortController | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const [soundReady, setSoundReady] = useState(false);
@@ -323,6 +324,55 @@ export function InboxClient({
     },
     [refetchMessages]
   );
+
+  const returnToConversationList = useCallback(() => {
+    messageRequestRef.current?.abort();
+    selectedIdRef.current = null;
+    setSelectedId(null);
+    setHilo({ conversationId: null, messages: [], loading: false, error: false });
+    setReplyToMessage(null);
+    setEditingMessage(null);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId) {
+      escapePressedAtRef.current = null;
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        escapePressedAtRef.current = null;
+        return;
+      }
+      if (event.repeat) return;
+
+      const target = event.target;
+      const isInsideDismissibleUi = target instanceof Element && Boolean(
+        target.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-label="Cerrar el menú"]'
+        )
+      );
+      if (event.defaultPrevented || isInsideDismissibleUi) {
+        escapePressedAtRef.current = null;
+        return;
+      }
+
+      const now = performance.now();
+      const previous = escapePressedAtRef.current;
+      if (previous !== null && now - previous <= 650) {
+        escapePressedAtRef.current = null;
+        event.preventDefault();
+        event.stopPropagation();
+        returnToConversationList();
+        return;
+      }
+      escapePressedAtRef.current = now;
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [returnToConversationList, selectedId]);
 
   /** 026 — Saca una conversación eliminada de todo lo que esta pestaña recuerda. */
   const quitarConversacion = useCallback((id: string) => {
@@ -698,12 +748,7 @@ export function InboxClient({
             <header className="flex items-center justify-between gap-1 border-b bg-background px-2 py-2.5 md:px-4">
               {/* Volver a la lista: en móvil el hilo ocupa toda la pantalla. */}
               <button
-                onClick={() => {
-                  messageRequestRef.current?.abort();
-                  selectedIdRef.current = null;
-                  setSelectedId(null);
-                  setHilo({ conversationId: null, messages: [], loading: false, error: false });
-                }}
+                onClick={returnToConversationList}
                 aria-label="Volver a las conversaciones"
                 className="shrink-0 rounded-md p-1.5 text-text-2 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
               >

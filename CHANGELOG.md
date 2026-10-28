@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.36 — Salir de una conversación con doble Escape
+
+- Al pulsar `Esc` dos veces seguidas en una conversación, vuelve a la lista de la Bandeja sin cambiar de página.
+- Los menús y diálogos conservan su manejo de `Esc`; el borrador del mensaje queda guardado al salir.
+
 ## 1.10.35 — Priorizar soporte y atención manual a revendedores
 
 - Frases como «se salió Disney otra vez», «se volvió a salir» y «me sacó de Netflix» se derivan al dueño sin mandar precios ni respuestas rápidas de venta.
