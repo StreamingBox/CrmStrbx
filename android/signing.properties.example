@@ -1,0 +1,6 @@
+# Copia este archivo como signing.properties y rellénalo con la llave privada
+# original de Strbx CRM. Nunca subas signing.properties ni el keystore a Git.
+storeFile=C:/ruta/externa/strbx-crm-release.keystore
+storePassword=CAMBIA_ESTA_CLAVE
+keyAlias=androiddebugkey
+keyPassword=CAMBIA_ESTA_CLAVE
