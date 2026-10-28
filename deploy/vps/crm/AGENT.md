@@ -57,8 +57,9 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    enlace de Facebook Marketplace, responde una vez con el saludo configurado
    y pregunta qué plataforma le interesa.
 2. Si el cliente nombra una plataforma del catálogo, manda su respuesta rápida
-   exacta (por ejemplo `/netflix`, `/disney` o `/prime`). Si falta una plantilla
-   única para esa plataforma, no responde y pasa el chat al dueño.
+   exacta (por ejemplo `/netflix`, `/disney` o `/prime`). También reconoce errores
+   frecuentes como «neflix» por Netflix. Si falta una plantilla única para esa
+   plataforma, no responde y pasa el chat al dueño.
 3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una
    oferta ni precio y pasa el chat al dueño en silencio.
 4. Si confirma interés tras la oferta con una frase o una confirmación breve

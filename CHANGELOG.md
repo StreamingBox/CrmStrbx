@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.34 — Reconocer errores al escribir Netflix
+
+- La respuesta del cliente «Neflix» y otros errores frecuentes se reconocen como Netflix y activan su respuesta rápida guardada.
+- Los problemas de acceso siguen teniendo prioridad; no se confunden con intención de compra aunque mencionen Netflix.
+
 ## 1.10.33 — Recuperar sesiones de WhatsApp Web tras fallos del navegador
 
 - El CRM comprueba las sesiones activas y vuelve a conectar automáticamente si Chromium o la pestaña de WhatsApp Web se cierran.

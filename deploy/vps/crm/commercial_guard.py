@@ -40,6 +40,10 @@ PLATFORM_CATALOG = {
     "directv": (("directv go", "directv"), ("directv go", "directv", "directv con win")),
     "gemini": (("google gemini", "gemini"), ("gemini", "link gemini")),
 }
+PLATFORM_TYPOS = {
+    # Errores frecuentes al escribir el nombre en el chat de WhatsApp.
+    "netflix": ("neflix", "netlix", "netflx", "netfilx"),
+}
 SUPPORT_ISSUE = re.compile(
     r"\b(?:no puedo entrar|no puedo dentrar|no puedo dentral|no pude entrar|"
     r"no pude dentrar|no puedo ingresar|no me deja entrar|"
@@ -170,7 +174,8 @@ def _platforms_in_text(text: str):
     normalized = _normalized(text)
     matches = []
     for key, (aliases, _) in PLATFORM_CATALOG.items():
-        if any(re.search(rf"\b{re.escape(alias)}\b", normalized) for alias in aliases):
+        terms = (*aliases, *PLATFORM_TYPOS.get(key, ()))
+        if any(re.search(rf"\b{re.escape(alias)}\b", normalized) for alias in terms):
             matches.append(key)
     return matches
 
