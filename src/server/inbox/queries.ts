@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, like, lt, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { replyWindow } from "@/server/inbox/window";
@@ -267,6 +267,179 @@ export async function listMessagePage(
     .limit(limit + 1);
   const page = rows.slice(0, limit).reverse();
   return { rows: page, hasMore: rows.length > limit, nextBefore: page[0]?.message.id ?? null };
+}
+
+/** Página cronológica centrada en un mensaje encontrado desde la búsqueda. */
+export async function listMessagePageAround(
+  organizationId: string,
+  conversationId: string,
+  limit: number,
+  messageId: string
+) {
+  const db = getDb();
+  const time = sql<Date>`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`;
+  const [target] = await db.select({ message: schema.message, media: schema.mediaAsset })
+    .from(schema.message)
+    .leftJoin(schema.mediaAsset, and(
+      eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+      eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+    ))
+    .where(scoped(schema.message.organizationId, organizationId,
+      eq(schema.message.conversationId, conversationId), eq(schema.message.id, messageId)
+    ))
+    .limit(1);
+  if (!target) return { rows: [], hasMore: false, nextBefore: null, hasNewer: false, nextAfter: null };
+
+  const targetTime = target.message.waTimestamp ?? target.message.createdAt;
+  const olderLimit = Math.floor((limit - 1) / 2);
+  const newerLimit = limit - olderLimit - 1;
+  const olderCondition = or(
+    lt(time, targetTime),
+    and(eq(time, targetTime), lt(schema.message.createdAt, target.message.createdAt)),
+    and(eq(time, targetTime), eq(schema.message.createdAt, target.message.createdAt), lt(schema.message.id, target.message.id))
+  );
+  const newerCondition = or(
+    gt(time, targetTime),
+    and(eq(time, targetTime), gt(schema.message.createdAt, target.message.createdAt)),
+    and(eq(time, targetTime), eq(schema.message.createdAt, target.message.createdAt), gt(schema.message.id, target.message.id))
+  );
+  const [older, newer] = await Promise.all([
+    olderLimit > 0 ? db.select({ message: schema.message, media: schema.mediaAsset })
+      .from(schema.message)
+      .leftJoin(schema.mediaAsset, and(
+        eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+        eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+      ))
+      .where(scoped(schema.message.organizationId, organizationId,
+        eq(schema.message.conversationId, conversationId), olderCondition
+      ))
+      .orderBy(desc(time), desc(schema.message.createdAt), desc(schema.message.id))
+      .limit(olderLimit + 1) : Promise.resolve([]),
+    db.select({ message: schema.message, media: schema.mediaAsset })
+      .from(schema.message)
+      .leftJoin(schema.mediaAsset, and(
+        eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+        eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+      ))
+      .where(scoped(schema.message.organizationId, organizationId,
+        eq(schema.message.conversationId, conversationId), newerCondition
+      ))
+      .orderBy(asc(time), asc(schema.message.createdAt), asc(schema.message.id))
+      .limit(newerLimit + 1),
+  ]);
+  const olderPage = older.slice(0, olderLimit).reverse();
+  const newerPage = newer.slice(0, newerLimit);
+  return {
+    rows: [...olderPage, target, ...newerPage],
+    hasMore: older.length > olderLimit,
+    nextBefore: olderPage[0]?.message.id ?? null,
+    hasNewer: newer.length > newerLimit,
+    nextAfter: newerPage.at(-1)?.message.id ?? target.message.id,
+  };
+}
+
+/** Carga la página siguiente después de una página centrada en una búsqueda. */
+export async function listMessagePageAfter(
+  organizationId: string,
+  conversationId: string,
+  limit: number,
+  after: string
+) {
+  const db = getDb();
+  const time = sql<Date>`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`;
+  const [cursor] = await db.select().from(schema.message).where(scoped(
+    schema.message.organizationId, organizationId,
+    eq(schema.message.conversationId, conversationId), eq(schema.message.id, after)
+  )).limit(1);
+  if (!cursor) return { rows: [], hasNewer: false, nextAfter: null };
+  const cursorTime = cursor.waTimestamp ?? cursor.createdAt;
+  const rows = await db.select({ message: schema.message, media: schema.mediaAsset })
+    .from(schema.message)
+    .leftJoin(schema.mediaAsset, and(
+      eq(schema.message.mediaAssetId, schema.mediaAsset.id),
+      eq(schema.message.organizationId, schema.mediaAsset.organizationId)
+    ))
+    .where(scoped(schema.message.organizationId, organizationId,
+      eq(schema.message.conversationId, conversationId), or(
+        gt(time, cursorTime),
+        and(eq(time, cursorTime), gt(schema.message.createdAt, cursor.createdAt)),
+        and(eq(time, cursorTime), eq(schema.message.createdAt, cursor.createdAt), gt(schema.message.id, cursor.id))
+      )
+    ))
+    .orderBy(asc(time), asc(schema.message.createdAt), asc(schema.message.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  return { rows: page, hasNewer: rows.length > limit, nextAfter: page.at(-1)?.message.id ?? null };
+}
+
+export type MessageSearchResult = {
+  conversationId: string;
+  messageId: string;
+  text: string | null;
+  direction: "in" | "out";
+  type: string;
+  createdAt: Date;
+  channel: Channel;
+  contactName: string;
+  contactPhone: string | null;
+  clientNumber: number | null;
+  resellerNumber: number | null;
+};
+
+/** Busca texto del historial en toda la organización usando FULLTEXT de MariaDB. */
+export async function searchMessages(
+  organizationId: string,
+  query: string,
+  limit = 40
+): Promise<{ results: MessageSearchResult[]; hasMore: boolean }> {
+  const tokens = [...new Set(query.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 8);
+  const ftsQuery = tokens.filter((token) => token.length >= 3)
+    .map((token) => `+${token}*`).join(" ");
+  const db = getDb();
+  const fields = {
+    conversationId: schema.conversation.id,
+    messageId: schema.message.id,
+    text: schema.message.text,
+    direction: schema.message.direction,
+    type: schema.message.type,
+    createdAt: sql<Date>`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`,
+    channel: schema.conversation.channel,
+    contactName: schema.contact.name,
+    contactPhone: schema.contact.phone,
+    clientNumber: schema.contact.clientNumber,
+    resellerNumber: schema.contact.resellerNumber,
+  };
+  const base = () => db.select(fields)
+    .from(schema.message)
+    .innerJoin(schema.conversation, and(
+      eq(schema.message.conversationId, schema.conversation.id),
+      eq(schema.message.organizationId, schema.conversation.organizationId)
+    ))
+    .innerJoin(schema.contact, and(
+      eq(schema.conversation.contactId, schema.contact.id),
+      eq(schema.conversation.organizationId, schema.contact.organizationId)
+    ));
+
+  let rows: MessageSearchResult[] = [];
+  if (ftsQuery) {
+    const score = sql<number>`match(${schema.message.text}) against (${ftsQuery} in boolean mode)`;
+    rows = await base().where(scoped(schema.message.organizationId, organizationId,
+      eq(schema.conversation.isTest, false), sql`${schema.message.text} is not null`,
+      sql`match(${schema.message.text}) against (${ftsQuery} in boolean mode)`
+    )).orderBy(desc(score), desc(schema.message.createdAt)).limit(limit + 1) as MessageSearchResult[];
+  }
+
+  // FULLTEXT omite tokens cortos y ciertos signos. El fallback mantiene esa
+  // búsqueda disponible, pero solo se ejecuta si el índice no halló nada.
+  if (rows.length === 0) {
+    const escaped = query.replace(/[\\%_]/g, "\\$&");
+    rows = await base().where(scoped(schema.message.organizationId, organizationId,
+      eq(schema.conversation.isTest, false), sql`${schema.message.text} is not null`,
+      like(schema.message.text, `%${escaped}%`)
+    )).orderBy(desc(schema.message.createdAt)).limit(limit + 1) as MessageSearchResult[];
+  }
+  return { results: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 export function serializeConversation(

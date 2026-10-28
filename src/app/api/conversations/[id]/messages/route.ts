@@ -4,7 +4,13 @@ import {
 } from "@/server/channels/capabilities";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
-import { getConversation, listMessages, listMessagePage } from "@/server/inbox/queries";
+import {
+  getConversation,
+  listMessages,
+  listMessagePage,
+  listMessagePageAfter,
+  listMessagePageAround,
+} from "@/server/inbox/queries";
 import { serializeMessage } from "@/server/inbox/ingest";
 import { SendError, sendStructured, sendText } from "@/server/inbox/send";
 
@@ -22,11 +28,26 @@ export const GET = withAuth(async (session, req: Request, ctx: Params) => {
     const query = z.object({
       limit: z.coerce.number().int().min(1).max(100),
       before: z.string().regex(/^[\w-]{1,64}$/).optional(),
-    }).safeParse({ limit: url.searchParams.get("limit"), before: url.searchParams.get("before") ?? undefined });
+      after: z.string().regex(/^[\w-]{1,64}$/).optional(),
+      around: z.string().regex(/^[\w-]{1,64}$/).optional(),
+    }).refine((value) => Number(Boolean(value.before)) + Number(Boolean(value.after)) + Number(Boolean(value.around)) <= 1)
+      .safeParse({
+        limit: url.searchParams.get("limit"),
+        before: url.searchParams.get("before") ?? undefined,
+        after: url.searchParams.get("after") ?? undefined,
+        around: url.searchParams.get("around") ?? undefined,
+      });
     if (!query.success) return apiError(422, "invalid_query", "Página de mensajes inválida");
-    const page = await listMessagePage(session.organizationId, id, query.data.limit, query.data.before);
+    const page = query.data.around
+      ? await listMessagePageAround(session.organizationId, id, query.data.limit, query.data.around)
+      : query.data.after
+        ? await listMessagePageAfter(session.organizationId, id, query.data.limit, query.data.after)
+        : await listMessagePage(session.organizationId, id, query.data.limit, query.data.before);
     return Response.json({ messages: page.rows.map((r) => serializeMessage(r.message, r.media)),
-      hasMore: page.hasMore, nextBefore: page.nextBefore });
+      hasMore: "hasMore" in page ? page.hasMore : false,
+      nextBefore: "nextBefore" in page ? page.nextBefore : null,
+      hasNewer: "hasNewer" in page ? page.hasNewer : false,
+      nextAfter: "nextAfter" in page ? page.nextAfter : null });
   }
   const sinceParam = url.searchParams.get("since");
   const since = sinceParam ? new Date(sinceParam) : undefined;

@@ -48,6 +48,9 @@ type HiloCargado = {
   before?: string | null;
   loadingOlder?: boolean;
   earlierError?: boolean;
+  hasNewer?: boolean;
+  after?: string | null;
+  loadingNewer?: boolean;
 };
 
 /**
@@ -79,6 +82,7 @@ export function InboxClient({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const draftsByConversationRef = useRef(new Map<string, string>());
   const [replyToMessage, setReplyToMessage] = useState<MessageDto | null>(null);
+  const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null);
   const [editingMessage, setEditingMessage] = useState<MessageDto | null>(null);
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
   const [saleDialogOpen, setSaleDialogOpen] = useState(false);
@@ -246,18 +250,22 @@ export function InboxClient({
     }, 250);
   }, []);
 
-  const refetchMessages = useCallback(async (conversationId: string, replace = false, fullHistory = false) => {
+  const refetchMessages = useCallback(async (conversationId: string, replace = false, fullHistory = false, aroundMessageId?: string) => {
     if (selectedIdRef.current !== conversationId) return;
     messageRequestRef.current?.abort();
     const request = new AbortController();
     messageRequestRef.current = request;
+    const params = new URLSearchParams();
+    if (!fullHistory) params.set("limit", "80");
+    if (aroundMessageId) params.set("around", aroundMessageId);
     const res = await fetch(
-      `/api/conversations/${conversationId}/messages${fullHistory ? "" : "?limit=80"}`,
+      `/api/conversations/${conversationId}/messages${params.size ? `?${params}` : ""}`,
       { signal: request.signal, cache: "no-store" }
     ).catch(() => null);
     const data = res?.ok
       ? await res.json().catch(() => null) as {
           messages?: MessageDto[]; hasMore?: boolean; nextBefore?: string | null;
+          hasNewer?: boolean; nextAfter?: string | null;
         } | null
       : null;
     if (request.signal.aborted || selectedIdRef.current !== conversationId) return;
@@ -277,6 +285,7 @@ export function InboxClient({
         error: false,
         ...((fullHistory || replace || current.messages.length === 0) ? {
           hasMore: data.hasMore === true, before: data.nextBefore ?? null,
+          hasNewer: data.hasNewer === true, after: data.nextAfter ?? null,
         } : {}),
       };
     });
@@ -302,21 +311,42 @@ export function InboxClient({
     });
   }, [hilo]);
 
+  const loadLaterMessages = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    if (!conversationId || hilo.conversationId !== conversationId || !hilo.after || hilo.loadingNewer) return;
+    setHilo((current) => ({ ...current, loadingNewer: true }));
+    const params = new URLSearchParams({ limit: "80", after: hilo.after });
+    const response = await fetch(
+      `/api/conversations/${encodeURIComponent(conversationId)}/messages?${params}`,
+      { cache: "no-store" }
+    ).catch(() => null);
+    const data = response?.ok ? await response.json().catch(() => null) as {
+      messages?: MessageDto[]; hasNewer?: boolean; nextAfter?: string | null;
+    } | null : null;
+    setHilo((current) => {
+      if (current.conversationId !== conversationId || selectedIdRef.current !== conversationId) return current;
+      if (!Array.isArray(data?.messages)) return { ...current, loadingNewer: false };
+      return { ...current, messages: combinarMensajes(current.messages, data.messages),
+        hasNewer: data.hasNewer === true, after: data.nextAfter ?? null, loadingNewer: false };
+    });
+  }, [hilo]);
+
   useEffect(() => {
     void refetchConversations();
   }, [refetchConversations]);
 
   const select = useCallback(
-    (id: string) => {
+    (id: string, messageId?: string) => {
       // Invalidar el hilo ANTES del render y de cualquier respuesta pendiente.
       messageRequestRef.current?.abort();
       setComposerFocusRequest((request) => request + 1);
       selectedIdRef.current = id;
       setSelectedId(id);
+      setFocusedMessageId(messageId ?? null);
       setReplyToMessage(null);
       setEditingMessage(null);
       setHilo({ conversationId: id, messages: [], loading: true, error: false });
-      void refetchMessages(id);
+      void refetchMessages(id, false, false, messageId);
       void fetch(`/api/conversations/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -330,6 +360,7 @@ export function InboxClient({
     messageRequestRef.current?.abort();
     selectedIdRef.current = null;
     setSelectedId(null);
+    setFocusedMessageId(null);
     setHilo({ conversationId: null, messages: [], loading: false, error: false });
     setReplyToMessage(null);
     setEditingMessage(null);
@@ -907,6 +938,11 @@ export function InboxClient({
               loadingOlder={hilo.loadingOlder}
               earlierError={hilo.earlierError}
               onLoadEarlier={() => void loadEarlierMessages()}
+              hasNewer={hilo.hasNewer}
+              loadingNewer={hilo.loadingNewer}
+              onLoadLater={() => void loadLaterMessages()}
+              focusMessageId={focusedMessageId}
+              onFocusMessageHandled={(messageId) => setFocusedMessageId((current) => current === messageId ? null : current)}
               onLoadQuoted={() => refetchMessages(selected.id, false, true)}
               onReply={(message) => {
                 setEditingMessage(null);
