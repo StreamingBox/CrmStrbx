@@ -183,7 +183,6 @@ export async function notifyAndroidDevices(
               android: {
                 priority: "high",
                 ttl: "86400s",
-                notification: { channel_id: notice.kind === "new_message" ? "crm_messages" : "crm_reminders" },
               },
             },
           }),

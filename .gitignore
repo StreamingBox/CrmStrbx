@@ -34,6 +34,10 @@ Thumbs.db
 android/.gradle/
 android/local.properties
 android/signing.properties
+**/google-services.json
+**/firebase-service-account*.json
+**/service-account*.json
+**/*firebase-adminsdk*.json
 .vscode/*
 !.vscode/extensions.json
 

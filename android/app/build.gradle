@@ -29,25 +29,49 @@ def releaseSigningKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword
 def releaseSigningConfigured = releaseSigningKeys.every {
     releaseSigningProperties.getProperty(it)?.trim()
 }
-gradle.taskGraph.whenReady { graph ->
-    if (!releaseSigningConfigured && graph.allTasks.any { it.name.toLowerCase(Locale.ROOT).contains('release') }) {
-        throw new GradleException('Falta android/signing.properties. Configura la llave de publicación original; no generes una nueva.')
-    }
-}
-
 def firebaseValue = { String name ->
     providers.gradleProperty(name)
             .orElse(providers.environmentVariable(name))
             .getOrElse("")
 }
-def firebaseApiKey = firebaseValue("FIREBASE_API_KEY")
-def firebaseAppId = firebaseValue("FIREBASE_APP_ID")
-def firebaseProjectId = firebaseValue("FIREBASE_PROJECT_ID")
-def firebaseSenderId = firebaseValue("FIREBASE_SENDER_ID")
+def firebaseJsonFile = file("google-services.json")
+def firebaseJson = firebaseJsonFile.exists()
+        ? new JsonSlurper().parse(firebaseJsonFile) as Map
+        : [:]
+def firebaseProjectInfo = firebaseJson.project_info instanceof Map ? firebaseJson.project_info : [:]
+def firebaseAndroidClient = (firebaseJson.client instanceof List)
+        ? firebaseJson.client.find { client ->
+            client?.client_info?.android_client_info?.package_name == "co.strbx.crm"
+        }
+        : null
+def firebaseClientInfo = firebaseAndroidClient?.client_info instanceof Map
+        ? firebaseAndroidClient.client_info
+        : [:]
+def firebaseApiKeys = firebaseAndroidClient?.api_key instanceof List
+        ? firebaseAndroidClient.api_key
+        : []
+def firebaseApiKeyFromJson = firebaseApiKeys.find { it?.current_key }?.current_key ?: ""
+def firebaseApiKey = firebaseValue("FIREBASE_API_KEY") ?: firebaseApiKeyFromJson
+def firebaseAppId = firebaseValue("FIREBASE_APP_ID") ?: (firebaseClientInfo.mobilesdk_app_id ?: "")
+def firebaseProjectId = firebaseValue("FIREBASE_PROJECT_ID") ?: (firebaseProjectInfo.project_id ?: "")
+def firebaseSenderId = firebaseValue("FIREBASE_SENDER_ID") ?: (firebaseProjectInfo.project_number ?: "")
 def firebaseConfigured = [firebaseApiKey, firebaseAppId, firebaseProjectId, firebaseSenderId]
         .every { !it.trim().isEmpty() }
+def requireFirebasePush = providers.gradleProperty("requireFirebasePush")
+        .orElse(providers.environmentVariable("REQUIRE_FIREBASE_PUSH"))
+        .map { it.equalsIgnoreCase("true") }
+        .getOrElse(false)
 def buildConfigString = { String value ->
     '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+}
+gradle.taskGraph.whenReady { graph ->
+    if (!releaseSigningConfigured && graph.allTasks.any { it.name.toLowerCase(Locale.ROOT).contains('release') }) {
+        throw new GradleException('Falta android/signing.properties. Configura la llave de publicación original; no generes una nueva.')
+    }
+    if (requireFirebasePush && !firebaseConfigured
+            && graph.allTasks.any { it.name.toLowerCase(Locale.ROOT).contains('release') }) {
+        throw new GradleException('Falta la configuración Firebase de Android. Añade android/app/google-services.json para co.strbx.crm o define las cuatro propiedades FIREBASE_* antes de publicar la APK.')
+    }
 }
 
 android {
