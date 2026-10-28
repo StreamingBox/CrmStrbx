@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.35`  
-**Última actualización:** 2026-10-27  
+**Estado:** reglas implementadas en producción, versión `1.10.39`
+**Última actualización:** 2026-10-27
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -44,6 +44,10 @@ las posteriores.
   enlaces de artículos de Facebook Marketplace— se envía una sola vez el saludo
   configurado y se pregunta: **«¿En qué plataforma tienes interés?»**
 - Si el agente ya saludó en esa conversación, no repite el saludo.
+- Si el cliente saluda y después pregunta por una plataforma antes de recibir
+  respuesta, la primera contestación reconoce el saludo y responde la consulta
+  usando la información aprobada en un solo mensaje natural. No se envía una
+  respuesta rápida de precio sin saludo ni un mensaje aislado con solo el precio.
 - Aplica en todas las líneas conectadas.
 
 ### 5. Soporte o problema de acceso: nunca ofrecer precio
@@ -95,6 +99,10 @@ las posteriores.
 - Si el cliente pregunta por Disney o Prime Video como producto, se envía la
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
+- Si el cliente ya saludó en los mensajes recientes y el agente aún no le ha
+  contestado, se reconoce el saludo antes de incluir la respuesta rápida. Si el
+  agente ya saludó, no se repite. El precio y las condiciones siguen saliendo
+  solo de la respuesta aprobada.
 - Si no existe exactamente una respuesta rápida válida para la plataforma, no
   se elige una al azar: el agente guarda silencio y deja el chat al dueño.
 
@@ -121,5 +129,6 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
 | 2026-10-27 | `1.10.35` / `0c19dc4` | Los reportes de acceso como «se salió Disney otra vez» pasan a soporte sin enviar precios; los contactos Revendedor quedan excluidos de todas las respuestas automáticas. |
 | 2026-10-27 | Registro inicial | Se documentan el saludo de Marketplace, las respuestas rápidas por plataforma, el proceso de compra, los medios de pago y las reglas de silencio/escalado que ya estaban implementadas. |

@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.39 — Saludo antes de la respuesta comercial
+
+- Cuando el cliente saluda y enseguida pregunta por una plataforma, el agente reconoce el saludo y contesta la consulta con información aprobada en un solo mensaje natural.
+- La regla llega también a los perfiles comerciales guardados para que no haya que volver a configurarlos.
+
 ## 1.10.38 — Códigos para móvil y acceso rápido a soporte
 
 - El módulo de Códigos se desplaza dentro de la pantalla móvil, apila solicitud y resultado y evita que textos o tarjetas se salgan del ancho disponible.
