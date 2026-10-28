@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.33 — Recuperar sesiones de WhatsApp Web tras fallos del navegador
+
+- El CRM comprueba las sesiones activas y vuelve a conectar automáticamente si Chromium o la pestaña de WhatsApp Web se cierran.
+- Las comprobaciones iniciales de chats, grupos y fotos se procesan de una en una para reducir picos de memoria al iniciar varias líneas.
+- Si WhatsApp informa cierre de sesión o requiere volver a vincular, la reconexión automática se detiene y la interfaz conserva el estado que requiere QR.
+
 ## 1.10.32 — Corregir intención de compra y respuestas por plataforma
 
 - Los problemas de acceso a una cuenta ya no disparan precios ni ofertas; quedan en silencio y pasan a atención humana.
