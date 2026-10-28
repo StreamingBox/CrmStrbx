@@ -17,6 +17,19 @@ repositorio; no depende de herramientas de asistentes.
 - **Español** en código, comentarios, UI y documentación.
 - La autoridad máxima es `.specify/memory/constitution.md`; ante un conflicto, gana la constitución.
 
+## Registro obligatorio del árbol de decisiones
+
+- El registro canónico de las reglas que gobiernan las conversaciones es
+  [`docs/ARBOL-DECISIONES-CONVERSACIONES.md`](docs/ARBOL-DECISIONES-CONVERSACIONES.md).
+- Antes de cambiar una regla automática —alta, eliminación, prioridad, frase
+  reconocida, excepción, respuesta rápida o condición de escalado— hay que
+  revisar ese documento y actualizarlo en el mismo cambio de código y en el
+  mismo PR. No se considera completo un cambio del árbol si el registro queda
+  desactualizado.
+- Cada entrada nueva debe explicar el disparador, la acción automática, cuándo
+  guardar silencio o pasar a atención humana y la versión/fecha del cambio.
+  Mantén también el historial de cambios del documento.
+
 ## Stack
 
 | Capa | Qué |

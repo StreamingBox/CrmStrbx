@@ -1,0 +1,125 @@
+# Árbol de decisiones para conversaciones
+
+Este es el registro canónico de las reglas que determinan cuándo el agente
+comercial responde, qué respuesta rápida usa y cuándo deja el chat para atención
+manual. Debe mantenerse junto con el código según la instrucción obligatoria de
+[`AGENTS.md`](../AGENTS.md).
+
+**Estado:** reglas implementadas en producción, versión `1.10.35`  
+**Última actualización:** 2026-10-27  
+**Alcance:** conversaciones individuales de WhatsApp en todas las líneas
+conectadas, cuando el agente comercial está habilitado.
+
+## Orden de decisión
+
+Las reglas se evalúan en este orden. Una regla anterior tiene prioridad sobre
+las posteriores.
+
+### 1. Condiciones generales del CRM
+
+- Si la IA está apagada para la conversación, hay atención humana activa o la
+  ventana del canal está cerrada, el agente no responde.
+- El flujo comercial determinista usa respuestas rápidas aprobadas en **Ajustes
+  → Respuestas rápidas**. No inventa precios, condiciones ni credenciales.
+- Si una regla indica silencio o atención manual, no se genera una respuesta
+  alternativa con el modelo.
+
+### 2. Contactos Revendedor: siempre atención manual
+
+- Si el contacto está guardado como revendedor o tiene la etiqueta **Revendedor**,
+  la IA no responde en ninguna de sus conversaciones, aunque el interruptor de
+  IA aparezca activo.
+- La atención queda para el dueño. La regla aplica a todas las líneas del CRM.
+- El CRM toma esta decisión usando la clasificación persistente del contacto,
+  que se actualiza al agregar o quitar la etiqueta de revendedor.
+
+### 3. Mensajes con imágenes
+
+- Si el cliente envía una imagen dentro del flujo comercial, el agente guarda
+  silencio y deja la conversación para revisión humana.
+
+### 4. Saludo inicial y enlace de Facebook Marketplace
+
+- Ante el primer saludo o mensaje inicial de disponibilidad —incluidos los
+  enlaces de artículos de Facebook Marketplace— se envía una sola vez el saludo
+  configurado y se pregunta: **«¿En qué plataforma tienes interés?»**
+- Si el agente ya saludó en esa conversación, no repite el saludo.
+- Aplica en todas las líneas conectadas.
+
+### 5. Soporte o problema de acceso: nunca ofrecer precio
+
+- Si el texto indica que una cuenta existente tiene problemas, el agente no
+  envía la oferta ni el precio de la plataforma mencionada. Guarda silencio y
+  deja que el dueño atienda el soporte.
+- Ejemplos reconocidos: **«no puedo entrar a Netflix»**, «no me deja ingresar»,
+  «no funciona», «me sale error», «me pide un código», «se salió Disney otra
+  vez», «se volvió a salir», «Disney se cayó», «me sacó de Netflix» y «se cerró
+  la sesión».
+- Esta regla prevalece sobre reconocer el nombre de una plataforma. Mencionar
+  Netflix o Disney dentro de un reporte de falla no convierte el mensaje en una
+  compra.
+- También se deja la conversación para atención humana cuando el cliente
+  rechaza explícitamente comprar.
+
+### 6. Solicitud de pago
+
+- Después de una oferta de plataforma o de explicar el proceso, si el cliente
+  solicita el medio de pago, el Nequi o dice que va a pagar por Daviplata, se
+  envía la respuesta rápida correspondiente:
+  - Nequi → `/nequi`; si no existe una respuesta rápida única, usar `/pago`.
+  - Otros medios o Daviplata → `/pago`.
+- Después de enviar los datos de pago, la atención se entrega al dueño para que
+  revise la operación. Un mensaje que afirma que ya pagó no debe provocar que se
+  vuelvan a enviar los datos automáticamente.
+- Si pide el medio de pago antes de que se haya ofrecido una plataforma o
+  explicado el proceso, no se envía información de pago; se deja para revisión
+  humana.
+
+### 7. Confirmación de interés y proceso
+
+- Después de una oferta, una confirmación clara —por ejemplo, «sí, me interesa»,
+  «dale», «perfecto» o «lo quiero»— envía la respuesta rápida `/proceso`.
+- Después de explicar el proceso, una confirmación por sí sola no envía otra
+  oferta ni los datos de pago. El agente espera que el cliente solicite cómo
+  pagar o que el dueño continúe.
+
+### 8. Interés en una plataforma
+
+- Cuando el cliente nombra una plataforma del catálogo, se envía el texto de su
+  respuesta rápida configurada. Los precios y condiciones salen de esa plantilla.
+- El catálogo reconocido actualmente incluye Netflix, Disney/Disney+, Prime
+  Video, Spotify, Max/HBO, Paramount+, Crunchyroll, YouTube, Apple TV, IPTV,
+  Canva, CapCut, ChatGPT, Notion, DirecTV Go y Gemini.
+- Se reconocen algunos errores frecuentes al escribir Netflix, como «neflix»,
+  «netlix», «netflx» y «netfilx».
+- Si el cliente pregunta por Disney o Prime Video como producto, se envía la
+  respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
+  falla de acceso, prevalece la regla de soporte.
+- Si no existe exactamente una respuesta rápida válida para la plataforma, no
+  se elige una al azar: el agente guarda silencio y deja el chat al dueño.
+
+### 9. Ambigüedad y mensajes fuera del flujo
+
+- Si el cliente responde algo distinto a una plataforma después de que se le
+  preguntó qué le interesa, el agente no improvisa ni manda precios.
+- Una respuesta no reconocida permite que el dueño intervenga o que el cliente
+  aclare; si el flujo sigue sin poder clasificarse, se deja para atención
+  humana.
+- Si menciona varias plataformas a la vez, el agente no elige una por el
+  cliente: guarda silencio y escala a atención humana.
+- Cualquier caso que no encaje de forma segura en las reglas anteriores termina
+  sin respuesta automática y queda para el dueño.
+
+## Mantenimiento del registro
+
+Cada cambio del árbol debe añadir una entrada al historial y actualizar la
+regla correspondiente arriba. La entrada debe indicar fecha, versión o commit,
+qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar,
+márcala como retirada en el historial; no la borres sin dejar constancia.
+
+## Historial
+
+| Fecha | Versión / commit | Cambio |
+|---|---|---|
+| 2026-10-27 | `1.10.35` / `0c19dc4` | Los reportes de acceso como «se salió Disney otra vez» pasan a soporte sin enviar precios; los contactos Revendedor quedan excluidos de todas las respuestas automáticas. |
+| 2026-10-27 | Registro inicial | Se documentan el saludo de Marketplace, las respuestas rápidas por plataforma, el proceso de compra, los medios de pago y las reglas de silencio/escalado que ya estaban implementadas. |
