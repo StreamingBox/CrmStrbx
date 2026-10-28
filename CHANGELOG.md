@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.41 — Corregir la instalación de Android
+
+- El APK de producción usa una firma de publicación estable y conserva el certificado del APK ya distribuido.
+- `versionName` y `versionCode` se derivan de la versión del CRM para que Android acepte las actualizaciones.
+- El enlace de descarga cambia con cada release para evitar APK obsoletas en caché.
+
 ## 1.10.40 — Cerrar el registro público en producción
 
 - Producción rechaza cualquier alta pública desde la página o la API, incluso si el entorno conserva `ALLOW_SIGNUP=true`.

@@ -2,21 +2,27 @@
 
 Este proyecto crea un APK instalable que abre `https://crm.strbx.com.co/login`
 en un WebView nativo. No contiene una copia del CRM ni cambia el servidor.
+Su `versionName` y `versionCode` se calculan desde `package.json`, para que cada
+release sea una actualización de Android y no una reinstalación de igual o menor
+versión.
 
 ## Requisitos
 
-- JDK 17 o superior.
+- JDK 17 (recomendado y usado por el build de producción).
 - Android SDK con API 36 y Android Build Tools.
 - Android Gradle Plugin 8.13.2; Gradle Wrapper 8.14.3.
 
-Configura `JAVA_HOME` y `ANDROID_HOME` para tu equipo y ejecuta en PowerShell:
+Configura `JAVA_HOME` apuntando a un JDK 17 y `ANDROID_HOME` para tu equipo. Por
+ejemplo, en PowerShell:
 
 ```powershell
+$env:JAVA_HOME = "C:\ruta\a\jdk-17"
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 cd android
 ./gradlew.bat assembleDebug
 ```
 
-El APK de prueba se genera en
+El APK de desarrollo se genera en
 `android/app/build/outputs/apk/debug/app-debug.apk`. Con un teléfono conectado,
 la instalación de prueba es:
 
@@ -24,14 +30,34 @@ la instalación de prueba es:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-La descarga visible en el menú del CRM se sirve desde
-`public/downloads/strbx-crm.apk`. Para actualizarla tras cambiar la app, genera
-el APK y copia el resultado a esa ruta antes de publicar el sitio.
+La descarga de producción debe ser una compilación `release`, firmada siempre
+con la misma llave. Android no permite actualizar una instalación con otra llave.
+El APK que actualmente se distribuye usa el certificado SHA-256
+`A79790ECA8B268F095729F726E72273ED4B86F4BE498DB971786515D7250AB30`.
+Conserva su llave privada fuera del repositorio y de Git; nunca la regeneres ni
+subas `signing.properties` o un keystore.
 
-La compilación debug usa una llave local de Android y sirve para pruebas. Para
-actualizar una APK instalada firmada por otra llave o publicar en Google Play se
-necesita la llave de publicación original y configurar una variante `release`;
-no se debe reemplazar ni inventar esa llave.
+Para preparar este equipo, conserva la llave privada original en un archivo
+persistente fuera del repositorio y crea `android/signing.properties` a partir
+de `android/signing.properties.example`. Antes de publicar, verifica que el
+certificado de la nueva APK tenga exactamente la huella anterior:
+
+```powershell
+$env:JAVA_HOME = "C:\ruta\a\jdk-17"
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+cd android
+./gradlew.bat assembleRelease
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" verify --print-certs app/build/outputs/apk/release/app-release.apk
+Copy-Item app/build/outputs/apk/release/app-release.apk ../public/downloads/strbx-crm.apk
+```
+
+No publiques si la huella no coincide. El menú usa una URL con versión para que
+Android no vuelva a descargar una APK vieja desde la caché.
+
+Si una instalación anterior fue firmada con una llave distinta, Android exige
+desinstalar esa copia antes de instalar esta firma; eso borra sus datos locales.
+Después de instalar el release firmado, las actualizaciones siguientes conservan
+la misma identidad y suben automáticamente el `versionCode` junto con CRM.
 
 ## Seguridad y alcance
 

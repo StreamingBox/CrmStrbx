@@ -33,6 +33,7 @@ Thumbs.db
 .idea/
 android/.gradle/
 android/local.properties
+android/signing.properties
 .vscode/*
 !.vscode/extensions.json
 

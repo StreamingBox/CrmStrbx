@@ -1,5 +1,38 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id 'com.android.application'
+}
+
+def packageJson = new JsonSlurper().parse(file('../../package.json'))
+def crmVersion = packageJson.version.toString()
+def crmVersionMatcher = crmVersion =~ /^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/
+if (!crmVersionMatcher.matches()) {
+    throw new GradleException("La versión de package.json no es SemVer: ${crmVersion}")
+}
+def crmVersionParts = (1..3).collect { Integer.parseInt(crmVersionMatcher.group(it)) }
+if (crmVersionParts[1] >= 1000 || crmVersionParts[2] >= 1000) {
+    throw new GradleException('Android limita cada componente menor y patch de la versión a 999.')
+}
+def androidVersionCodeLong = crmVersionParts[0] * 1_000_000L + crmVersionParts[1] * 1_000L + crmVersionParts[2]
+if (androidVersionCodeLong > 2_100_000_000L) {
+    throw new GradleException("La versión ${crmVersion} excede el límite de versionCode de Android.")
+}
+def androidVersionCode = androidVersionCodeLong.intValue()
+
+def releaseSigningProperties = new Properties()
+def releaseSigningFile = rootProject.file('signing.properties')
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { releaseSigningProperties.load(it) }
+}
+def releaseSigningKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+def releaseSigningConfigured = releaseSigningKeys.every {
+    releaseSigningProperties.getProperty(it)?.trim()
+}
+gradle.taskGraph.whenReady { graph ->
+    if (!releaseSigningConfigured && graph.allTasks.any { it.name.toLowerCase(Locale.ROOT).contains('release') }) {
+        throw new GradleException('Falta android/signing.properties. Configura la llave de publicación original; no generes una nueva.')
+    }
 }
 
 def firebaseValue = { String name ->
@@ -21,6 +54,17 @@ android {
     namespace 'co.strbx.crm'
     compileSdk 36
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            release {
+                storeFile file(releaseSigningProperties.getProperty('storeFile'))
+                storePassword releaseSigningProperties.getProperty('storePassword')
+                keyAlias releaseSigningProperties.getProperty('keyAlias')
+                keyPassword releaseSigningProperties.getProperty('keyPassword')
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -30,8 +74,8 @@ android {
         applicationId 'co.strbx.crm'
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName '1.10.9'
+        versionCode androidVersionCode
+        versionName crmVersion
         buildConfigField 'boolean', 'FIREBASE_CONFIGURED', firebaseConfigured.toString()
         buildConfigField 'String', 'FIREBASE_API_KEY', buildConfigString(firebaseApiKey)
         buildConfigField 'String', 'FIREBASE_APP_ID', buildConfigString(firebaseAppId)
@@ -40,6 +84,15 @@ android {
     }
 
     buildFeatures { buildConfig true }
+
+    buildTypes {
+        release {
+            if (releaseSigningConfigured) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+        }
+    }
 }
 
 dependencies {
