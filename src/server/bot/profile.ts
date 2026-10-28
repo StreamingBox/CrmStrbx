@@ -1,6 +1,11 @@
 import type { schema } from "@/lib/db";
 import { renderKb } from "@/server/ai/prompts";
-import { herramientasEfectivas, REGLA_ENLACE_MARKETPLACE, rolDe } from "@/lib/agent-roles";
+import {
+  herramientasEfectivas,
+  REGLA_ENLACE_MARKETPLACE,
+  REGLA_SALUDO_PREVIO_A_COTIZAR,
+  rolDe,
+} from "@/lib/agent-roles";
 import { normalizeQuickReplyShortcut } from "@/lib/quick-replies";
 
 type AgentProfile = typeof schema.agentProfile.$inferSelect;
@@ -45,13 +50,21 @@ export function serializeBotProfile(
 ) {
   const role = rolDe(profile.role);
   const savedInstructions = profile.instructions?.trim() ?? "";
-  // El perfil puede llevar meses guardado en la BD. Incluir esta regla al
-  // serializar evita exigir que el dueño vuelva a cargar el preset comercial.
-  const instructions =
-    role.clave === "asistente_comercial" &&
-    !savedInstructions.includes("FACEBOOK MARKETPLACE:")
-      ? [savedInstructions, REGLA_ENLACE_MARKETPLACE].filter(Boolean).join("\n")
-      : profile.instructions ?? null;
+  // El perfil puede llevar meses guardado en la BD. Incluir estas reglas al
+  // serializar aplica los cambios comerciales sin exigir recargar el preset.
+  const runtimeRules = role.clave === "asistente_comercial"
+    ? [
+        !savedInstructions.includes("FACEBOOK MARKETPLACE:")
+          ? REGLA_ENLACE_MARKETPLACE
+          : null,
+        !savedInstructions.includes("SALUDO PREVIO A COTIZAR:")
+          ? REGLA_SALUDO_PREVIO_A_COTIZAR
+          : null,
+      ].filter((rule): rule is string => rule !== null)
+    : [];
+  const instructions = runtimeRules.length
+    ? [savedInstructions, ...runtimeRules].filter(Boolean).join("\n")
+    : profile.instructions ?? null;
 
   return {
     profile: {

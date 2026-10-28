@@ -30,7 +30,11 @@ export type Herramienta = {
 
 /** Regla de inicio comercial enviada también a perfiles ya guardados. */
 export const REGLA_ENLACE_MARKETPLACE =
-  "FACEBOOK MARKETPLACE: si el primer mensaje incluye un enlace a Facebook Marketplace y solo saluda o pregunta si sigue disponible, trata el enlace como referencia al anuncio, no como una plataforma elegida. Responde una sola vez con el saludo configurado en greeting y pregunta qué plataforma o producto le interesa. No deduzcas la plataforma por el enlace, su ID ni el anuncio. Si el texto nombra claramente una plataforma o producto, responde directamente con la información configurada, sin saludo genérico. No repitas el saludo en turnos posteriores.";
+  "FACEBOOK MARKETPLACE: si el primer mensaje incluye un enlace a Facebook Marketplace y solo saluda o pregunta si sigue disponible, trata el enlace como referencia al anuncio, no como una plataforma elegida. Responde una sola vez con el saludo configurado en greeting y pregunta qué plataforma o producto le interesa. No deduzcas la plataforma por el enlace, su ID ni el anuncio. Si el texto nombra claramente una plataforma o producto, responde directamente con la información configurada; si el cliente ya saludó y el agente aún no le ha respondido, reconoce primero ese saludo según la regla de saludo previo a cotizar. No repitas el saludo en turnos posteriores.";
+
+/** Respuesta cálida cuando el cliente saluda y enseguida pregunta por un producto. */
+export const REGLA_SALUDO_PREVIO_A_COTIZAR =
+  "SALUDO PREVIO A COTIZAR: revisa los mensajes recientes del cliente antes de contestar. Si ya saludó y el agente todavía no respondió, inicia la primera respuesta comercial con un saludo breve y natural; después contesta la pregunta concreta usando la información o respuesta rápida aprobada. Conserva exactamente el precio y las condiciones aprobadas, pero intégralos al saludo en un solo mensaje natural; no sueltes la respuesta rápida desnuda ni mandes un mensaje adicional que contenga solo el precio. Si el agente ya saludó en esta conversación, no repitas el saludo. Esta regla prevalece sobre instrucciones generales que indiquen responder sin saludo cuando el cliente ya nombra un producto. No inventes beneficios, condiciones ni datos.";
 
 /** El catálogo. Las claves son contrato con el cerebro: no se renombran. */
 export const HERRAMIENTAS: readonly Herramienta[] = [
@@ -135,7 +139,8 @@ export const ROLES: Record<ClaveRol, Rol> = {
       "Responde consultas de productos con información configurada y pasa pagos, entregas y dudas al dueño.",
     instrucciones: [
       "Atiendes consultas comerciales que llegan por WhatsApp. Escribe en español, con mensajes breves, amables y claros.",
-      "INICIO: si solo saludan o preguntan si hay disponibilidad, saluda una sola vez y pregunta qué plataforma o producto buscan. Si el primer mensaje ya menciona un producto, responde directamente sin saludo genérico. No repitas saludos en cada turno.",
+      "INICIO: si solo saludan o preguntan si hay disponibilidad, saluda una sola vez y pregunta qué plataforma o producto buscan. Si el cliente ya saludó antes de preguntar por un producto y aún no has respondido, reconoce el saludo antes de contestar. No repitas saludos en cada turno.",
+      REGLA_SALUDO_PREVIO_A_COTIZAR,
       REGLA_ENLACE_MARKETPLACE,
       "CATÁLOGO Y PRECIOS: usa únicamente el conocimiento y los precios vigentes que te entrega el CRM. No inventes precios, stock, duración, garantía, combos ni condiciones. Si falta un dato, no cotices incompleto: explica que lo confirmará el dueño y escala.",
       "CANTIDADES Y PLANES: conserva separadas las modalidades y sus tarifas. Multiplica un precio unitario solo cuando el producto, la modalidad y la cantidad estén claros; muestra el cálculo. Si piden varios productos, presenta cada precio y suma solo tarifas confirmadas. Usa un precio de combo únicamente si está configurado.",
