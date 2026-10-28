@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.38 — Códigos para móvil y acceso rápido a soporte
+
+- El módulo de Códigos se desplaza dentro de la pantalla móvil, apila solicitud y resultado y evita que textos o tarjetas se salgan del ancho disponible.
+- El encabezado de cada chat tiene un botón Soporte junto a Venta; al usarlo pausa la IA y deja la conversación marcada para atención humana.
+
 ## 1.10.37 — Barra lateral contraíble
 
 - La navegación de escritorio se puede reducir a una columna de iconos y volver a expandir.

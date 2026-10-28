@@ -191,20 +191,21 @@ export function StreamingBoxCodesClient() {
     : "";
 
   return (
-    <main className="mx-auto w-full max-w-5xl p-4 sm:p-6 lg:p-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+    <main className="h-full min-h-0 w-full overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div className="mx-auto w-full max-w-5xl min-w-0 px-3 py-4 sm:p-6 lg:p-8">
+      <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-tint text-brand-ink">
             <KeyRound className="h-5 w-5" aria-hidden />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-xl font-bold">Códigos de acceso</h1>
             <p className="text-sm text-muted-foreground">Solicita códigos de pedidos activos de Streaming Box.</p>
           </div>
         </div>
         {authPhase === "ready" && (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-muted-foreground">{accountEmail}</span>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 text-sm sm:gap-3">
+            <span className="max-w-full truncate text-muted-foreground">{accountEmail}</span>
             <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
               <LogOut className="mr-2 h-4 w-4" aria-hidden /> Salir
             </Button>
@@ -229,8 +230,8 @@ export function StreamingBoxCodesClient() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-          <Card>
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(15rem,0.8fr)]">
+          <Card className="min-w-0 overflow-hidden">
             <CardHeader><CardTitle>Solicitar código</CardTitle></CardHeader>
             <CardContent className="space-y-5">
               <label className="block space-y-1.5 text-sm font-medium">
@@ -248,7 +249,7 @@ export function StreamingBoxCodesClient() {
 
               <div>
                 <p className="mb-2 text-sm font-medium">Plataforma</p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
                   {CODE_PLATFORMS.map((platform) => {
                     const active = selectedPlatform === platform.slug;
                     return (
@@ -257,10 +258,10 @@ export function StreamingBoxCodesClient() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); }}
-                        className={`flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center transition-colors ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
+                        className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
                       >
                         <span className="text-2xl" aria-hidden>{platform.icon}</span>
-                        <span className="text-xs font-semibold">{platform.label}</span>
+                        <span className="w-full break-words text-xs font-semibold">{platform.label}</span>
                       </button>
                     );
                   })}
@@ -294,7 +295,7 @@ export function StreamingBoxCodesClient() {
             </CardContent>
           </Card>
 
-          <Card className="h-fit">
+          <Card className="h-fit min-w-0 overflow-hidden">
             <CardHeader><CardTitle>Resultado</CardTitle></CardHeader>
             <CardContent>
               {requestBusy ? (
@@ -303,9 +304,9 @@ export function StreamingBoxCodesClient() {
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-sm font-semibold"><Check className="h-4 w-4 text-emerald-500" aria-hidden />{result.platform || selected?.label} · #{result.orderNumber || subscriptionId.replace(/^#/, "")}</div>
                   {approvalUrl ? (
-                    <div className="space-y-3 rounded-xl border border-border bg-subtle p-4">
+                    <div className="min-w-0 space-y-3 rounded-xl border border-border bg-subtle p-3 sm:p-4">
                       <p className="text-sm">Netflix requiere aprobar el inicio de sesión desde el dispositivo del cliente.</p>
-                      <a className="inline-flex items-center gap-2 text-sm font-semibold text-brand-ink underline" href={approvalUrl} target="_blank" rel="noopener noreferrer">Abrir aprobación segura <ExternalLink className="h-4 w-4" aria-hidden /></a>
+                      <a className="inline-flex max-w-full items-center gap-2 break-all text-sm font-semibold text-brand-ink underline" href={approvalUrl} target="_blank" rel="noopener noreferrer">Abrir aprobación segura <ExternalLink className="h-4 w-4 shrink-0" aria-hidden /></a>
                       <Button type="button" variant="outline" className="w-full" onClick={() => void copyValue(approvalUrl)}>{copied ? <Check className="mr-2 h-4 w-4" aria-hidden /> : <Copy className="mr-2 h-4 w-4" aria-hidden />}{copied ? "Copiado" : "Copiar enlace"}</Button>
                     </div>
                   ) : result.code ? (
@@ -331,6 +332,7 @@ export function StreamingBoxCodesClient() {
           </Card>
         </div>
       )}
+      </div>
     </main>
   );
 }

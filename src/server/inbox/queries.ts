@@ -338,6 +338,7 @@ export async function updateConversation(
   patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
+    handoff?: boolean;
     markRead?: boolean;
     markUnread?: boolean;
   }
@@ -365,6 +366,11 @@ export async function updateConversation(
     set.handoffAt = null;
     set.handoffReason = null;
     set.aiEnabled = patch.aiEnabled ?? true;
+  }
+  if (patch.handoff && !isGroup) {
+    set.handoffAt = new Date();
+    set.handoffReason = "soporte";
+    set.aiEnabled = false;
   }
   if (patch.markRead) set.unreadCount = 0;
   else if (patch.markUnread) set.unreadCount = 1;
