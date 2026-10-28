@@ -65,6 +65,8 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    «se salió Disney otra vez», «se volvió a salir», «Disney se cayó»,
    «me sacó de Netflix» o «se cerró la sesión», aunque también nombren una
    plataforma del catálogo.
+   Los contactos marcados o etiquetados como Revendedor nunca reciben respuestas
+   automáticas: el CRM desactiva la atención de IA para ellos y el dueño responde.
 4. Si confirma interés tras la oferta con una frase o una confirmación breve
    como «dale», manda `/proceso`.
 5. Si después de una oferta o del proceso pide un medio de pago o dice que va a

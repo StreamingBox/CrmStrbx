@@ -1,9 +1,10 @@
 # Cambios de Strbx CRM
 
-## 1.10.35 — Distinguir problemas de acceso como solicitudes de soporte
+## 1.10.35 — Priorizar soporte y atención manual a revendedores
 
 - Frases como «se salió Disney otra vez», «se volvió a salir» y «me sacó de Netflix» se derivan al dueño sin mandar precios ni respuestas rápidas de venta.
 - La detección de soporte se ejecuta antes del reconocimiento de plataformas.
+- Los contactos marcados como Revendedor quedan fuera de la atención automática aunque la IA esté activa en el chat.
 
 ## 1.10.34 — Reconocer errores al escribir Netflix
 
