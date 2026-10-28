@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.43 — Reutilizar la sesión al abrir la app
+
+- La APK abre la bandeja, incluso al restaurar una pantalla de login antigua, para reutilizar la cookie recordada y pedir login solo si la sesión expiró.
+
 ## 1.10.42 — Compositor visible con el teclado móvil
 
 - La Bandeja ajusta su alto al viewport visible del teléfono para mantener el campo de respuesta sobre el teclado.
