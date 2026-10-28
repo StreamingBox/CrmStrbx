@@ -15,9 +15,6 @@ import com.google.firebase.messaging.RemoteMessage;
 public final class CrmMessagingService extends FirebaseMessagingService {
     static final String MESSAGE_CHANNEL = "crm_messages";
     static final String REMINDER_CHANNEL = "crm_reminders";
-    private static final int MESSAGE_NOTIFICATION_ID = 1001;
-    private static final int REMINDER_NOTIFICATION_ID = 1002;
-
     @Override
     public void onNewToken(String token) {
         PushRegistration.sync(token);
@@ -27,6 +24,12 @@ public final class CrmMessagingService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage remoteMessage) {
         String kind = remoteMessage.getData().get("kind");
         boolean reminder = "reminder_sent".equals(kind);
+        if (!reminder && !"new_message".equals(kind)) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+
+        int notificationId = notificationId(remoteMessage, kind);
         String channel = reminder ? REMINDER_CHANNEL : MESSAGE_CHANNEL;
         createChannels(this);
 
@@ -35,7 +38,7 @@ public final class CrmMessagingService extends FirebaseMessagingService {
         openInbox.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 this,
-                reminder ? REMINDER_NOTIFICATION_ID : MESSAGE_NOTIFICATION_ID,
+                notificationId,
                 openInbox,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
@@ -50,13 +53,19 @@ public final class CrmMessagingService extends FirebaseMessagingService {
                         : "Tienes un mensaje nuevo en la Bandeja de Strbx CRM.")
                 .setCategory(reminder ? Notification.CATEGORY_STATUS : Notification.CATEGORY_MESSAGE)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
                 .setContentIntent(pendingIntent);
 
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
-            manager.notify(reminder ? REMINDER_NOTIFICATION_ID : MESSAGE_NOTIFICATION_ID, builder.build());
+            manager.notify(notificationId, builder.build());
         }
+    }
+
+    private static int notificationId(RemoteMessage remoteMessage, String kind) {
+        String source = remoteMessage.getMessageId();
+        if (source == null || source.isEmpty()) source = Long.toString(System.nanoTime());
+        int id = (kind + ":" + source).hashCode() & 0x7fffffff;
+        return id == 0 ? 1 : id;
     }
 
     static void createChannels(Context context) {

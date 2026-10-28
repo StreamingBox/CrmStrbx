@@ -3,6 +3,8 @@ package co.strbx.crm;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -11,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.Settings;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -23,8 +26,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
-import com.google.firebase.FirebaseApp;
-import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 public final class MainActivity extends Activity {
@@ -164,6 +165,7 @@ public final class MainActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST = 1301;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1402;
+    private static final long NOTIFICATION_PROMPT_INTERVAL_MS = 24L * 60 * 60 * 1000;
 
     private void syncNotificationsForAuthenticatedPage(String url) {
         if (!BuildConfig.FIREBASE_CONFIGURED) return;
@@ -171,50 +173,104 @@ public final class MainActivity extends Activity {
         if (!isCrmOrigin(uri) || "/login".equals(uri.getPath())) return;
         CrmMessagingService.createChannels(this);
 
-        if (Build.VERSION.SDK_INT >= 33
+        boolean runtimePermissionMissing = Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            if (permissionDialogShowing) return;
-            boolean alreadyAsked = getPreferences(MODE_PRIVATE)
-                    .getBoolean("notification-permission-asked", false);
-            if (alreadyAsked) return;
-            permissionDialogShowing = true;
-            new AlertDialog.Builder(this)
-                    .setTitle("Activar notificaciones")
-                    .setMessage("Recibe un aviso cuando llegue un mensaje nuevo o se envíe un recordatorio de vencimiento.")
-                    .setNegativeButton("Ahora no", (dialog, which) -> {
-                        getPreferences(MODE_PRIVATE).edit()
-                                .putBoolean("notification-permission-asked", true).apply();
+                != PackageManager.PERMISSION_GRANTED;
+        if (runtimePermissionMissing || !notificationAlertsEnabled()) {
+            showNotificationPermissionDialog(false);
+            return;
+        }
+        registerPushToken();
+    }
+
+    private boolean notificationAlertsEnabled() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = manager.getNotificationChannel(CrmMessagingService.MESSAGE_CHANNEL);
+            return channel != null && channel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
+        }
+        return true;
+    }
+
+    private void showNotificationPermissionDialog(boolean force) {
+        if (permissionDialogShowing) return;
+        android.content.SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        boolean runtimePermissionMissing = Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED;
+        boolean alreadyAsked = preferences.getBoolean("notification-permission-asked", false)
+                || !runtimePermissionMissing;
+        long lastPromptAt = preferences.getLong("notification-permission-prompted-at", 0L);
+        if (!force && lastPromptAt > 0
+                && System.currentTimeMillis() - lastPromptAt < NOTIFICATION_PROMPT_INTERVAL_MS) return;
+
+        permissionDialogShowing = true;
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setOnCancelListener(ignored -> {
+                    saveNotificationPromptTime(preferences);
+                    permissionDialogShowing = false;
+                });
+        if (alreadyAsked) {
+            dialog.setTitle("Notificaciones desactivadas")
+                    .setMessage("Para recibir avisos con la app cerrada, activa las notificaciones de Strbx CRM en los ajustes de Android.")
+                    .setNegativeButton("Ahora no", (ignored, which) -> {
+                        saveNotificationPromptTime(preferences);
                         permissionDialogShowing = false;
                     })
-                    .setPositiveButton("Continuar", (dialog, which) -> {
-                        getPreferences(MODE_PRIVATE).edit()
-                                .putBoolean("notification-permission-asked", true).apply();
+                    .setPositiveButton("Abrir ajustes", (ignored, which) -> {
+                        saveNotificationPromptTime(preferences);
+                        permissionDialogShowing = false;
+                        openNotificationSettings();
+                    });
+        } else {
+            dialog.setTitle("Activar notificaciones")
+                    .setMessage("Recibe avisos cuando llegue un mensaje nuevo o se envíe un recordatorio, incluso con Strbx CRM en segundo plano.")
+                    .setNegativeButton("Ahora no", (ignored, which) -> {
+                        preferences.edit().putBoolean("notification-permission-asked", true).apply();
+                        saveNotificationPromptTime(preferences);
+                        permissionDialogShowing = false;
+                    })
+                    .setPositiveButton("Continuar", (ignored, which) -> {
+                        preferences.edit().putBoolean("notification-permission-asked", true).apply();
+                        saveNotificationPromptTime(preferences);
                         permissionDialogShowing = false;
                         requestPermissions(
                                 new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
                                 NOTIFICATION_PERMISSION_REQUEST);
-                    })
-                    .setOnCancelListener(dialog -> permissionDialogShowing = false)
-                    .show();
-            return;
+                    });
         }
-        registerPushToken();
+        dialog.show();
+    }
+
+    private static void saveNotificationPromptTime(android.content.SharedPreferences preferences) {
+        preferences.edit()
+                .putLong("notification-permission-prompted-at", System.currentTimeMillis())
+                .apply();
+    }
+
+    private void openNotificationSettings() {
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= 26) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+        }
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException exception) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        }
     }
 
     private void registerPushToken() {
         if (!BuildConfig.FIREBASE_CONFIGURED || tokenRequestRunning) return;
         tokenRequestRunning = true;
         try {
-            if (FirebaseApp.getApps(this).isEmpty()) {
-                FirebaseApp.initializeApp(this, new FirebaseOptions.Builder()
-                        .setApiKey(BuildConfig.FIREBASE_API_KEY)
-                        .setApplicationId(BuildConfig.FIREBASE_APP_ID)
-                        .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
-                        .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)
-                        .build());
-            }
-            if (FirebaseApp.getApps(this).isEmpty()) {
+            if (!CrmApplication.initializeFirebase(this)) {
                 tokenRequestRunning = false;
                 return;
             }
@@ -232,9 +288,12 @@ public final class MainActivity extends Activity {
             int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST
-                && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            registerPushToken();
+                && grantResults.length > 0) {
+            if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                registerPushToken();
+            } else {
+                showNotificationPermissionDialog(true);
+            }
         }
     }
 
