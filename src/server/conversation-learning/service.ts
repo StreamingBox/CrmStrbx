@@ -35,7 +35,7 @@ function fechaBogota(date: Date): string {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
-function fechaAnteriorBogota(now = new Date()): string {
+export function fechaAnteriorBogota(now = new Date()): string {
   const [year = 1970, month = 1, day = 1] = fechaBogota(now).split("-").map(Number);
   const ayer = new Date(Date.UTC(year, month - 1, day - 1));
   return `${ayer.getUTCFullYear()}-${String(ayer.getUTCMonth() + 1).padStart(2, "0")}-${String(ayer.getUTCDate()).padStart(2, "0")}`;
@@ -115,8 +115,17 @@ function safeTrigger(value: string): string | null {
   return phrase;
 }
 
-function resumenError(): string {
-  return "La API de IA no completó el análisis. Revisa Ajustes → IA e inténtalo de nuevo.";
+function resumenError(error?: string): string {
+  switch (error) {
+    case "not_configured":
+      return "La IA no está configurada o su llave está pausada. Revisa Ajustes → IA.";
+    case "invalid_output":
+      return "La API respondió, pero el modelo no devolvió un análisis válido. Se intentará una vez más automáticamente.";
+    case "provider_error":
+      return "El proveedor de IA no completó el análisis. Revisa Ajustes → IA; se intentará una vez más automáticamente.";
+    default:
+      return "No se pudo leer o procesar el historial para el análisis. Revisa el estado del servidor.";
+  }
 }
 
 export async function analizarDiaAnterior(
@@ -256,7 +265,13 @@ export async function analizarDiaAnterior(
         content: `Fecha local analizada: ${localDate}. Se revisaron solo ejemplos anonimizados de chats individuales de WhatsApp en los que respondió el dueño. Evidencia:\n${JSON.stringify(input)}`,
       },
     ], { organizationId, timeoutMs: 35_000, maxOutputTokens: 750, maxAttempts: 1 });
-    if (!result.ok) throw new Error("ai_failed");
+    if (!result.ok) {
+      console.error(`[learning] proveedor de IA no completó el análisis (${result.error})`);
+      const run = await finishRun(runId, {
+        status: "failed", error: resumenError(result.error),
+      });
+      return { run, reused: false };
+    }
 
     const quickReplySet = new Set(allowedShortcuts);
     const inserted: Array<typeof schema.conversationLearningRule.$inferInsert> = [];
@@ -291,7 +306,12 @@ export async function analizarDiaAnterior(
       summary, error: null,
     });
     return { run, reused: false, model: provider.ok ? provider.provider.model : null };
-  } catch {
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error
+      && typeof error.code === "string" && /^[A-Z0-9_]+$/.test(error.code)
+      ? error.code
+      : null;
+    console.error(`[learning] fallo interno del análisis${code ? ` (${code})` : ""}`);
     const run = await finishRun(runId, {
       status: "failed", error: resumenError(),
     });

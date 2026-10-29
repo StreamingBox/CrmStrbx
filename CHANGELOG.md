@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.49 — Reintento diario de aprendizaje
+
+- El análisis automático de conversaciones intenta una sola vez más el mismo día si la llamada inicial falla y ya pasó un ciclo de revisión. No repite indefinidamente llamadas facturables.
+- El segmento Aprendizaje distingue errores de configuración/proveedor de fallos internos de lectura o procesamiento.
+- Conserva el análisis incremental: solo el día anterior, chats individuales de WhatsApp y revisión manual antes de aprobar reglas.
+
 ## 1.10.48 — Corrección de migración del aprendizaje
 
 - Se acorta el nombre de la clave foránea para respetar el límite de MariaDB y completar la migración sin pérdida de datos.
