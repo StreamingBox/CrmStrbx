@@ -6,6 +6,7 @@ const ZONA = "America/Bogota";
 const POLL_MS = 15 * 60 * 1000;
 const RETRY_WINDOW_MS = 5 * 60 * 1000;
 const LEGACY_FORMAT_ERROR = "La API respondió, pero el modelo no devolvió un análisis válido. Se intentará una vez más automáticamente.";
+const V1_10_50_SCHEMA_ERROR = "El reintento con el formato corregido también falló. El modelo devolvió campos fuera del formato esperado; no se guardaron propuestas.";
 let timer: ReturnType<typeof setTimeout> | null = null;
 let busy = false;
 
@@ -44,14 +45,18 @@ async function runOnce(): Promise<void> {
           // Única recuperación de la versión anterior, cuyo esquema JSON era ambiguo.
           const oneFormatRevisionRetry = previousRun?.status === "failed"
             && previousRun.error === LEGACY_FORMAT_ERROR;
+          const oneSchemaCompatibilityRetry = previousRun?.status === "failed"
+            && previousRun.error === V1_10_50_SCHEMA_ERROR;
           const result = await analizarDiaAnterior(organization.id, {
-            retryFailed: oneAutomaticRetry || oneFormatRevisionRetry,
+            retryFailed: oneAutomaticRetry || oneFormatRevisionRetry || oneSchemaCompatibilityRetry,
           });
           if (!result.reused && result.run.status === "done") {
             console.log(`[learning] análisis diario ${result.run.localDate} completado; ${result.run.analyzedConversations} chats, ${result.run.proposedRules} propuestas`);
           } else if (!result.reused && result.run.status === "failed") {
-            if (oneAutomaticRetry || oneFormatRevisionRetry) {
-              const error = oneFormatRevisionRetry
+            if (oneAutomaticRetry || oneFormatRevisionRetry || oneSchemaCompatibilityRetry) {
+              const error = oneSchemaCompatibilityRetry
+                ? `La repetición final con validación ampliada también falló. ${result.run.error ?? "Revisa Ajustes → IA."}`
+                : oneFormatRevisionRetry
                 ? `El reintento con el formato corregido también falló. ${result.run.error ?? "Revisa Ajustes → IA."}`
                 : `El único reintento automático de hoy también falló. ${result.run.error ?? "Revisa Ajustes → IA."}`;
               await getDb().update(schema.conversationLearningRun).set({ error })

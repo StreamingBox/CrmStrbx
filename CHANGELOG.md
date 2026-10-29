@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.51 — Normalización segura del análisis de IA
+
+- Se normalizan alias y campos opcionales del JSON del proveedor antes de validar; solo se guarda una propuesta con activadores válidos, acción permitida y evidencia existente.
+- La corrida fallida de v1.10.50 recibe una única repetición con esta normalización. No se aceptan acciones desconocidas ni propuestas sin evidencia.
+
 ## 1.10.50 — Formato confiable para aprendizaje diario
 
 - Se reduce el tamaño de salida y se especifica un ejemplo JSON exacto para mejorar la validación del análisis.

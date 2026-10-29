@@ -10,16 +10,56 @@ const MAX_EJEMPLOS = 12;
 const MAX_CANDIDATOS = 3;
 const MAX_TEXTO_EJEMPLO = 320;
 
-const OutputSchema = z.object({
-  summary: z.string().trim().min(1).max(300),
-  proposals: z.array(z.object({
-    triggerPhrases: z.array(z.string().trim().min(4).max(100)).min(1).max(3),
-    action: z.enum(["handoff", "quick_reply"]),
-    quickReplyShortcut: z.string().trim().max(40).nullable(),
-    explanation: z.string().trim().min(1).max(180),
-    exampleIndexes: z.array(z.number().int().min(0).max(MAX_EJEMPLOS - 1)).min(1).max(2),
-  })).max(MAX_CANDIDATOS),
-});
+const ProposalSchema = z.preprocess((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const row = value as Record<string, unknown>;
+  const rawTriggers = row.triggerPhrases ?? row.trigger_phrases ?? row.triggers ?? row.trigger;
+  const rawIndexes = row.exampleIndexes ?? row.example_indexes ?? row.examples;
+  const triggerPhrases = (Array.isArray(rawTriggers) ? rawTriggers : typeof rawTriggers === "string" ? [rawTriggers] : [])
+    .filter((item): item is string => typeof item === "string")
+    .filter((phrase) => phrase.trim().length >= 4)
+    .slice(0, 3)
+    .map((phrase) => phrase.slice(0, 100));
+  const exampleIndexes = (Array.isArray(rawIndexes) ? rawIndexes : typeof rawIndexes === "string" || typeof rawIndexes === "number" ? [rawIndexes] : [])
+    .map((item) => typeof item === "string" && /^C?\d+$/i.test(item) ? Number(item.replace(/^C/i, "")) : item)
+    .filter((item): item is number => typeof item === "number" && Number.isInteger(item) && item >= 0 && item < MAX_EJEMPLOS)
+    .slice(0, 2);
+  const shortcut = row.quickReplyShortcut ?? row.quick_reply_shortcut ?? null;
+  const explanation = row.explanation ?? row.reason ?? row.rationale;
+  return {
+    ...row,
+    triggerPhrases,
+    action: typeof (row.action ?? row.type) === "string" ? String(row.action ?? row.type).trim().toLowerCase() : "",
+    quickReplyShortcut: typeof shortcut === "string" ? shortcut.slice(0, 40) : null,
+    explanation: typeof explanation === "string" ? explanation.slice(0, 180) : "Patrón sugerido para revisión manual.",
+    exampleIndexes,
+  };
+}, z.object({
+  triggerPhrases: z.array(z.string().trim().min(4).max(100)).max(3).default([]),
+  action: z.string().max(40).default(""),
+  quickReplyShortcut: z.string().trim().max(40).nullable().optional().default(null),
+  explanation: z.string().trim().max(180).default("Patrón sugerido para revisión manual."),
+  exampleIndexes: z.array(z.number().int().min(0).max(MAX_EJEMPLOS - 1)).max(2).default([]),
+}));
+
+const OutputSchema = z.preprocess((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const source = value as Record<string, unknown>;
+  const nested = source.result ?? source.data;
+  const row = nested && typeof nested === "object" && !Array.isArray(nested)
+    ? nested as Record<string, unknown>
+    : source;
+  const rawProposals = row.proposals ?? row.suggestions ?? row.rules;
+  return {
+    summary: typeof (row.summary ?? row.resumen) === "string" ? String(row.summary ?? row.resumen).slice(0, 300) : "Análisis completado.",
+    proposals: (Array.isArray(rawProposals) ? rawProposals : [])
+      .filter((proposal) => !!proposal && typeof proposal === "object" && !Array.isArray(proposal))
+      .slice(0, MAX_CANDIDATOS),
+  };
+}, z.object({
+  summary: z.string().trim().min(1).max(300).default("Análisis completado."),
+  proposals: z.array(ProposalSchema).max(MAX_CANDIDATOS).default([]),
+}));
 
 type CleanTurn = { role: "cliente" | "agente" | "dueño"; text: string };
 type Evidence = { customer: string; owner: string };
@@ -278,6 +318,7 @@ export async function analizarDiaAnterior(
     const quickReplySet = new Set(allowedShortcuts);
     const inserted: Array<typeof schema.conversationLearningRule.$inferInsert> = [];
     for (const proposal of result.data.proposals) {
+      if (proposal.action !== "handoff" && proposal.action !== "quick_reply") continue;
       const triggers = [...new Set(proposal.triggerPhrases.map(safeTrigger).filter((phrase): phrase is string => Boolean(phrase)))].slice(0, 5);
       if (!triggers.length) continue;
       const shortcut = proposal.quickReplyShortcut
