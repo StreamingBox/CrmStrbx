@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Bot, ChevronLeft, Headset, PanelRight, ShoppingCart } from "lucide-react";
+import { ChevronLeft, Headset, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -20,6 +20,7 @@ import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
 import { ConversationSaleDialog } from "./conversation-sale-dialog";
 import { ConversationSyncButton } from "./conversation-sync-button";
+import { StreamingBoxCodesClient } from "@/components/sales/streaming-box-codes-client";
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 import { createCoalescedRefresh, mergeConversationUpdates } from "@/lib/inbox-refresh";
 
@@ -62,6 +63,16 @@ const PANEL_MEDIA_QUERY = "(min-width: 1280px)";
 const isWideEnoughForPanel = () =>
   typeof window !== "undefined" && window.matchMedia(PANEL_MEDIA_QUERY).matches;
 
+function findSupportSubscriptionId(messages: MessageDto[]) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.direction !== "in" || !message.text) continue;
+    const match = message.text.match(/\bID(?:\s+de\s+(?:cuenta|suscripci[oó]n))?\s*[:#]\s*(\d{1,12})\b/i);
+    if (match?.[1]) return match[1];
+  }
+  return "";
+}
+
 export function InboxClient({
   channels,
   canDelete = false,
@@ -87,6 +98,10 @@ export function InboxClient({
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
   const [saleDialogOpen, setSaleDialogOpen] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
+  const [supportCodesTarget, setSupportCodesTarget] = useState<{
+    conversation: ConversationDto;
+    subscriptionId: string;
+  } | null>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
     conversationId: null, messages: [], loading: false, error: false,
@@ -657,7 +672,7 @@ export function InboxClient({
   }, [refetchConversations]);
 
   const patchConversation = useCallback(
-    async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
+    async (patch: { aiEnabled?: boolean }) => {
       if (!selectedIdRef.current) return;
       await fetch(`/api/conversations/${selectedIdRef.current}`, {
         method: "PATCH",
@@ -669,35 +684,36 @@ export function InboxClient({
     [refetchConversations]
   );
 
-  const toggleConversationSupport = useCallback(async (currentlyInSupport: boolean) => {
-    const conversationId = selectedIdRef.current;
-    if (!conversationId || supportBusy) return;
-    setSupportBusy(true);
-    const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(currentlyInSupport ? { reactivate: true } : { handoff: true }),
-    }).catch(() => null);
-    if (!response) {
-      setInboxNotice("No hay conexión con el servidor. No se pudo actualizar la atención.");
-    } else {
-      const payload = await response.json().catch(() => null) as {
-        error?: { message?: string };
-      } | null;
-      if (!response.ok) {
-        setInboxNotice(payload?.error?.message ?? (currentlyInSupport
-          ? "No se pudo reactivar la IA."
-          : "No se pudo activar soporte."));
-      } else {
-        setInboxNotice(currentlyInSupport
-          ? "IA reactivada para esta conversación."
-          : "Conversación asignada a soporte. La IA quedó pausada.");
-        void refetchConversations();
-        setDetailRev((revision) => revision + 1);
+  const openConversationSupport = useCallback(async (conversation: ConversationDto) => {
+    if (supportBusy) return;
+    if (!conversation.handoffAt) {
+      setSupportBusy(true);
+      const response = await fetch(`/api/conversations/${encodeURIComponent(conversation.id)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handoff: true }),
+      }).catch(() => null);
+      if (!response) {
+        setInboxNotice("No hay conexión con el servidor. No se pudo pasar el chat a soporte.");
+        setSupportBusy(false);
+        return;
       }
+      const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+      if (!response.ok) {
+        setInboxNotice(payload?.error?.message ?? "No se pudo pasar el chat a soporte.");
+        setSupportBusy(false);
+        return;
+      }
+      void refetchConversations();
+      setDetailRev((revision) => revision + 1);
+      setSupportBusy(false);
     }
-    setSupportBusy(false);
-  }, [refetchConversations, supportBusy]);
+    if (!canSellAccounts) {
+      setInboxNotice("El módulo de Códigos requiere una sesión administradora de Streaming Box.");
+      return;
+    }
+    setSupportCodesTarget({ conversation, subscriptionId: findSupportSubscriptionId(thread) });
+  }, [canSellAccounts, refetchConversations, supportBusy, thread]);
 
   const contextAction = useCallback(
     async (id: string, action: ConversationMenuAction): Promise<string | null> => {
@@ -902,20 +918,18 @@ export function InboxClient({
               {!selected.contact.isGroup && (
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   className="shrink-0 px-2.5 md:px-3"
-                  aria-label={selected.handoffAt ? "Reactivar IA en esta conversación" : "Pasar conversación a soporte"}
+                  variant={selected.handoffAt ? "secondary" : "outline"}
+                  aria-label="Abrir herramientas de soporte"
                   title={selected.handoffAt
-                    ? "La conversación está en soporte; pulsa para reactivar la IA"
-                    : "Pasar la conversación a soporte y pausar la IA"}
+                    ? "Abrir solicitud de códigos para este chat"
+                    : "Pasar el chat a soporte y abrir solicitud de códigos"}
                   disabled={supportBusy}
-                  onClick={() => void toggleConversationSupport(Boolean(selected.handoffAt))}
+                  onClick={() => void openConversationSupport(selected)}
                 >
-                  {selected.handoffAt
-                    ? <Bot className="h-4 w-4" aria-hidden />
-                    : <Headset className="h-4 w-4" aria-hidden />}
-                  <span className="hidden sm:inline">{selected.handoffAt ? "Reactivar IA" : "Soporte"}</span>
+                  <Headset className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">Soporte</span>
                 </Button>
               )}
               <button
@@ -1053,6 +1067,45 @@ export function InboxClient({
           open={saleDialogOpen}
           onOpenChange={setSaleDialogOpen}
         />
+      )}
+      {supportCodesTarget && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-overlay p-2 backdrop-blur-sm sm:p-5"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSupportCodesTarget(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="support-codes-title"
+            className="flex max-h-[96dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-popover shadow-pop sm:max-h-[92dvh]"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setSupportCodesTarget(null);
+            }}
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <h2 id="support-codes-title" className="font-semibold">Soporte · Códigos de acceso</h2>
+                <p className="truncate text-xs text-text-3">
+                  {supportCodesTarget.conversation.contact.name || "Contacto"}
+                  {supportCodesTarget.conversation.contact.phone ? ` · ${formatPhone(supportCodesTarget.conversation.contact.phone)}` : ""}
+                </p>
+              </div>
+              <Button type="button" size="icon" variant="ghost" aria-label="Cerrar soporte" onClick={() => setSupportCodesTarget(null)}>
+                <X className="h-4 w-4" aria-hidden />
+              </Button>
+            </header>
+            <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
+              <StreamingBoxCodesClient
+                key={supportCodesTarget.conversation.id}
+                embedded
+                initialSubscriptionId={supportCodesTarget.subscriptionId}
+              />
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

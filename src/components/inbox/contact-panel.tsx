@@ -58,7 +58,6 @@ export function ContactPanel({
   refreshKey?: number;
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
-    reactivate?: boolean;
   }) => Promise<void>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
@@ -257,14 +256,6 @@ export function ContactPanel({
                 {HANDOFF_LABELS[conversation.handoffReason ?? ""] ??
                   "La IA está en pausa en esta conversación."}
               </p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-2 w-full"
-                onClick={() => void onPatchConversation({ reactivate: true })}
-              >
-                Reactivar IA
-              </Button>
             </div>
           )}
 
@@ -283,16 +274,18 @@ export function ContactPanel({
                         : "Activada"}
                 </p>
               </div>
-              <Switch
-                size="sm"
-                checked={aiActive}
-                label="IA en esta conversación"
-                onCheckedChange={() => {
-                  void onPatchConversation({
-                    aiEnabled: !conversation.aiEnabled,
-                  });
-                }}
-              />
+              {!conversation.handoffAt && (
+                <Switch
+                  size="sm"
+                  checked={aiActive}
+                  label="IA en esta conversación"
+                  onCheckedChange={() => {
+                    void onPatchConversation({
+                      aiEnabled: !conversation.aiEnabled,
+                    });
+                  }}
+                />
+              )}
             </div>
 
             {brain && externalActive ? (

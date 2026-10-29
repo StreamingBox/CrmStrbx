@@ -62,14 +62,22 @@ function safeNetflixApprovalUrl(rawUrl: string | undefined) {
   }
 }
 
-export function StreamingBoxCodesClient() {
+export function StreamingBoxCodesClient({
+  embedded = false,
+  initialSubscriptionId = "",
+}: {
+  /** Vista reutilizable dentro del chat de soporte. */
+  embedded?: boolean;
+  /** ID detectado en los últimos mensajes del chat, editable por el operador. */
+  initialSubscriptionId?: string;
+}) {
   const [authPhase, setAuthPhase] = useState<AuthPhase>("checking");
   const [accountEmail, setAccountEmail] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [connectionError, setConnectionError] = useState("");
-  const [subscriptionId, setSubscriptionId] = useState("");
+  const [subscriptionId, setSubscriptionId] = useState(initialSubscriptionId);
   const [selectedPlatform, setSelectedPlatform] = useState<string>("");
   const [requestBusy, setRequestBusy] = useState(false);
   const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
@@ -191,9 +199,9 @@ export function StreamingBoxCodesClient() {
     : "";
 
   return (
-    <main className="h-full min-h-0 w-full overflow-x-hidden overflow-y-auto overscroll-contain">
-      <div className="mx-auto w-full max-w-5xl min-w-0 px-3 py-4 sm:p-6 lg:p-8">
-      <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-4">
+    <main className={embedded ? "w-full min-w-0" : "h-full min-h-0 w-full overflow-x-hidden overflow-y-auto overscroll-contain"}>
+      <div className={embedded ? "w-full min-w-0" : "mx-auto w-full max-w-5xl min-w-0 px-3 py-4 sm:p-6 lg:p-8"}>
+      {!embedded && <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-tint text-brand-ink">
             <KeyRound className="h-5 w-5" aria-hidden />
@@ -211,7 +219,7 @@ export function StreamingBoxCodesClient() {
             </Button>
           </div>
         )}
-      </div>
+      </div>}
 
       {authPhase === "checking" ? (
         <Card><CardContent className="flex items-center gap-3 py-8 text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> Verificando la sesión de Streaming Box…</CardContent></Card>
@@ -230,7 +238,7 @@ export function StreamingBoxCodesClient() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(15rem,0.8fr)]">
+        <div className={`grid min-w-0 grid-cols-1 gap-4 ${embedded ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(15rem,0.8fr)]" : "xl:grid-cols-[minmax(0,1.2fr)_minmax(15rem,0.8fr)]"}`}>
           <Card className="min-w-0 overflow-hidden">
             <CardHeader><CardTitle>Solicitar código</CardTitle></CardHeader>
             <CardContent className="space-y-5">

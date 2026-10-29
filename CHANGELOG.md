@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.52 — Códigos de acceso desde soporte
+
+- El botón del chat queda como **Soporte** y abre las herramientas de solicitud de códigos dentro de la conversación; si hace falta, primero pasa el chat a atención humana.
+- El ID de cuenta o suscripción explícito del mensaje entrante más reciente se precarga en el formulario y se puede corregir antes de consultar.
+- Se quitan las acciones para reactivar la IA desde la cabecera y el panel de detalles; al pasar el chat a soporte, el control de IA queda pausado.
+- Se actualiza la descarga de Android a la versión 1.10.52.
+
 ## 1.10.51 — Normalización segura del análisis de IA
 
 - Se normalizan alias y campos opcionales del JSON del proveedor antes de validar; solo se guarda una propuesta con activadores válidos, acción permitida y evidencia existente.
