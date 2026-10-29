@@ -22,7 +22,7 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
   if (accountHelp) return true;
 
   const technicalIssue =
-    /\b(?:no (?:puedo|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja|no funciona|me sale (?:un )?error|me aparece (?:un )?error|problema con|se salio|se cayo|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso)\b/.test(
+    /\b(?:(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada) (?:a )?|no (?:puedo|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja|no funciona|me sale (?:un )?error|me aparece (?:un )?error|problema con|se salio|se cayo|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso)\b/.test(
       normalized
     );
   const platform =

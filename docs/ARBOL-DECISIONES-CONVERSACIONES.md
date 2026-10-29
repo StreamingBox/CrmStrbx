@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.51`
+**Estado:** reglas implementadas en producción, versión `1.10.53`
 **Última actualización:** 2026-10-28
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -55,7 +55,7 @@ las posteriores.
 - Si el texto indica que una cuenta existente tiene problemas, el agente no
   envía la oferta ni el precio de la plataforma mencionada. Guarda silencio y
   deja que el dueño atienda el soporte.
-- Ejemplos reconocidos: **«no puedo entrar a Netflix»**, «no me deja ingresar»,
+- Ejemplos reconocidos: **«no puedo entrar a Netflix»**, **«ya no tengo acceso a Netflix»**, «no me deja ingresar»,
   «no funciona», «me sale error», «me pide un código», «se salió Disney otra
   vez», «se volvió a salir», «Disney se cayó», «me sacó de Netflix» y «se cerró
   la sesión».
@@ -73,6 +73,9 @@ las posteriores.
   dispara la regla.
 - También se deja la conversación para atención humana cuando el cliente
   rechaza explícitamente comprar.
+- «No tengo acceso/entrada a [plataforma]» se clasifica como problema de una
+  cuenta existente, aunque el mensaje cite una respuesta o entrega anterior; se
+  pausa la IA y no se envía precio.
 
 ### 6. Solicitud de pago
 
@@ -163,6 +166,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-10-28 | `1.10.53` | Se reconoce «no tengo acceso/entrada a Netflix» y variantes con «ya» como soporte. Se pausa la IA antes de la respuesta comercial para evitar enviar el precio a un cliente que reporta que perdió acceso. |
 | 2026-10-28 | `1.10.48` | Se corrige el nombre de una clave foránea de la migración para cumplir el límite de MariaDB; no cambia el comportamiento del árbol. |
 | 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
 | 2026-10-28 | `1.10.44` | Un ID de cuenta o una solicitud de ayuda/acceso asociada a una plataforma pasa a soporte antes de cualquier cotización. La IA se pausa, no responde comercialmente y la sincronización histórica no activa el cambio. |

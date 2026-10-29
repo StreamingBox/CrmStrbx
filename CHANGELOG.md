@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.53 — Reconocer falta de acceso como soporte
+
+- «No tengo acceso/entrada a Netflix» y variantes con «ya» activan atención humana antes de la respuesta comercial; la IA no envía el precio.
+- Se registra esta regla en el árbol canónico de decisiones y se actualiza la APK.
+
 ## 1.10.52 — Códigos de acceso desde soporte
 
 - El botón del chat queda como **Soporte** y abre las herramientas de solicitud de códigos dentro de la conversación; si hace falta, primero pasa el chat a atención humana.
