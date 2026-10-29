@@ -205,6 +205,35 @@ def _last_commercial_step(profile, history):
     return None
 
 
+def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
+    """Detecta una cotización ya enviada como último paso comercial del chat."""
+    if not history:
+        return False
+    process_reply = _find_reply(profile, "proceso")
+    payment_replies = {
+        reply for reply in (_find_reply(profile, "nequi"), _find_reply(profile, "pago"))
+        if reply
+    }
+    platform_replies = {
+        key: _find_reply(profile, key) for key in PLATFORM_CATALOG
+    }
+    for item in reversed(history):
+        if _history_value(item, "role") != "assistant":
+            continue
+        content = str(_history_value(item, "content") or "")
+        if _same_message(content, process_reply) or any(
+            _same_message(content, reply) for reply in payment_replies
+        ):
+            return False
+        matching_platforms = {
+            key for key, reply in platform_replies.items()
+            if _same_message(content, reply)
+        }
+        if matching_platforms:
+            return platform in matching_platforms
+    return False
+
+
 def _shows_interest(text: str) -> bool:
     normalized = _normalized(text).strip()
     return bool(
@@ -318,6 +347,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     )
     platforms = _platforms_in_text(normalized_text)
     if len(platforms) == 1:
+        if _last_offer_is_for_platform(profile, history, platforms[0]):
+            # La oferta ya está en este chat; no repitas precio y condiciones
+            # por una mención repetida de la misma plataforma.
+            return (None, False)
         platform_reply = _find_reply(profile, platforms[0])
         if platform_reply:
             return (platform_reply, False)

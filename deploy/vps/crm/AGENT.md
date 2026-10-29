@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.2` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.3` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -61,7 +61,9 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    enlace de Facebook Marketplace, responde una vez con el saludo configurado
    y pregunta qué plataforma le interesa.
 2. Si el cliente nombra una plataforma del catálogo, manda su respuesta rápida
-   exacta (por ejemplo `/netflix`, `/disney` o `/prime`). También reconoce errores
+   exacta (por ejemplo `/netflix`, `/disney` o `/prime`). Si ya recibió la oferta
+   de esa misma plataforma y la vuelve a mencionar antes de pasar a otro paso,
+   guarda silencio y no repite el precio. También reconoce errores
    frecuentes como «neflix» por Netflix. Si falta una plantilla única para esa
    plataforma, no responde y pasa el chat al dueño.
 3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una

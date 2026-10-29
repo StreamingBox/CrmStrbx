@@ -47,7 +47,7 @@ export const SETTINGS_ITEM: NavItem = {
 };
 
 /** APK de la app Android, servido como archivo estático por la misma instancia. */
-export const ANDROID_APP_DOWNLOAD_URL = "/downloads/strbx-crm.apk?v=1.10.53";
+export const ANDROID_APP_DOWNLOAD_URL = "/downloads/strbx-crm.apk?v=1.10.54";
 
 /**
  * Grupos de la barra lateral, en el orden en que se leen: lo que se atiende

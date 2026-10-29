@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.54 — Evitar cotizaciones duplicadas
+
+- Si el cliente vuelve a mencionar la plataforma que ya recibió cotizada, no se repite el mismo precio ni sus condiciones; se puede seguir con otra plataforma o avanzar al proceso.
+- La regla se añade al árbol canónico del agente y se publica con una APK Android actualizada.
+
 ## 1.10.53 — Reconocer falta de acceso como soporte
 
 - «No tengo acceso/entrada a Netflix» y variantes con «ya» activan atención humana antes de la respuesta comercial; la IA no envía el precio.

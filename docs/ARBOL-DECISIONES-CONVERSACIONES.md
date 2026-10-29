@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.53`
+**Estado:** reglas implementadas en producción, versión `1.10.54`
 **Última actualización:** 2026-10-28
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -103,6 +103,10 @@ las posteriores.
 
 - Cuando el cliente nombra una plataforma del catálogo, se envía el texto de su
   respuesta rápida configurada. Los precios y condiciones salen de esa plantilla.
+- Si ya se envió la respuesta rápida de una plataforma y el cliente vuelve a
+  mencionarla antes de avanzar a otra etapa comercial, no se repite el mismo
+  precio y condiciones. El bot guarda silencio sin pausar la IA; una respuesta
+  rápida de otra plataforma o `/proceso` inicia un nuevo paso y no queda bloqueado.
 - El catálogo reconocido actualmente incluye Netflix, Disney/Disney+, Prime
   Video, Spotify, Max/HBO, Paramount+, Crunchyroll, YouTube, Apple TV, IPTV,
   Canva, CapCut, ChatGPT, Notion, DirecTV Go y Gemini.
@@ -166,6 +170,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-10-28 | `1.10.54` | Si el cliente vuelve a nombrar la misma plataforma después de recibir su respuesta rápida, no se repiten el precio y las condiciones. Se mantiene el flujo disponible para otra plataforma o para avanzar a `/proceso`. |
 | 2026-10-28 | `1.10.53` | Se reconoce «no tengo acceso/entrada a Netflix» y variantes con «ya» como soporte. Se pausa la IA antes de la respuesta comercial para evitar enviar el precio a un cliente que reporta que perdió acceso. |
 | 2026-10-28 | `1.10.48` | Se corrige el nombre de una clave foránea de la migración para cumplir el límite de MariaDB; no cambia el comportamiento del árbol. |
 | 2026-10-27 | `1.10.39` | Si el cliente saluda antes de preguntar por una plataforma, el agente inicia su primera respuesta reconociendo el saludo y responde la consulta en un solo mensaje natural; deja de enviar la respuesta rápida de precio desnuda. Se aplica en todas las líneas y también a perfiles comerciales ya guardados. |
