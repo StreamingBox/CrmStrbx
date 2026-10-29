@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.50 — Formato confiable para aprendizaje diario
+
+- Se reduce el tamaño de salida y se especifica un ejemplo JSON exacto para mejorar la validación del análisis.
+- La corrida fallida de v1.10.49 podrá tener una última repetición con el formato corregido. El resultado indica si el reintento se agotó.
+- El segmento informa si el proveedor devolvió JSON inválido o campos incompatibles, sin registrar la respuesta cruda ni datos del chat.
+
 ## 1.10.49 — Reintento diario de aprendizaje
 
 - El análisis automático de conversaciones intenta una sola vez más el mismo día si la llamada inicial falla y ya pasó un ciclo de revisión. No repite indefinidamente llamadas facturables.
