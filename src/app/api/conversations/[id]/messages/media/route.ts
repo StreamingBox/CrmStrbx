@@ -34,9 +34,14 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
 
   let form: FormData | null;
+  let replyToMessageId: string | undefined;
   if (req.headers.get("content-type")?.includes("application/json")) {
-    const body = await parseBody(req, z.object({ stickerAssetId: z.string().regex(/^[\w-]{1,64}$/) }));
+    const body = await parseBody(req, z.object({
+      stickerAssetId: z.string().regex(/^[\w-]{1,64}$/),
+      replyToMessageId: z.string().trim().min(1).max(160).optional(),
+    }));
     if (!body.ok) return body.response;
+    replyToMessageId = body.data.replyToMessageId;
     const sticker = await importedStickerFile(session.organizationId, body.data.stickerAssetId);
     if (!sticker) return apiError(404, "sticker_not_found", "Ese sticker no está disponible en tu biblioteca");
     form = new FormData();
@@ -75,6 +80,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
       },
       caption: sendAsSticker ? undefined : caption,
       sendAsSticker,
+      replyToMessageId,
     });
     return Response.json({ messageId: result.messageId }, { status: 201 });
   } catch (err) {

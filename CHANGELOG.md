@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.55 — Responder con stickers citados
+
+- El selector de stickers permanece disponible al responder mensajes en chats vinculados a WhatsApp Web.
+- Al enviar un sticker en ese modo, WhatsApp lo muestra como respuesta citada y el CRM guarda la referencia al mensaje respondido.
+- Se actualiza la APK Android a la versión 1.10.55.
+
 ## 1.10.54 — Evitar cotizaciones duplicadas
 
 - Si el cliente vuelve a mencionar la plataforma que ya recibió cotizada, no se repite el mismo precio ni sus condiciones; se puede seguir con otra plataforma o avanzar al proceso.

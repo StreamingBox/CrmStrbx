@@ -641,6 +641,7 @@ export async function sendMediaMessage(input: {
   file: { data: Buffer; mimeType: string; fileName?: string };
   caption?: string;
   sendAsSticker?: boolean;
+  replyToMessageId?: string;
 }): Promise<SendResult> {
   // Validación previa (FR-007): tipo y tamaño antes de tocar disco o red.
   const kind = validateOutgoing(
@@ -652,6 +653,49 @@ export async function sendMediaMessage(input: {
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
+  let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
+  if (input.replyToMessageId) {
+    if (
+      !input.sendAsSticker ||
+      !usesWhatsappWeb() ||
+      target.conversation.channel !== "whatsapp" ||
+      !target.whatsappWebAccountId
+    ) {
+      throw new SendError(
+        "reply_unavailable",
+        "Los stickers citados solo están disponibles en chats vinculados a WhatsApp Web"
+      );
+    }
+    const [quoted] = await getDb()
+      .select({
+        id: schema.message.id,
+        waMessageId: schema.message.waMessageId,
+        text: schema.message.text,
+        senderName: schema.message.senderName,
+        type: schema.message.type,
+      })
+      .from(schema.message)
+      .where(and(
+        eq(schema.message.id, input.replyToMessageId),
+        eq(schema.message.organizationId, input.organizationId),
+        eq(schema.message.conversationId, input.conversationId)
+      ))
+      .limit(1);
+    const prefix = `web:${target.whatsappWebAccountId}:`;
+    if (!quoted || !quoted.waMessageId?.startsWith(prefix)) {
+      throw new SendError(
+        "reply_unavailable",
+        "El mensaje citado no pertenece a esta conversación o línea de WhatsApp"
+      );
+    }
+    replyTo = {
+      messageId: quoted.id,
+      waMessageId: quoted.waMessageId,
+      text: quoted.text,
+      senderName: quoted.senderName,
+      type: quoted.type,
+    };
+  }
   const sendCaps = capabilitiesFor(target.conversation.channel);
   if (input.sendAsSticker && target.conversation.channel !== "whatsapp") {
     throw new SendError("meta_error", "Los stickers solo se pueden enviar por WhatsApp");
@@ -702,6 +746,7 @@ export async function sendMediaMessage(input: {
         fileName: input.file.fileName,
         caption: input.caption,
         sendAsSticker: input.sendAsSticker,
+        quotedMessageId: replyTo?.waMessageId.slice(`web:${target.whatsappWebAccountId}:`.length),
       });
     } else {
       const waMediaId = await uploadGraphMedia(credentials!, input.file);
@@ -733,6 +778,7 @@ export async function sendMediaMessage(input: {
       origin: "operator",
       mediaAssetId: assetId,
       media: asset,
+      replyTo,
     });
     return { messageId };
   } catch (err) {
@@ -766,6 +812,7 @@ export async function sendMediaMessage(input: {
       origin: "operator",
       mediaAssetId: assetId,
       media: asset,
+      replyTo,
     });
     throw sendErr;
   }

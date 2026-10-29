@@ -1135,6 +1135,7 @@ export async function sendWhatsappWebMedia(input: {
   fileName?: string;
   caption?: string;
   sendAsSticker?: boolean;
+  quotedMessageId?: string;
 }): Promise<string> {
   const current = runtime(input.accountId);
   const client = readyClient(input.accountId);
@@ -1147,6 +1148,7 @@ export async function sendWhatsappWebMedia(input: {
   const chatId = await resolveWebChatId(current, client, input.recipient);
   return sendWebMessage(current, client, chatId, media, {
     ...(input.sendAsSticker ? { sendMediaAsSticker: true } : { caption: input.caption }),
+    ...(input.quotedMessageId ? { quotedMessageId: input.quotedMessageId } : {}),
     // En archivos normales, no bloquear el editor esperando el acuse final:
     // WhatsApp puede tardar varios segundos aunque ya haya encolado el archivo.
     // Los stickers conservan la espera de confirmación actual.

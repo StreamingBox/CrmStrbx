@@ -451,17 +451,17 @@ export function Composer({
           onChange={(e) => pickFile(e.target.files?.[0] ?? null, true)}
         />
         {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola. */}
-        {conversation.composer.media && !replyToMessage && !editingMessage && (
+        {conversation.composer.media && !editingMessage && (
           <div className="flex shrink-0 items-center gap-0.5">
-            <button
+            {!replyToMessage && <button
               onClick={() => fileRef.current?.click()}
               aria-label="Adjuntar archivo"
               title="Adjuntar imagen, video, audio o documento"
               className="rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
             >
               <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
-            </button>
-            {conversation.channel === "whatsapp" && (
+            </button>}
+            {conversation.channel === "whatsapp" && (!replyToMessage || conversation.whatsappAccount) && (
               <button
                 data-sticker-trigger
                 onClick={() => setStickerPickerOpen((open) => !open)}
@@ -484,9 +484,15 @@ export function Composer({
             try {
               const error = await apiSend(`/api/conversations/${conversation.id}/messages/media`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ stickerAssetId }),
+                body: JSON.stringify({
+                  stickerAssetId,
+                  ...(replyToMessage ? { replyToMessageId: replyToMessage.id } : {}),
+                }),
               });
-              if (!error) onSent();
+              if (!error) {
+                onSent();
+                if (replyToMessage) onCancelMessageAction();
+              }
               return error;
             } finally { setSending(false); }
           }}
