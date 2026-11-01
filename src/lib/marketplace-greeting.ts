@@ -17,7 +17,7 @@ export function isMarketplaceOpening(text: string | null | undefined): boolean {
   if (!marketplace) return false;
   const normalized = rest.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-  return /^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|saludos)\s*)?(?:(?:aun |todavia )?(?:sigue (?:estando )?|esta |se encuentra )?disponible|me interesa|quiero informacion)?$/.test(normalized);
+  return /^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|saludos)\s*)?(?:(?:aun |todavia )?(?:sigue (?:estando )?|esta |se encuentra )?disponible(?: (?:este|ese|el) (?:articulo|producto))?|me interesa|quiero informacion)?$/.test(normalized);
 }
 
 export type GreetingContext = {

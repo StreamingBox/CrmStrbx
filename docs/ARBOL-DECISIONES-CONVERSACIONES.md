@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.54`
-**Última actualización:** 2026-10-28
+**Estado:** reglas implementadas en producción, versión `1.10.57`
+**Última actualización:** 2026-10-31
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -41,8 +41,10 @@ las posteriores.
 ### 4. Saludo inicial y enlace de Facebook Marketplace
 
 - Ante el primer saludo o mensaje inicial de disponibilidad —incluidos los
-  enlaces de artículos de Facebook Marketplace— se envía una sola vez el saludo
-  configurado y se pregunta: **«¿En qué plataforma tienes interés?»**
+  enlaces de artículos de Facebook Marketplace y frases como **«¿Sigue estando
+  disponible este artículo?»**— se envía una sola vez el saludo configurado y
+  se pregunta: **«¿En qué plataforma tienes interés?»**. Esa consulta no se
+  interpreta como una petición de atención humana.
 - Si el agente ya saludó en esa conversación, no repite el saludo.
 - Si el cliente saluda y después pregunta por una plataforma antes de recibir
   respuesta, la primera contestación reconoce el saludo y responde la consulta
@@ -57,8 +59,8 @@ las posteriores.
   deja que el dueño atienda el soporte.
 - Ejemplos reconocidos: **«no puedo entrar a Netflix»**, **«ya no tengo acceso a Netflix»**, «no me deja ingresar»,
   «no funciona», «me sale error», «me pide un código», «se salió Disney otra
-  vez», «se volvió a salir», «Disney se cayó», «me sacó de Netflix» y «se cerró
-  la sesión».
+  vez», «se volvió a salir», «Disney se cayó», «Netflix se bloqueó», «me sacó de
+  Netflix» y «se cerró la sesión».
 - Esta regla prevalece sobre reconocer el nombre de una plataforma. Mencionar
   Netflix o Disney dentro de un reporte de falla no convierte el mensaje en una
   compra.
@@ -76,6 +78,11 @@ las posteriores.
 - «No tengo acceso/entrada a [plataforma]» se clasifica como problema de una
   cuenta existente, aunque el mensaje cite una respuesta o entrega anterior; se
   pausa la IA y no se envía precio.
+- Si el cliente dice que ya compró, tiene o pagó una cuenta/plataforma con
+  nosotros y reporta un problema, bloqueo, novedad o recuperación, se trata como
+  soporte aunque no lo formule como «no tengo acceso». La IA se pausa antes de
+  cualquier oferta; por ejemplo: «Ya tengo Netflix con ustedes, pero se bloqueó
+  y tengo el enlace de recuperación».
 
 ### 6. Solicitud de pago
 
@@ -170,6 +177,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-10-31 | `1.10.57` | El saludo inicial reconoce «¿Sigue estando disponible este artículo?» con enlace de Marketplace y evita que el agente lo escale como petición de una persona. Además, los reportes de clientes que ya compraron («Netflix se bloqueó», una novedad o recuperación) pasan a soporte antes de cotizar. |
 | 2026-10-28 | `1.10.54` | Si el cliente vuelve a nombrar la misma plataforma después de recibir su respuesta rápida, no se repiten el precio y las condiciones. Se mantiene el flujo disponible para otra plataforma o para avanzar a `/proceso`. |
 | 2026-10-28 | `1.10.53` | Se reconoce «no tengo acceso/entrada a Netflix» y variantes con «ya» como soporte. Se pausa la IA antes de la respuesta comercial para evitar enviar el precio a un cliente que reporta que perdió acceso. |
 | 2026-10-28 | `1.10.48` | Se corrige el nombre de una clave foránea de la migración para cumplir el límite de MariaDB; no cambia el comportamiento del árbol. |

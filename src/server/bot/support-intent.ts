@@ -22,7 +22,7 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
   if (accountHelp) return true;
 
   const technicalIssue =
-    /\b(?:(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada) (?:a )?|no (?:puedo|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja|no funciona|me sale (?:un )?error|me aparece (?:un )?error|problema con|se salio|se cayo|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso)\b/.test(
+    /\b(?:(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada) (?:a )?|no (?:puedo|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion|usar)|no me deja|no (?:me )?(?:abre|carga|sirve)|no funciona|me sale (?:un )?error|me aparece (?:un )?error|problema con|inconveniente|novedad(?:es)?|se salio|se cayo|se bloqueo|me bloqueo|bloque(?:o|ada|ado|aron|ando)|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso|recuperacion|recuperar (?:la )?cuenta|restablecer (?:la )?(?:clave|contrasena|cuenta))\b/.test(
       normalized
     );
   const platform =
@@ -30,7 +30,17 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
       normalized
     );
 
-  return technicalIssue && platform;
+  // Clientes que explican que ya compraron o tienen una cuenta con nosotros
+  // pueden reportar el problema en otra frase del mismo mensaje («ya tengo
+  // Netflix con ustedes, pero se bloqueó»). En ese contexto, palabras como
+  // «novedad» y «recuperación» son soporte, aunque el motor comercial también
+  // reconozca el nombre de la plataforma.
+  const existingCustomer =
+    /\b(?:ya )?(?:tengo|tenemos|compre|compramos|adquiri|adquirimos|contrate|contratamos|pague|pagamos)\b.{0,100}\b(?:con ustedes|de ustedes|que compre|que adquiri|que contrate|que pague)\b|\b(?:soy|ya soy) cliente\b/.test(
+      normalized
+    );
+
+  return (technicalIssue && platform) || (technicalIssue && existingCustomer);
 }
 
 /** Pausa con motivo soporte; también se usa al enviar como protección de carrera. */

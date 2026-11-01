@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.57 — Saludo correcto y soporte a clientes existentes
+
+- Los mensajes iniciales de Marketplace como «¿Sigue estando disponible este artículo?» reciben el saludo configurado y no se escalan como petición de una persona.
+- «Ya tengo Netflix con ustedes, pero se bloqueó» y reportes similares de problema, novedad o recuperación pasan a soporte antes de cotizar.
+- Se actualiza el árbol canónico de decisiones y la descarga Android.
+
 ## 1.10.55 — Responder con stickers citados
 
 - El selector de stickers permanece disponible al responder mensajes en chats vinculados a WhatsApp Web.
