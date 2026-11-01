@@ -65,11 +65,17 @@ function safeNetflixApprovalUrl(rawUrl: string | undefined) {
 export function StreamingBoxCodesClient({
   embedded = false,
   initialSubscriptionId = "",
+  conversationId,
+  onCodeSent,
 }: {
   /** Vista reutilizable dentro del chat de soporte. */
   embedded?: boolean;
   /** ID detectado en los últimos mensajes del chat, editable por el operador. */
   initialSubscriptionId?: string;
+  /** Si se abre desde soporte, envía automáticamente el código a este chat. */
+  conversationId?: string;
+  /** Actualiza el hilo después de que el envío queda guardado. */
+  onCodeSent?: () => void | Promise<void>;
 }) {
   const [authPhase, setAuthPhase] = useState<AuthPhase>("checking");
   const [accountEmail, setAccountEmail] = useState("");
@@ -82,6 +88,8 @@ export function StreamingBoxCodesClient({
   const [requestBusy, setRequestBusy] = useState(false);
   const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
   const [requestError, setRequestError] = useState("");
+  const [deliveryState, setDeliveryState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [deliveryError, setDeliveryError] = useState("");
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
 
@@ -165,6 +173,8 @@ export function StreamingBoxCodesClient({
     if (!selected || requestBusy) return;
     setRequestBusy(true);
     setRequestError("");
+    setDeliveryState("idle");
+    setDeliveryError("");
     setResult(null);
     setCopied(false);
     try {
@@ -173,6 +183,37 @@ export function StreamingBoxCodesClient({
         setRequestError(response.message || "No se pudo obtener el código.");
       } else {
         setResult(response);
+        if (conversationId && response.code?.trim()) {
+          const code = response.code.trim();
+          if (!/^[\p{L}\p{N} -]{1,64}$/u.test(code)) {
+            setDeliveryState("failed");
+            setDeliveryError("El proveedor devolvió un formato inesperado. El código no se envió al chat.");
+          } else {
+            setDeliveryState("sending");
+            const platformName = response.platform || selected.label;
+            const text = `Tu código de acceso de ${platformName} es: ${code}`;
+            const sent = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ text }),
+            }).catch(() => null);
+            if (!sent) {
+              setDeliveryState("failed");
+              setDeliveryError("No se pudo confirmar el envío. Revisa el chat antes de reenviar el código.");
+            } else if (!sent.ok) {
+              const payload = await sent.json().catch(() => null) as { error?: { message?: string } } | null;
+              setDeliveryState("failed");
+              setDeliveryError(payload?.error?.message || "No se pudo enviar el código a la conversación.");
+            } else {
+              setDeliveryState("sent");
+              try {
+                await onCodeSent?.();
+              } catch {
+                // El envío ya quedó hecho; una falla al refrescar la vista no debe reportarlo como fallido.
+              }
+            }
+          }
+        }
       }
     } catch (error) {
       setRequestError(apiMessage(error));
@@ -265,7 +306,7 @@ export function StreamingBoxCodesClient({
                         key={platform.slug}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); }}
+                        onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setDeliveryState("idle"); setDeliveryError(""); }}
                         className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
                       >
                         <span className="text-2xl" aria-hidden>{platform.icon}</span>
@@ -307,10 +348,12 @@ export function StreamingBoxCodesClient({
             <CardHeader><CardTitle>Resultado</CardTitle></CardHeader>
             <CardContent>
               {requestBusy ? (
-                <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-6 w-6 animate-spin text-brand-ink" aria-hidden />Consultando el proveedor de códigos…</div>
+                <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="h-6 w-6 animate-spin text-brand-ink" aria-hidden />{deliveryState === "sending" ? "Enviando el código al cliente…" : "Consultando el proveedor de códigos…"}</div>
               ) : result ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-sm font-semibold"><Check className="h-4 w-4 text-emerald-500" aria-hidden />{result.platform || selected?.label} · #{result.orderNumber || subscriptionId.replace(/^#/, "")}</div>
+                  {deliveryState === "sent" && <p role="status" className="rounded-lg border border-success-soft bg-success-tint p-3 text-sm text-success-text">Código enviado a la conversación de WhatsApp.</p>}
+                  {deliveryState === "failed" && <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-soft bg-danger-tint p-3 text-sm text-danger-text"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{deliveryError}</div>}
                   {approvalUrl ? (
                     <div className="min-w-0 space-y-3 rounded-xl border border-border bg-subtle p-3 sm:p-4">
                       <p className="text-sm">Netflix requiere aprobar el inicio de sesión desde el dispositivo del cliente.</p>
@@ -331,7 +374,7 @@ export function StreamingBoxCodesClient({
                   ) : (
                     <p className="rounded-lg border border-border p-3 text-sm">La solicitud se completó, pero el proveedor no devolvió un código para mostrar.</p>
                   )}
-                  <p className="text-xs text-muted-foreground">El código se muestra solo en esta pantalla y no se guarda en el CRM.</p>
+                  <p className="text-xs text-muted-foreground">{deliveryState === "sent" ? "El código también quedó en el historial de esta conversación." : conversationId ? "Al obtener el código, se enviará automáticamente a esta conversación." : "El código se muestra solo en esta pantalla y no se guarda en el CRM."}</p>
                 </div>
               ) : (
                 <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"><KeyRound className="h-7 w-7" aria-hidden />Ingresa el ID, elige una plataforma y solicita el código.</div>

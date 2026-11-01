@@ -1102,6 +1102,12 @@ export function InboxClient({
                 key={supportCodesTarget.conversation.id}
                 embedded
                 initialSubscriptionId={supportCodesTarget.subscriptionId}
+                conversationId={supportCodesTarget.conversation.id}
+                onCodeSent={() => {
+                  const conversationId = supportCodesTarget.conversation.id;
+                  void refetchMessages(conversationId);
+                  void refetchConversations();
+                }}
               />
             </div>
           </section>

@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.58 — Enviar códigos desde soporte
+
+- Al solicitar un código desde el soporte de una conversación, el CRM lo envía automáticamente a ese mismo chat por WhatsApp.
+- El resultado conserva el código visible y muestra si el envío se completó o falló; en módulos fuera de un chat no se envía automáticamente.
+- Se actualiza la descarga Android a la versión 1.10.58.
+
 ## 1.10.57 — Saludo correcto y soporte a clientes existentes
 
 - Los mensajes iniciales de Marketplace como «¿Sigue estando disponible este artículo?» reciben el saludo configurado y no se escalan como petición de una persona.
