@@ -37,6 +37,22 @@ Nea y un PostgreSQL propio para su memoria/cola; no cambia la MariaDB del CRM.
   temporalmente como origen/rollback; no la elimines hasta validar el corte y
   tener autorización para retirar los datos anteriores.
 
+## Suspender una línea QR restringida
+
+Desde 1.10.61, `WHATSAPP_WEB_SUSPENDED_ACCOUNTS` permite detener únicamente una
+cuenta QR. Configura en `.env` su ID y su teléfono internacional, separados por
+coma. El ID bloquea tareas existentes y el teléfono evita reañadir el mismo
+número con otra cuenta. Aplica la configuración recreando solo `app` con los
+archivos Compose de este despliegue. Ajustes muestra la cuenta suspendida y el
+servidor rechaza su conexión, despacho al bot y envío. Sus recordatorios pasan
+a revisión y no se reanudan acumulados al quitar la suspensión.
+
+Conserva LocalAuth y la base de datos; una restricción de cuenta no se levanta
+borrando caché. Atiende en la app oficial según lo que WhatsApp permita y revisa
+la cuenta con Meta antes de reactivar. Quitar la variable no habilita por sí solo
+`auto_connect`; la decisión de volver a vincular debe ser explícita. No cambies
+el transporte global a Meta con las credenciales de un número diferente.
+
 ## Requisitos previos
 
 1. Ubuntu con Docker Engine y el complemento Docker Compose.

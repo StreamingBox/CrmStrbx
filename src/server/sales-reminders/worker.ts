@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, lt, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, lt, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
@@ -9,6 +9,7 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
+import { isWhatsappWebAccountSuspended, suspendedWhatsappWebAccounts, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -70,6 +71,14 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
       )
     );
   if (claim.affectedRows !== 1) return;
+
+  if (usesWhatsappWeb() && isWhatsappWebAccountSuspended(reminder.sourceWhatsappWebAccountId)) {
+    await db.update(schema.saleReminder).set({ status: "needs_review", leaseUntil: null,
+      lastError: WHATSAPP_SUSPENSION_MESSAGE, updatedAt: new Date() })
+      .where(scoped(schema.saleReminder.organizationId, reminder.organizationId,
+        eq(schema.saleReminder.id, reminder.id), eq(schema.saleReminder.status, "sending")));
+    return;
+  }
 
   if (!(await stillOnOriginalLine(reminder))) {
     await db
@@ -165,6 +174,16 @@ async function pass(): Promise<void> {
     for (const { organizationId } of tenants) {
       const tenantScope = (condition: Parameters<typeof scoped>[2]) =>
         scoped(schema.saleReminder.organizationId, organizationId, condition);
+
+      const suspended = usesWhatsappWeb() ? suspendedWhatsappWebAccounts() : [];
+      if (suspended.length) {
+        // Revisión explícita: levantar la suspensión no debe soltar el atraso.
+        await db.update(schema.saleReminder).set({ status: "needs_review", nextAttemptAt: null,
+          leaseUntil: null, lastError: WHATSAPP_SUSPENSION_MESSAGE, updatedAt: now })
+          .where(scoped(schema.saleReminder.organizationId, organizationId,
+            eq(schema.saleReminder.status, "pending"),
+            inArray(schema.saleReminder.sourceWhatsappWebAccountId, suspended)));
+      }
 
       await db
         .update(schema.saleReminder)

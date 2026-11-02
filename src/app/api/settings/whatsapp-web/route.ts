@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isWhatsappWebAccountSuspended, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
   createWhatsappWebAccount,
@@ -21,7 +22,7 @@ export const GET = withAuth(async (session) => {
   const records = await listWhatsappWebAccounts(session.organizationId);
   const accounts = [];
   for (const record of records) {
-    let connection = whatsappWebSnapshot(record.id);
+    let connection = whatsappWebSnapshot(record.id, record.phone);
     // Cada fila recuerda su preferencia; una cuenta desconectada a mano nunca
     // se reinicia al consultar la pantalla.
     if (
@@ -59,6 +60,9 @@ export const POST = withAuth(async (session, req: Request) => {
   const accountId = existing?.id ?? (await createWhatsappWebAccount(session.organizationId)).id;
   const account = await getWhatsappWebAccount(session.organizationId, accountId);
   if (!account) return apiError(500, "whatsapp_account_error", "No se pudo guardar la cuenta");
+  if (isWhatsappWebAccountSuspended(account.id, account.phone)) {
+    return apiError(409, "whatsapp_web_unavailable", WHATSAPP_SUSPENSION_MESSAGE);
+  }
   await setWhatsappWebAccountAutoConnect(session.organizationId, accountId, true);
 
   try {

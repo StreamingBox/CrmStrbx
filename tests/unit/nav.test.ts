@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { version } from "../../package.json";
 import {
   ANDROID_APP_DOWNLOAD_URL,
   appNavGroups,
@@ -18,7 +19,9 @@ const labels = (groups: { items: { label: string }[] }[]) =>
 
 describe("barra lateral agrupada", () => {
   it("enlaza la APK Android publicada como recurso estático", () => {
-    expect(ANDROID_APP_DOWNLOAD_URL).toBe("/downloads/strbx-crm.apk");
+    const url = new URL(ANDROID_APP_DOWNLOAD_URL, "https://crm.test");
+    expect(url.pathname).toBe("/downloads/strbx-crm.apk");
+    expect(url.searchParams.get("v")).toBe(version);
   });
 
   it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {

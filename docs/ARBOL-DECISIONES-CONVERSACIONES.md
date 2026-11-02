@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.59`
-**Última actualización:** 2026-11-01
+**Estado:** reglas implementadas, versión `1.10.61`
+**Última actualización:** 2026-11-02
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -17,6 +17,12 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- Una línea QR incluida en `WHATSAPP_WEB_SUSPENDED_ACCOUNTS` queda suspendida
+  para proteger la cuenta tras restricciones de WhatsApp. No se conecta ni envía
+  mensajes desde el CRM; tampoco se despachan turnos al bot ni saludos pendientes.
+  Los recordatorios pasan a revisión. Se atiende desde la app oficial del teléfono
+  dentro de lo que WhatsApp permita. Esta regla prevalece sobre las demás y no se
+  levanta al reiniciar el servidor. Versión 1.10.61, 2026-11-02.
 - Si la IA está apagada para la conversación, hay atención humana activa o la
   ventana del canal está cerrada, el agente no responde.
 - El flujo comercial determinista usa respuestas rápidas aprobadas en **Ajustes
@@ -182,6 +188,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-02 | `1.10.61` | Una conexión QR suspendida no recibe turnos comerciales ni saludos automáticos. Sus recordatorios pasan a revisión; la suspensión prevalece tras reinicios y se conserva la atención manual desde la aplicación oficial. |
 | 2026-11-01 | `1.10.59` | La primera respuesta automática en un chat individual de WhatsApp antepone «Buenos días», «Buenas tardes» o «Buenas noches» según la hora de Colombia cuando el cliente ya saludó; conserva la respuesta comercial aprobada y no repite saludo si la conversación ya tuvo un saliente. |
 | 2026-10-31 | `1.10.57` | El saludo inicial reconoce «¿Sigue estando disponible este artículo?» con enlace de Marketplace y evita que el agente lo escale como petición de una persona. Además, los reportes de clientes que ya compraron («Netflix se bloqueó», una novedad o recuperación) pasan a soporte antes de cotizar. |
 | 2026-10-28 | `1.10.54` | Si el cliente vuelve a nombrar la misma plataforma después de recibir su respuesta rápida, no se repiten el precio y las condiciones. Se mantiene el flujo disponible para otra plataforma o para avanzar a `/proceso`. |

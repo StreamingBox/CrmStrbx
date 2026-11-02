@@ -6,6 +6,7 @@ import { SendError, sendText } from "@/server/inbox/send";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { marketplaceGreetingEnabled, marketplaceGreetingText } from "./settings";
 import { greetingContext } from "./repository";
+import { isWhatsappWebAccountSuspended, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
 
 type Job = typeof schema.marketplaceGreeting.$inferSelect;
 type State = { busy: boolean; again: boolean; timer: ReturnType<typeof setInterval> | null; wake: ReturnType<typeof setTimeout> | null };
@@ -21,6 +22,10 @@ async function finish(job: Job, patch: Partial<Job>) {
 /** Una entrega incierta pasa a revisión: no se repite un saludo posiblemente enviado. */
 export async function deliverMarketplaceGreeting(job: Job): Promise<void> {
   try {
+    if (isWhatsappWebAccountSuspended(job.sourceWhatsappWebAccountId)) {
+      await finish(job, { status: "skipped", lastError: WHATSAPP_SUSPENSION_MESSAGE });
+      return;
+    }
     const context = await greetingContext(job.organizationId, job.conversationId);
     if (context && context.lineId !== job.sourceWhatsappWebAccountId) {
       await finish(job, { status: "needs_review", lastError: "Cambió la línea original de WhatsApp" });

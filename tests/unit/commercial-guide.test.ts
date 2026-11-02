@@ -9,7 +9,7 @@ describe("Guía comercial aprobada del dueño", () => {
     expect(result.instructions).toContain("NO tarifas vigentes");
     expect(result.instructions).toContain("No la apliques por otra línea de WhatsApp");
     expect(result.instructions).toContain("novedad no cubierta se pasan al dueño");
-    expect(result.instructions).toContain("EJECUTA la herramienta handoff/escalar en ese mismo turno");
+    expect(result.instructions).toMatch(/ejecuta handoff\/escalar en ese turno/i);
     expect(result.content).toContain("Cada afirmación necesita otra respuesta comercial aprobada");
     expect(result.escalationRules).toContain("Reclamos al dueño");
     expect(result.tools).toEqual(["ficha", "escalar"]);

@@ -155,12 +155,13 @@ export function WhatsappWebWizard() {
                 </div>
                 {account.state === "ready" && <Badge variant="success">Activo</Badge>}
                 {account.state === "starting" && <Badge variant="secondary">Iniciando</Badge>}
+                {account.state === "disabled" && account.error && <Badge variant="secondary">Suspendido</Badge>}
                 {["ready", "qr", "starting"].includes(account.state) ? (
                   <Button variant="outline" size="sm" disabled={busyId === account.id} onClick={() => void disconnect(account)}>
                     {account.state === "ready" ? "Desvincular" : "Cancelar"}
                   </Button>
                 ) : !["qr", "starting"].includes(account.state) ? (
-                  <Button size="sm" disabled={busyId === account.id} onClick={() => void start(account.id)}>
+                  <Button size="sm" disabled={busyId === account.id || !account.enabled} onClick={() => void start(account.id)}>
                     {busyId === account.id ? "Iniciando…" : account.state === "auth_failure" ? "Generar QR nuevo" : "Conectar / reintentar"}
                   </Button>
                 ) : null}

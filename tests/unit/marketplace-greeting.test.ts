@@ -38,9 +38,16 @@ beforeEach(() => {
   state.text.mockReset().mockResolvedValue("Hola\n¿En que plataforma tienes interés?");
   state.send.mockReset().mockResolvedValue({ messageId: "msg_saludo" });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("consulta inicial con enlace de Marketplace", () => {
+  it("descarta el saludo pendiente de una línea suspendida sin enviar ni consultar la respuesta", async () => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "waweb_original");
+    await deliverMarketplaceGreeting(job());
+    expect(state.send).not.toHaveBeenCalled();
+    expect(state.text).not.toHaveBeenCalled();
+    expect(state.patches.at(-1)).toMatchObject({ status: "skipped", lastError: expect.stringContaining("suspendida") });
+  });
   it.each([
     opening,
     "Buenas noches. ¿Sigue disponible? https://m.facebook.com/marketplace/item/123?ref=share",

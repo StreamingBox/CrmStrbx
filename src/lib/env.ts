@@ -31,6 +31,8 @@ export const envSchema = z.object({
   WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
   /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
   WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
+  /** IDs de conexiones QR suspendidas por revisión de una restricción. */
+  WHATSAPP_WEB_SUSPENDED_ACCOUNTS: z.string().optional(),
   /** Ruta opcional al Chromium del servidor (Docker la define explícitamente). */
   PUPPETEER_EXECUTABLE_PATH: z.string().optional(),
   OPENROUTER_API_TOKEN: z.string().optional(),

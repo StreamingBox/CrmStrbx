@@ -6,6 +6,7 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { marketplaceGreetingEnabled, marketplaceGreetingText } from "./settings";
 import { greetingContext } from "./repository";
 import { wakeMarketplaceGreetingWorker } from "./worker";
+import { isWhatsappWebAccountSuspended } from "@/server/whatsapp-web/suspension";
 
 type GreetingInput = {
   organizationId: string; conversationId: string; type: string;
@@ -32,6 +33,7 @@ export async function enqueueMarketplaceGreeting(input: GreetingInput & { messag
     input.type !== "text" || !isMarketplaceOpening(input.text)) return false;
   try {
     const context = await greetingContext(input.organizationId, input.conversationId);
+    if (isWhatsappWebAccountSuspended(context?.lineId)) return false;
     if (!canSendMarketplaceGreeting(context, input.messageId) || !context?.lineId) return false;
     if (!await marketplaceGreetingText(input.organizationId)) return false;
     await getDb().insert(schema.marketplaceGreeting).values({

@@ -115,6 +115,7 @@ describe("serializeBotProfile", () => {
       kb: "P: ¿Cuánto cuesta?\nR: $800.",
       resources: [],
       quickReplies: [],
+      learningRules: [],
       llm: null,
     });
   });

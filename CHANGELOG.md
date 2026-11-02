@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.61 — Contención de restricciones por línea de WhatsApp
+
+- Suspensión operativa por cuenta QR: bloquea navegador, reconexiones, envíos, turnos del bot y saludos de esa línea con motivo visible en Ajustes.
+- Los recordatorios de una línea suspendida pasan a revisión y no se envían acumulados al reactivarla.
+- Los rechazos de sesión y estados de bloqueo desactivan la reconexión también después de reiniciar; se desactiva la toma automática de sesiones en conflicto.
+- La contención no elimina las restricciones de Meta ni garantiza que el conector QR deje de causarlas. La cuenta afectada requiere revisión y evaluación del transporte oficial.
+- APK Android actualizada a 1.10.61.
+
 ## 1.10.60 — Cierre automático del soporte de códigos
 
 - Después de enviar correctamente un código desde una conversación, el panel muestra una barra de cuenta regresiva y se cierra a los cinco segundos.

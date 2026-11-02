@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { isWhatsappWebAccountSuspended } from "@/server/whatsapp-web/suspension";
 import { leerConfigDespacho } from "@/server/brains/config";
 import {
   construirEvento,
@@ -170,6 +171,7 @@ async function procesar(fila: FilaDespacho): Promise<void> {
       aiEnabled: schema.conversation.aiEnabled,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
+      whatsappWebAccountId: schema.conversation.whatsappWebAccountId,
     })
     .from(schema.conversation)
     .where(
@@ -181,6 +183,10 @@ async function procesar(fila: FilaDespacho): Promise<void> {
     .limit(1);
   if (!conv) {
     await descartarDespacho(fila, "la conversación ya no existe");
+    return;
+  }
+  if (!conv.isTest && isWhatsappWebAccountSuspended(conv.whatsappWebAccountId)) {
+    await descartarDespacho(fila, "La conexión de esta línea está suspendida por revisión de WhatsApp");
     return;
   }
   // 033 — Una conversación de prueba SÍ se despacha: la ingesta nunca encola
