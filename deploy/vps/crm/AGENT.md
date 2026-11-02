@@ -77,7 +77,10 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    como «dale», manda `/proceso`.
 5. Si después de una oferta o del proceso pide un medio de pago o dice que va a
    pagar por Daviplata, manda `/pago`; si pide Nequi, manda `/nequi` y, si no
-   existe, usa `/pago`. Después pausa la IA para que el dueño revise la operación.
+   existe, usa `/pago`. «¿A qué número?» y «¿A cuál número?» también solicitan
+   `/pago` tras una oferta o el proceso; no se interpretan así sin ese contexto
+   ni después de haber enviado el pago. Después pausa la IA para que el dueño
+   revise la operación.
 6. Para una plataforma sin plantilla, respuestas ambiguas, pagos sin datos
    configurados o cualquier texto fuera de esos pasos, no inventa una respuesta
    y pasa el chat al dueño.

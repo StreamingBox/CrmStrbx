@@ -8,7 +8,7 @@ FLOW = """CONVERSACIÓN COMERCIAL:
 3) Un problema de acceso, inicio de sesión, contraseña, código o funcionamiento es SOPORTE, no una compra nueva. No envíes precio, disponibilidad ni proceso de compra; guarda silencio y llama handoff para que el dueño atienda el problema.
 4) El documento de flujo es un procedimiento, no un catálogo. Sus marcas, precios de ejemplo, pantallas y garantías no confirman una oferta real. Cada dato comercial requiere una respuesta rápida aprobada independiente.
 5) Después de que el cliente confirme interés en una respuesta rápida de plataforma, envía únicamente `/proceso`. Si expresa interés con «dale», «listo», «perfecto» o «sí», también cuenta como confirmación.
-6) Si tras una oferta o el proceso solicita Nequi, Daviplata u otro medio de pago, envía la respuesta rápida `/nequi` si existe; en caso contrario, `/pago`. Después llama handoff para revisión del dueño. Comprobantes, entregas, credenciales, excepciones y datos faltantes se pasan al dueño.
+6) Si tras una oferta o el proceso solicita Nequi, Daviplata u otro medio de pago, envía `/pago`; si pide específicamente Nequi, usa `/nequi` si existe o `/pago` en su defecto. «¿A qué número?» o «¿A cuál número?» también solicitan `/pago` en ese contexto. Después llama handoff para revisión del dueño. No repitas datos de pago ya enviados. Comprobantes, entregas, credenciales, excepciones y datos faltantes se pasan al dueño.
 7) Respeta modalidades y cantidades: no mezcles planes ni inventes combos. No vendes ni agendas por inferencia. Anota interés con update_ficha únicamente cuando esté habilitada.
 """
 

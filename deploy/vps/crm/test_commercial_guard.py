@@ -80,6 +80,91 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertEqual(answer, "Netflix mensual: $10.800.")
         self.assertFalse(handoff)
 
+    def test_conversation_from_greeting_to_implicit_payment_request(self):
+        history = []
+        greeted = False
+        turns = [
+            ("Hola buenos días", "Hola 👋\n¿En qué plataforma tienes interés?", False),
+            ("Netflix\nPor favor", "Netflix mensual: $10.800.", False),
+            ("Sí por favor", "Proceso de compra.", False),
+            ("A qué número ?", "Medios de pago: ...", True),
+        ]
+        for incoming, expected, expected_handoff in turns:
+            with self.subTest(incoming=incoming):
+                history.append({"role": "user", "content": incoming})
+                answer, handoff = procedural_only_reply(
+                    self.profile, incoming, [], greeted, history,
+                )
+                self.assertEqual(answer, expected)
+                self.assertEqual(handoff, expected_handoff)
+                history.append({"role": "assistant", "content": answer})
+                greeted = True
+
+    def test_payment_number_question_requires_offer_or_process(self):
+        questions = [
+            "A qué número ?", "¿A cuál número?", "A qué número por favor",
+            "Sí, ¿a qué número?", "¿A qué número te envío?",
+            "¿A cuál número te consigno la plata, por favor?",
+        ]
+        for question in questions:
+            for previous in ("Netflix mensual: $10.800.", "Proceso de compra."):
+                with self.subTest(question=question, previous=previous):
+                    history = [{"role": "assistant", "content": previous}]
+                    self.assertEqual(
+                        procedural_only_reply(self.profile, question, [], True, history),
+                        ("Medios de pago: ...", True),
+                    )
+            with self.subTest(question=question, previous="sin oferta"):
+                self.assertEqual(
+                    procedural_only_reply(self.profile, question, [], True, []),
+                    (None, True),
+                )
+
+    def test_payment_number_question_does_not_repeat_sent_payment_details(self):
+        for payment in ("Medios de pago: ...", "Nequi: ..."):
+            with self.subTest(payment=payment):
+                history = [
+                    {"role": "assistant", "content": "Proceso de compra."},
+                    {"role": "assistant", "content": payment},
+                ]
+                self.assertEqual(
+                    procedural_only_reply(self.profile, "¿A qué número?", [], True, history),
+                    (None, True),
+                )
+
+    def test_unrelated_number_questions_and_support_do_not_send_payment(self):
+        history = [{"role": "assistant", "content": "Proceso de compra."}]
+        for question in (
+            "¿A qué número llamo?", "¿A qué número de soporte escribo?",
+            "¿Qué número de cuenta tengo?", "¿Cuántas pantallas tengo?",
+            "No puedo entrar a Netflix. ¿A qué número?",
+            "ID de cuenta: 7378. ¿A qué número?", "Ya pagué. ¿A qué número?",
+            "No quiero comprar, ¿a qué número?",
+        ):
+            with self.subTest(question=question):
+                self.assertEqual(
+                    procedural_only_reply(self.profile, question, [], True, history),
+                    (None, True),
+                )
+
+    def test_implicit_payment_request_never_invents_missing_or_ambiguous_details(self):
+        history = [{"role": "assistant", "content": "Proceso de compra."}]
+        self.profile.quick_replies = [
+            reply for reply in self.profile.quick_replies if reply["shortcut"] != "pago"
+        ]
+        self.assertEqual(
+            procedural_only_reply(self.profile, "A qué número ?", [], True, history),
+            (None, True),
+        )
+        self.profile.quick_replies.extend([
+            {"shortcut": "pago", "body": "Pago A"},
+            {"shortcut": "pagos", "body": "Pago B"},
+        ])
+        self.assertEqual(
+            procedural_only_reply(self.profile, "A qué número ?", [], True, history),
+            (None, True),
+        )
+
     def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
         for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:
             self.assertEqual(

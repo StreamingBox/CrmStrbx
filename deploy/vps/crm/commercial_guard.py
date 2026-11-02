@@ -89,6 +89,12 @@ PAYMENT_REQUEST = re.compile(
     r"me puedes pasar el nequi|me puedes regalar el nequi|numero de nequi|"
     r"numero para pagar|a donde te pago)\b"
 )
+PAYMENT_DESTINATION_QUESTION = re.compile(
+    r"(?:si )?a (?:que|cual) numero"
+    r"(?: (?:te )?(?:pago|envio|consigno|transfiero|mando)"
+    r"(?: (?:el pago|el dinero|la plata))?)?"
+    r"(?: por favor)?"
+)
 
 
 def _normalized(text: str) -> str:
@@ -194,10 +200,17 @@ def _last_commercial_step(profile, history):
         key: _find_reply(profile, key) for key in PLATFORM_CATALOG
     }
     process_reply = _find_reply(profile, "proceso")
+    payment_replies = [
+        reply for reply in (_find_reply(profile, "nequi"), _find_reply(profile, "pago"))
+        if reply
+    ]
     for item in reversed(history):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
+        if any(_same_message(content, reply) for reply in payment_replies):
+            # El envío de pago termina el flujo; no reutilizar una oferta anterior.
+            return "payment"
         if _same_message(content, process_reply):
             return "process"
         if any(_same_message(content, reply) for reply in platform_replies.values() if reply):
@@ -324,6 +337,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     requests_payment = (
         PAYMENT_REQUEST.search(normalized_text)
         or DAVIPLATA_PAYMENT_INTENT.search(normalized_text)
+        or PAYMENT_DESTINATION_QUESTION.fullmatch(normalized_text)
     )
     if requests_payment and not PAID.search(normalized_text):
         if commercial_step in {"platform", "process"}:

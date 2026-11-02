@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.63 — Número de pago después del proceso
+
+- Tras una oferta o `/proceso`, reconoce «¿A qué número?» y envía la respuesta rápida `/pago` configurada; luego pasa la atención al dueño.
+- No infiere pagos sin contexto comercial, no confunde preguntas de soporte ni repite los datos después de haberlos enviado.
+- Regla y conversación de ejemplo documentadas; pruebas de la secuencia completa y de casos que deben guardar silencio. Sin llamadas al modelo.
+- APK Android actualizada a 1.10.63.
+
 ## 1.10.62 — Atención manual de WhatsApp sin depender de Meta
 
 - Una línea puede conservar recepción y respuesta manual en el CRM con bot, saludos y recordatorios detenidos. Solo permite responder chats individuales iniciados por el cliente.

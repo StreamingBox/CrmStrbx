@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.62`
+**Estado:** reglas implementadas, versión `1.10.63`
 **Última actualización:** 2026-11-02
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -108,6 +108,17 @@ las posteriores.
   envía la respuesta rápida correspondiente:
   - Nequi → `/nequi`; si no existe una respuesta rápida única, usar `/pago`.
   - Otros medios o Daviplata → `/pago`.
+- «¿A qué número?» o «¿A cuál número?» también solicitan `/pago` cuando ya se
+  ofreció una plataforma o se explicó `/proceso`; se aceptan «por favor» y
+  variantes como «¿a qué número te envío?» o «¿a cuál número te consigno?».
+  Sin ese contexto, o si pregunta a qué número llamar/escribir por soporte,
+  no se infiere intención de pago. Una respuesta de pago ya enviada cierra ese
+  paso: no se reutiliza una oferta anterior para repetir los datos.
+- Ejemplo incorporado (2026-11-02, `1.10.63`): saludo → Netflix / por favor →
+  respuesta rápida de Netflix → «Sí por favor» → `/proceso` → «A qué número ?»
+  → `/pago` y atención humana. Usa los datos configurados, sin números bancarios
+  escritos en la regla ni consultas a la IA. Si falta `/pago` o hay varias
+  plantillas candidatas, guarda silencio y pasa al dueño.
 - Después de enviar los datos de pago, la atención se entrega al dueño para que
   revise la operación. Un mensaje que afirma que ya pagó no debe provocar que se
   vuelvan a enviar los datos automáticamente.
@@ -195,6 +206,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-02 | `1.10.63` | La pregunta «¿A qué número?» tras oferta/proceso usa `/pago` y entrega la atención al dueño. Se documenta la secuencia completa de la conversación; no aplica sin contexto comercial, ante soporte ni después de enviar los datos de pago. |
 | 2026-11-02 | `1.10.62` | Se añade atención manual por línea: conserva recepción y respuestas del operador, mantiene apagados bot, saludos y recordatorios, y no inicia chats ni envía a grupos. Una pausa con fecha de fin habilita el inicio manual, nunca dispara una conexión ni trabajos acumulados. |
 | 2026-11-02 | `1.10.61` | Una conexión QR suspendida no recibe turnos comerciales ni saludos automáticos. Sus recordatorios pasan a revisión; la suspensión prevalece tras reinicios y se conserva la atención manual desde la aplicación oficial. |
 | 2026-11-01 | `1.10.59` | La primera respuesta automática en un chat individual de WhatsApp antepone «Buenos días», «Buenas tardes» o «Buenas noches» según la hora de Colombia cuando el cliente ya saludó; conserva la respuesta comercial aprobada y no repite saludo si la conversación ya tuvo un saliente. |
