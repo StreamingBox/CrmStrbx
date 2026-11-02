@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resumeConfiguredWhatsappWebAccounts, sendWhatsappWebText, startWhatsappWeb, whatsappWebSnapshot } from "@/server/whatsapp-web/client";
-import { requiresWhatsappSessionReview } from "@/server/whatsapp-web/suspension";
+import { requiresWhatsappSessionReview, isWhatsappWebAccountSuspended, isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
 
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   accounts: [{ id: "wa3", autoConnect: true }, { id: "wa2", autoConnect: true }],
   persist: vi.fn(), destroy: vi.fn(), send: vi.fn(), evaluate: vi.fn(),
   getState: vi.fn(),
+  getChats: vi.fn(), retryStickers: vi.fn(),
 }));
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ WHATSAPP_TRANSPORT: "web", WHATSAPP_WEB_DATA_PATH: "/tmp/test-whatsapp" }) }));
 vi.mock("@/server/whatsapp-web/accounts", () => ({
@@ -16,7 +17,7 @@ vi.mock("@/server/whatsapp-web/accounts", () => ({
   saveWhatsappWebAccountIdentity: async () => {}, setWhatsappWebAccountAutoConnect: state.persist,
 }));
 vi.mock("@/server/inbox/ingest", () => ({}));
-vi.mock("@/server/whatsapp/stickers", () => ({ retryWhatsappStickers: async () => {} }));
+vi.mock("@/server/whatsapp/stickers", () => ({ retryWhatsappStickers: state.retryStickers }));
 vi.mock("whatsapp-web.js", () => ({
   LocalAuth: class {}, MessageMedia: class {},
   Client: class {
@@ -27,7 +28,7 @@ vi.mock("whatsapp-web.js", () => ({
     initialize() { return new Promise<void>(() => {}); }
     destroy = state.destroy;
     getState = state.getState;
-    getChats = async () => [];
+    getChats = state.getChats;
     sendMessage = state.send;
   },
 }));
@@ -40,10 +41,55 @@ beforeEach(() => {
   state.persist.mockReset().mockResolvedValue(null); state.destroy.mockReset().mockResolvedValue(undefined);
   state.send.mockReset(); state.evaluate.mockReset().mockResolvedValue(undefined);
   state.getState.mockReset().mockResolvedValue("CONNECTED");
+  state.getChats.mockReset().mockResolvedValue([]); state.retryStickers.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("suspensión operativa por línea QR", () => {
+  it("conecta en modo manual sin barrer chats, fotos ni stickers en segundo plano", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("ready")?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(whatsappWebSnapshot("wa2").state).toBe("ready");
+    expect(state.getChats).not.toHaveBeenCalled();
+    expect(state.retryStickers).not.toHaveBeenCalled();
+  });
+  it("la atención manual permite conectar explícitamente con navegador nativo y HTML actual", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await startWhatsappWeb("org", "wa2");
+    expect(state.options.userAgent).toBe(false);
+    expect(state.options.webVersionCache).toEqual({ type: "none" });
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ enabled: true, manualOnly: true, state: "starting" });
+  });
+  it("la atención manual no conecta al arrancar aunque una preferencia antigua lo permita", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await resumeConfiguredWhatsappWebAccounts("org");
+    expect(state.clients).toBe(0);
+  });
+  it("vencer la pausa habilita el botón pero no habilita el bot ni inicia el navegador", async () => {
+    vi.setSystemTime(new Date("2026-11-02T19:24:59Z"));
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_UNTIL", "2026-11-02T19:25:00Z");
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3");
+    expect(isWhatsappWebAccountSuspended("wa3")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(whatsappWebSnapshot("wa3")).toMatchObject({ enabled: true, manualOnly: true, state: "disconnected" });
+    expect(isWhatsappWebAutomationPaused("wa3")).toBe(true);
+    expect(state.clients).toBe(0);
+  });
+  it.each(["no-es-fecha", "2026-11-02T19:25:00"])("una fecha inválida o sin zona no levanta la pausa (%s)", (until) => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_UNTIL", until);
+    expect(isWhatsappWebAccountSuspended("wa3")).toBe(true);
+  });
+  it("una caída de red en atención manual requiere revisión y no reinicia Chromium", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("disconnected")?.("TIMEOUT");
+    await vi.advanceTimersByTimeAsync(180000);
+    expect(state.clients).toBe(1);
+    expect(state.destroy).toHaveBeenCalledOnce();
+    expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
+  });
   it("rechaza inicio directo sin crear un navegador y oculta QR", async () => {
     await expect(startWhatsappWeb("org", "wa3")).rejects.toThrow("suspendida");
     expect(state.clients).toBe(0);

@@ -13,7 +13,7 @@ import {
   saveWhatsappWebAccountIdentity,
   setWhatsappWebAccountAutoConnect,
 } from "./accounts";
-import { isWhatsappWebAccountSuspended, requiresWhatsappSessionReview, WHATSAPP_SUSPENSION_MESSAGE } from "./suspension";
+import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, requiresWhatsappSessionReview, whatsappSuspensionMessage, WHATSAPP_SUSPENSION_MESSAGE } from "./suspension";
 import { normalizeMx } from "@/lib/meta/client";
 import {
   installWhatsappWebCompatibility,
@@ -54,6 +54,7 @@ export type WhatsappWebState =
 export type WhatsappWebSnapshot = {
   id: string;
   enabled: boolean;
+  manualOnly?: boolean;
   state: WhatsappWebState;
   qrDataUrl: string | null;
   phone: string | null;
@@ -201,7 +202,12 @@ function clearWhatsappRuntimeTimers(current: Runtime) {
 }
 
 function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: string) {
-  if (current.client !== client || !current.autoStart || !current.organizationId) return;
+  if (current.client !== client || !current.organizationId) return;
+  if (isWhatsappWebManualOnly(current.accountId, current.phone)) {
+    stopRejectedWhatsappSession(current, client, "Conexión manual interrumpida; revisa WhatsApp Business antes de volver a conectar");
+    return;
+  }
+  if (!current.autoStart) return;
   if (isWhatsappWebAccountSuspended(current.accountId) || requiresWhatsappSessionReview(reason)) {
     stopRejectedWhatsappSession(current, client, reason);
     return;
@@ -325,11 +331,12 @@ export function whatsappWebSnapshot(accountId: string, knownPhone?: string | nul
   return {
     id: accountId,
     enabled,
+    manualOnly: isWhatsappWebManualOnly(accountId, knownPhone ?? current.phone),
     state: enabled ? current.state : "disabled",
     qrDataUrl: enabled ? current.qrDataUrl : null,
     phone: enabled ? current.phone : null,
     name: enabled ? current.name : null,
-    error: suspended ? WHATSAPP_SUSPENSION_MESSAGE : enabled ? current.error : null,
+    error: suspended ? whatsappSuspensionMessage() : enabled ? current.error : null,
   };
 }
 
@@ -448,6 +455,7 @@ export function startWhatsappWebSync(
     (current) =>
       current.organizationId === organizationId &&
       current.state === "ready" &&
+      !isWhatsappWebManualOnly(current.accountId, current.phone) &&
       current.client !== null
   );
   if (accounts.length === 0) return null;
@@ -636,7 +644,7 @@ function whatsappWebRecipient(
 export async function resumeConfiguredWhatsappWebAccounts(organizationId: string) {
   if (!whatsappWebEnabled()) return;
   const accounts = await listWhatsappWebAccounts(organizationId);
-  await Promise.all(accounts.filter((account) => account.autoConnect && !isWhatsappWebAccountSuspended(account.id, account.phone)).map(async (account) => {
+  await Promise.all(accounts.filter((account) => account.autoConnect && !isWhatsappWebAccountSuspended(account.id, account.phone) && !isWhatsappWebManualOnly(account.id, account.phone)).map(async (account) => {
     const state = whatsappWebSnapshot(account.id);
     if (state.state !== "disconnected" || state.error) return;
     try {
@@ -658,14 +666,15 @@ export async function startWhatsappWeb(
   if (!whatsappWebEnabled()) {
     throw new Error("El transporte WhatsApp Web está desactivado");
   }
-  if (isWhatsappWebAccountSuspended(accountId)) throw new Error(WHATSAPP_SUSPENSION_MESSAGE);
+  if (isWhatsappWebAccountSuspended(accountId)) throw new Error(whatsappSuspensionMessage());
 
   if (!/^[-_a-z0-9]+$/i.test(accountId)) {
     throw new Error("El identificador de la cuenta WhatsApp no es válido");
   }
   const account = await getWhatsappWebAccount(organizationId, accountId);
   if (!account) throw new Error("La cuenta WhatsApp no pertenece a esta organización");
-  if (isWhatsappWebAccountSuspended(accountId, account.phone)) throw new Error(WHATSAPP_SUSPENSION_MESSAGE);
+  if (isWhatsappWebAccountSuspended(accountId, account.phone)) throw new Error(whatsappSuspensionMessage());
+  const manualOnly = isWhatsappWebManualOnly(accountId, account.phone);
   const current = runtime(accountId);
   if (current.organizationId && current.organizationId !== organizationId) {
     throw new Error("Esta cuenta WhatsApp pertenece a otra organización");
@@ -701,6 +710,10 @@ export async function startWhatsappWeb(
 
   const executablePath = env.PUPPETEER_EXECUTABLE_PATH;
   const client = new Client({
+    // Client.js 1.34.7 admite false para conservar el User-Agent nativo.
+    // Su declaración TypeScript solo enumera string; el comportamiento se prueba.
+    // @ts-expect-error La implementación upstream admite false, omitido en index.d.ts.
+    userAgent: manualOnly ? false : undefined,
     authStrategy: new LocalAuth({
       clientId: accountId,
       dataPath: whatsappDataPath,
@@ -708,7 +721,7 @@ export async function startWhatsappWeb(
     // El contenedor ejecuta Next como usuario no root. El caché por defecto
     // de whatsapp-web.js apunta a ./\.wwebjs_cache dentro de /app, que no es
     // escribible; guardarlo junto a LocalAuth además lo conserva entre deploys.
-    webVersionCache: {
+    webVersionCache: manualOnly ? { type: "none" } : {
       type: "local",
       // La cuenta principal conserva el caché anterior; los nuevos números
       // tienen un directorio propio para no escribirlo simultáneamente.
@@ -732,7 +745,7 @@ export async function startWhatsappWeb(
     takeoverOnConflict: false,
     deviceName: "Strbx CRM",
     browserName: "Chrome",
-    qrMaxRetries: 0,
+    qrMaxRetries: manualOnly ? 3 : 0,
   });
   current.client = client;
   current.startupTimer = setTimeout(() => {
@@ -794,10 +807,12 @@ export async function startWhatsappWeb(
         current.startupTimer = null;
         current.reconnectAttempts = 0;
         startWhatsappHealthCheck(current, client);
-        void import("@/server/whatsapp/stickers")
-          .then(({ retryWhatsappStickers }) => retryWhatsappStickers(organizationId, accountId))
-          .catch(() => console.warn("[whatsapp-web] no se pudieron recuperar los stickers pendientes"));
-        queueInitialWhatsappSync(current, client, accountId);
+        if (!isWhatsappWebManualOnly(accountId, current.phone)) {
+          void import("@/server/whatsapp/stickers")
+            .then(({ retryWhatsappStickers }) => retryWhatsappStickers(organizationId, accountId))
+            .catch(() => console.warn("[whatsapp-web] no se pudieron recuperar los stickers pendientes"));
+          queueInitialWhatsappSync(current, client, accountId);
+        }
       });
     }).catch((error: unknown) => {
       if (current.client !== client) return;
@@ -1789,6 +1804,7 @@ async function refreshWhatsappWebProfilePicture(
   current: Runtime,
   identity: { identity: string; phone: string | null; chatId: string }
 ): Promise<void> {
+  if (isWhatsappWebManualOnly(current.accountId, current.phone)) return;
   const client = current.client;
   if (!client || !current.organizationId || current.state !== "ready") return;
   const url = await client.getProfilePicUrl(identity.chatId).catch(() => undefined);
@@ -1935,7 +1951,7 @@ async function mediaFromWebMessage(
 /** Una conversación nueva sin línea solo puede heredar una sesión no ambigua. */
 export function singleReadyWhatsappWebAccount(organizationId: string): string | null {
   const ready = [...runtimes().values()].filter(
-    (session) => session.organizationId === organizationId && session.state === "ready" && !isWhatsappWebAccountSuspended(session.accountId, session.phone)
+    (session) => session.organizationId === organizationId && session.state === "ready" && !isWhatsappWebAccountSuspended(session.accountId, session.phone) && !isWhatsappWebManualOnly(session.accountId, session.phone)
   );
   return ready.length === 1 ? ready[0]!.accountId : null;
 }

@@ -12,7 +12,7 @@ import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
 import { anteponerSaludoComercial, clienteSaludo } from "@/lib/commercial-greeting";
-import { isWhatsappWebAccountSuspended, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
+import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 
 export const dynamic = "force-dynamic";
 
@@ -75,8 +75,8 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = convs[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
-  if (!conv.isTest && isWhatsappWebAccountSuspended(conv.whatsappWebAccountId)) {
-    return apiError(409, "ai_paused", WHATSAPP_SUSPENSION_MESSAGE);
+  if (!conv.isTest && isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) {
+    return apiError(409, "ai_paused", whatsappAutomationPauseMessage(conv.whatsappWebAccountId));
   }
   if (!conv.isTest && !destinoPermitidoParaAutoRespuesta(conv)) {
     return apiError(409, "outside_test_allowlist", "La respuesta automática está limitada a los contactos de prueba configurados");

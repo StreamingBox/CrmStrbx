@@ -28,6 +28,23 @@ const request = (url: string, body: unknown) => new Request(url, {
 });
 
 describe("suspensión aplicada también en HTTP", () => {
+  it("el modo manual permite iniciar explícitamente sin habilitar auto_connect", async () => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "");
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3");
+    state.start.mockResolvedValue({ id: "wa3", manualOnly: true, state: "starting" });
+    const response = await connect(request("http://localhost/api/settings/whatsapp-web", { accountId: "wa3" }));
+    expect(response.status).toBe(200);
+    expect(state.persist).toHaveBeenCalledWith("org", "wa3", false);
+    expect((await response.json()).account.autoConnect).toBe(false);
+  });
+  it("el modo manual sigue rechazando respuestas del bot después de vencer la pausa", async () => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "");
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3");
+    const response = await botReply(request("http://localhost/api/bot/messages", { conversationId: "conv", text: "Prueba" }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.message).toContain("atención manual");
+    expect(state.send).not.toHaveBeenCalled();
+  });
   it("la reconexión directa responde 409 sin reactivar auto_connect ni abrir Chromium", async () => {
     const response = await connect(request("http://localhost/api/settings/whatsapp-web", { accountId: "wa3" }));
     expect(response.status).toBe(409);

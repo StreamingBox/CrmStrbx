@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.62 — Atención manual de WhatsApp sin depender de Meta
+
+- Una línea puede conservar recepción y respuesta manual en el CRM con bot, saludos y recordatorios detenidos. Solo permite responder chats individuales iniciados por el cliente.
+- La pausa de conexión puede tener fecha de fin: después se habilita conectar manualmente; no se inicia ni reintenta una sesión automáticamente.
+- En ese modo se usa el User-Agent real de Chromium y la versión actual de WhatsApp Web, sin el identificador Chrome 101/Mac ni la caché HTML del conector.
+- Se omiten los barridos de fotos, chats y stickers al vincular esa línea; conserva eventos entrantes y la actualización de un chat a petición.
+- La restricción de la cuenta y la ausencia de nuevos bloqueos siguen pendientes de comprobar con el operador; estos cambios no garantizan que WhatsApp acepte un conector QR.
+- APK Android actualizada a 1.10.62.
+
 ## 1.10.61 — Contención de restricciones por línea de WhatsApp
 
 - Suspensión operativa por cuenta QR: bloquea navegador, reconexiones, envíos, turnos del bot y saludos de esa línea con motivo visible en Ajustes.

@@ -41,6 +41,13 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("consulta inicial con enlace de Marketplace", () => {
+  it("en atención manual tampoco envía el saludo aunque ya no haya suspensión de conexión", async () => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "");
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "waweb_original");
+    await deliverMarketplaceGreeting(job());
+    expect(state.send).not.toHaveBeenCalled();
+    expect(state.patches.at(-1)).toMatchObject({ status: "skipped", lastError: expect.stringContaining("atención manual") });
+  });
   it("descarta el saludo pendiente de una línea suspendida sin enviar ni consultar la respuesta", async () => {
     vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "waweb_original");
     await deliverMarketplaceGreeting(job());

@@ -3,7 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
-import { isWhatsappWebAccountSuspended } from "@/server/whatsapp-web/suspension";
+import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -45,7 +45,7 @@ export async function despacharAlCerebro(
       )
       .limit(1);
     if (!conv) return;
-    if (isWhatsappWebAccountSuspended(conv.whatsappWebAccountId)) return;
+    if (isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) return;
 
     // Pausada por una persona o traspasada por el agente: no se despacha. Es
     // la misma bandera que respeta `/api/bot/messages`, y aquí la respeta

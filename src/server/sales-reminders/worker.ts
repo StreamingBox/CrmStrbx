@@ -9,7 +9,7 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
-import { isWhatsappWebAccountSuspended, suspendedWhatsappWebAccounts, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
+import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -72,9 +72,9 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
     );
   if (claim.affectedRows !== 1) return;
 
-  if (usesWhatsappWeb() && isWhatsappWebAccountSuspended(reminder.sourceWhatsappWebAccountId)) {
+  if (usesWhatsappWeb() && isWhatsappWebAutomationPaused(reminder.sourceWhatsappWebAccountId)) {
     await db.update(schema.saleReminder).set({ status: "needs_review", leaseUntil: null,
-      lastError: WHATSAPP_SUSPENSION_MESSAGE, updatedAt: new Date() })
+      lastError: whatsappAutomationPauseMessage(reminder.sourceWhatsappWebAccountId), updatedAt: new Date() })
       .where(scoped(schema.saleReminder.organizationId, reminder.organizationId,
         eq(schema.saleReminder.id, reminder.id), eq(schema.saleReminder.status, "sending")));
     return;
@@ -106,6 +106,7 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
       organizationId: reminder.organizationId,
       conversationId: reminder.conversationId,
       text: message,
+      automated: true,
     });
     await db
       .update(schema.saleReminder)
@@ -175,11 +176,11 @@ async function pass(): Promise<void> {
       const tenantScope = (condition: Parameters<typeof scoped>[2]) =>
         scoped(schema.saleReminder.organizationId, organizationId, condition);
 
-      const suspended = usesWhatsappWeb() ? suspendedWhatsappWebAccounts() : [];
+      const suspended = usesWhatsappWeb() ? [...new Set([...suspendedWhatsappWebAccounts(), ...manualOnlyWhatsappWebAccounts()])] : [];
       if (suspended.length) {
         // Revisión explícita: levantar la suspensión no debe soltar el atraso.
         await db.update(schema.saleReminder).set({ status: "needs_review", nextAttemptAt: null,
-          leaseUntil: null, lastError: WHATSAPP_SUSPENSION_MESSAGE, updatedAt: now })
+          leaseUntil: null, lastError: "Automatizaciones pausadas en esta línea; revisa el recordatorio antes de enviar", updatedAt: now })
           .where(scoped(schema.saleReminder.organizationId, organizationId,
             eq(schema.saleReminder.status, "pending"),
             inArray(schema.saleReminder.sourceWhatsappWebAccountId, suspended)));

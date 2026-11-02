@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { isWhatsappWebAccountSuspended } from "@/server/whatsapp-web/suspension";
+import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
 import { leerConfigDespacho } from "@/server/brains/config";
 import {
   construirEvento,
@@ -185,8 +185,8 @@ async function procesar(fila: FilaDespacho): Promise<void> {
     await descartarDespacho(fila, "la conversación ya no existe");
     return;
   }
-  if (!conv.isTest && isWhatsappWebAccountSuspended(conv.whatsappWebAccountId)) {
-    await descartarDespacho(fila, "La conexión de esta línea está suspendida por revisión de WhatsApp");
+  if (!conv.isTest && isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) {
+    await descartarDespacho(fila, "Las respuestas automáticas están pausadas en esta línea de WhatsApp");
     return;
   }
   // 033 — Una conversación de prueba SÍ se despacha: la ingesta nunca encola

@@ -55,6 +55,37 @@ las demás siguen por QR requiere adaptar el enrutamiento por línea y validar
 sus credenciales/webhook con el administrador de Meta. No cambiar el transporte
 global con las credenciales del número distinto existente.
 
+## Alternativa solicitada sin acceso a Meta (1.10.62)
+
+El dueño confirmó que solo usa esta línea en el CRM y que WhatsApp Business del
+teléfono funciona. Rechazó que el acceso a Meta fuese condición para resolver la
+atención. Se prepara atención manual por QR como diagnóstico, conservando el CRM.
+
+La revisión encontró una incompatibilidad verificable: `DefaultOptions.userAgent`
+de whatsapp-web.js 1.34.7 fija Chrome 101.0.4951.67 en Mac OS X 10.14; el binario
+del servidor es Chromium 156.0.8078.79 en Linux. Client.js admite `userAgent:false`
+para conservar la identidad nativa, aunque index.d.ts omite ese valor. Se usa ese
+modo únicamente en la línea de atención manual, junto con webVersionCache:none.
+Esto corrige la configuración obsoleta; no demuestra la causa de la sanción.
+
+También se encontraron barridos de todas las fotos al iniciar sesión, mediante
+getProfilePicUrl por cada chat individual, y recuperación automática de stickers.
+El modo manual omite esos barridos y la sincronización global de esa línea; los
+eventos entrantes y el refresco de una conversación a petición se conservan.
+
+Se mantiene pausa temporal hasta el 2 de noviembre de 2026, 14:25 Colombia, con
+margen respecto de las seis horas mostradas en la captura. Vencer la pausa solo
+habilita conectar manualmente desde Ajustes; no se abre el navegador, no se
+reenvían recordatorios y no se conecta al arrancar el servidor. El operador debe
+comprobar que la restricción desapareció antes de vincular. Bot, saludos y
+recordatorios siguen desactivados en esa línea; permite respuestas manuales en
+chats individuales iniciados por el cliente. El resto de cuentas no cambia.
+
+Solo se respalda y retira la caché HTML de web-cache de esa cuenta, preservando
+LocalAuth, cookies y mensajes. No hay rotación de identidad, proxys ni cambios de
+detección de automatización. La sesión real y la no recurrencia no se declaran
+verificadas hasta que el operador pueda vincular después de la restricción.
+
 Fuentes oficiales consultadas:
 
 - [Cuentas restringidas](https://faq.whatsapp.com/717472490411581?lang=es)

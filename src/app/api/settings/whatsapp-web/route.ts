@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isWhatsappWebAccountSuspended, WHATSAPP_SUSPENSION_MESSAGE } from "@/server/whatsapp-web/suspension";
+import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, whatsappSuspensionMessage } from "@/server/whatsapp-web/suspension";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
   createWhatsappWebAccount,
@@ -28,6 +28,7 @@ export const GET = withAuth(async (session) => {
     if (
       whatsappWebEnabled() &&
       record.autoConnect &&
+      !isWhatsappWebManualOnly(record.id, record.phone) &&
       connection.state === "disconnected" &&
       !connection.error
     ) {
@@ -61,14 +62,15 @@ export const POST = withAuth(async (session, req: Request) => {
   const account = await getWhatsappWebAccount(session.organizationId, accountId);
   if (!account) return apiError(500, "whatsapp_account_error", "No se pudo guardar la cuenta");
   if (isWhatsappWebAccountSuspended(account.id, account.phone)) {
-    return apiError(409, "whatsapp_web_unavailable", WHATSAPP_SUSPENSION_MESSAGE);
+    return apiError(409, "whatsapp_web_unavailable", whatsappSuspensionMessage());
   }
-  await setWhatsappWebAccountAutoConnect(session.organizationId, accountId, true);
+  const autoConnect = !isWhatsappWebManualOnly(account.id, account.phone);
+  await setWhatsappWebAccountAutoConnect(session.organizationId, accountId, autoConnect);
 
   try {
     const connection = await startWhatsappWeb(session.organizationId, account.id);
     return Response.json({
-      account: { ...connection, label: account.label, autoConnect: true },
+      account: { ...connection, label: account.label, autoConnect },
     });
   } catch (error) {
     return apiError(

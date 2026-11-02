@@ -11,6 +11,7 @@ type Account = {
   id: string;
   label: string;
   autoConnect: boolean;
+  manualOnly?: boolean;
   enabled: boolean;
   state: "disabled" | "disconnected" | "starting" | "qr" | "ready" | "auth_failure";
   qrDataUrl: string | null;
@@ -155,6 +156,7 @@ export function WhatsappWebWizard() {
                 </div>
                 {account.state === "ready" && <Badge variant="success">Activo</Badge>}
                 {account.state === "starting" && <Badge variant="secondary">Iniciando</Badge>}
+                {account.manualOnly && <Badge variant="secondary">Atención manual</Badge>}
                 {account.state === "disabled" && account.error && <Badge variant="secondary">Suspendido</Badge>}
                 {["ready", "qr", "starting"].includes(account.state) ? (
                   <Button variant="outline" size="sm" disabled={busyId === account.id} onClick={() => void disconnect(account)}>
@@ -162,10 +164,16 @@ export function WhatsappWebWizard() {
                   </Button>
                 ) : !["qr", "starting"].includes(account.state) ? (
                   <Button size="sm" disabled={busyId === account.id || !account.enabled} onClick={() => void start(account.id)}>
-                    {busyId === account.id ? "Iniciando…" : account.state === "auth_failure" ? "Generar QR nuevo" : "Conectar / reintentar"}
+                    {busyId === account.id ? "Iniciando…" : account.manualOnly ? "Conectar en modo manual" : account.state === "auth_failure" ? "Generar QR nuevo" : "Conectar / reintentar"}
                   </Button>
                 ) : null}
               </div>
+
+              {account.manualOnly && <p className="text-sm text-muted-foreground">
+                Recibe mensajes y responde tú desde el CRM en chats iniciados por el cliente.
+                El bot, los saludos y los recordatorios automáticos están desactivados en esta línea.
+                Antes de vincular, comprueba que terminó la restricción en WhatsApp Business.
+              </p>}
 
               {account.state === "qr" && account.qrDataUrl ? (
                 <div className="flex flex-col items-center gap-4 rounded-lg border p-5 text-center">

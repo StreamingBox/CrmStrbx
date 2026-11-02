@@ -49,9 +49,28 @@ a revisión y no se reanudan acumulados al quitar la suspensión.
 
 Conserva LocalAuth y la base de datos; una restricción de cuenta no se levanta
 borrando caché. Atiende en la app oficial según lo que WhatsApp permita y revisa
-la cuenta con Meta antes de reactivar. Quitar la variable no habilita por sí solo
+el estado de la cuenta antes de reactivar. Quitar la variable no habilita por sí solo
 `auto_connect`; la decisión de volver a vincular debe ser explícita. No cambies
 el transporte global a Meta con las credenciales de un número diferente.
+
+### Atención manual sin acceso a Meta
+
+`WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS` admite IDs y teléfonos separados por coma.
+Detiene agente, saludos y recordatorios, pero permite conectar explícitamente
+para recibir y responder chats individuales con entrantes anteriores. No inicia
+chats ni envía a grupos. Un fallo requiere revisión y otro inicio manual; no
+se reabre Chromium en bucle ni se restaura esa sesión al arrancar el servidor.
+En ese modo se usa el User-Agent nativo y se carga WhatsApp Web actual sin
+caché HTML. Se omiten barridos de chats, fotos y stickers al conectar; el refresco
+individual a petición sigue disponible. No se borra LocalAuth.
+
+Si una suspensión tiene `WHATSAPP_WEB_SUSPENDED_UNTIL` con fecha ISO y zona
+explícita, pasado ese momento se habilita conectar, manteniendo atención manual.
+Una fecha inválida/sin zona o vacía conserva la suspensión. La fecha del CRM no
+demuestra que WhatsApp levantó su restricción: el dueño lo comprueba en Business
+antes de escanear. No activar auto_connect ni reanudar recordatorios antiguos
+para esa prueba. La recepción real y la ausencia de nuevas sanciones deben
+observarse; el modo manual no garantiza aceptación del conector QR.
 
 ## Requisitos previos
 

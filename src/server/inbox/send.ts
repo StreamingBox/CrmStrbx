@@ -59,6 +59,7 @@ import {
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
+import { canSendOnManualWhatsappLine, isWhatsappWebManualOnly, WHATSAPP_MANUAL_ONLY_MESSAGE } from "@/server/whatsapp-web/suspension";
 import {
   saveMediaFile,
   uploadGraphMedia,
@@ -338,9 +339,10 @@ async function prepareSend(
       );
     }
     let whatsappWebAccountId: string | null = row.conversation.whatsappWebAccountId;
+    let whatsappWebAccountPhone: string | null = null;
     if (whatsappWebAccountId) {
       const [account] = await db
-        .select({ id: schema.whatsappWebAccount.id })
+        .select({ id: schema.whatsappWebAccount.id, phone: schema.whatsappWebAccount.phone })
         .from(schema.whatsappWebAccount)
         .where(and(
           eq(schema.whatsappWebAccount.id, whatsappWebAccountId),
@@ -350,6 +352,7 @@ async function prepareSend(
       if (!account) {
         throw new SendError("not_connected", "La línea WhatsApp de esta conversación ya no está disponible");
       }
+      whatsappWebAccountPhone = account.phone;
     } else {
       // Los chats iniciados desde Contactos heredan la única sesión lista. Si
       // hay varias, no se elige una al azar: primero debe ligarse el hilo.
@@ -369,6 +372,11 @@ async function prepareSend(
           sql`${schema.conversation.whatsappWebAccountId} is null`
         ));
       row.conversation.whatsappWebAccountId = whatsappWebAccountId;
+    }
+    if (isWhatsappWebManualOnly(whatsappWebAccountId, whatsappWebAccountPhone) && !canSendOnManualWhatsappLine({
+      automated: aiGenerated, isGroup: row.contact.isGroup, lastInboundAt: row.conversation.lastInboundAt,
+    })) {
+      throw new SendError("message_limit", WHATSAPP_MANUAL_ONLY_MESSAGE);
     }
     return {
       conversation: row.conversation,
@@ -503,6 +511,8 @@ export async function sendText(input: {
   organizationId: string;
   text: string;
   aiGenerated?: boolean;
+  /** Tarea programada: se somete a las mismas pausas que el bot. */
+  automated?: boolean;
   replyToMessageId?: string;
   /** Automatizaciones de texto guardado, sin generación de IA. */
   origin?: "template";
@@ -511,7 +521,7 @@ export async function sendText(input: {
   const target = await prepareSend(
     input.conversationId,
     input.organizationId,
-    input.aiGenerated ?? false
+    !!(input.aiGenerated || input.automated || input.origin === "template")
   );
   const { credentials } = target;
   const canal = target.conversation.channel;
