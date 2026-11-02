@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.64 — Conexión manual estable de WhatsApp Web
+
+- Las sesiones de atención manual tienen más tiempo para cargar WhatsApp Web y mostrar el QR en conexiones lentas.
+- Se mantiene detenida la reconexión automática en líneas manuales cuando una sesión falla.
+
 ## 1.10.63 — Número de pago después del proceso
 
 - Tras una oferta o `/proceso`, reconoce «¿A qué número?» y envía la respuesta rápida `/pago` configurada; luego pasa la atención al dueño.

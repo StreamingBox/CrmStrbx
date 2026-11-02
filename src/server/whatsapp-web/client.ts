@@ -710,6 +710,9 @@ export async function startWhatsappWeb(
 
   const executablePath = env.PUPPETEER_EXECUTABLE_PATH;
   const client = new Client({
+    // Las líneas manuales usan WhatsApp Web actual sin caché; esa carga puede
+    // tardar más que el valor por defecto de 30 s antes de exponer Debug.VERSION.
+    authTimeoutMs: manualOnly ? 120_000 : undefined,
     // Client.js 1.34.7 admite false para conservar el User-Agent nativo.
     // Su declaración TypeScript solo enumera string; el comportamiento se prueba.
     // @ts-expect-error La implementación upstream admite false, omitido en index.d.ts.
@@ -748,11 +751,12 @@ export async function startWhatsappWeb(
     qrMaxRetries: manualOnly ? 3 : 0,
   });
   current.client = client;
+  const startupTimeoutMs = manualOnly ? 150_000 : 60_000;
   current.startupTimer = setTimeout(() => {
     if (current.client === client && current.state === "starting") {
-      scheduleWhatsappReconnect(current, client, "WhatsApp Web no terminó de iniciar en 60 segundos");
+      scheduleWhatsappReconnect(current, client, `WhatsApp Web no terminó de iniciar en ${startupTimeoutMs / 1000} segundos`);
     }
-  }, 60_000);
+  }, startupTimeoutMs);
 
   client.on("qr", (qr) => {
     if (current.client !== client) return;
