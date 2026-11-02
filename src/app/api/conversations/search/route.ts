@@ -1,13 +1,17 @@
 import { apiError, withAuth } from "@/lib/api";
 import { searchMessages } from "@/server/inbox/queries";
+import { inboxDateBounds } from "@/lib/inbox-date-filter";
 
 export const dynamic = "force-dynamic";
 
 export const GET = withAuth(async (session, req: Request) => {
-  const query = new URL(req.url).searchParams.get("q")?.trim() ?? "";
+  const params = new URL(req.url).searchParams;
+  const query = params.get("q")?.trim() ?? "";
+  const receivedOn = params.get("receivedOn") ?? undefined;
+  if (receivedOn !== undefined && !inboxDateBounds(receivedOn)) return apiError(422, "invalid_date", "Elige una fecha válida en formato AAAA-MM-DD");
   if (query.length < 2) return Response.json({ results: [], hasMore: false });
   if (query.length > 120) return apiError(422, "invalid_query", "La búsqueda no puede superar 120 caracteres");
 
-  const result = await searchMessages(session.organizationId, query);
+  const result = await searchMessages(session.organizationId, query, 40, receivedOn);
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 });

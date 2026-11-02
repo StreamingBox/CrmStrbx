@@ -6,6 +6,7 @@ import {
   BellRing,
   Check,
   CheckCheck,
+  CalendarDays,
   Inbox,
   Megaphone,
   Search,
@@ -31,6 +32,7 @@ import { emptyInboxDescription, formatTime, previewText } from "./helpers";
 import { CONVERSATION_TAG_STYLES } from "@/lib/conversation-tags";
 import { filterConversationsByKind } from "@/lib/whatsapp-groups";
 import { filterInboxConversations } from "@/lib/inbox-filters";
+import { filterConversationsByInboundDate, todayInInbox } from "@/lib/inbox-date-filter";
 import {
   ConversationContextMenu,
   type ConversationMenuAction,
@@ -155,6 +157,14 @@ export function ConversationList({
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [kindFilter, setKindFilter] = useState<"all" | "chats" | "groups">("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [dateMode, setDateMode] = useState<"all" | "today" | "date">("all");
+  const [today, setToday] = useState(todayInInbox);
+  const [chosenDate, setChosenDate] = useState(todayInInbox);
+  const [dateRefreshKey, setDateRefreshKey] = useState(0);
+  const receivedOn = dateMode === "today" ? today : dateMode === "date" ? chosenDate || null : null;
+  const [dateMatches, setDateMatches] = useState<{
+    date: string; ids: string[]; loading: boolean; failed: boolean;
+  } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [stage, setStage] = useState<string>("all");
   const [inbox, setInbox] = useState<Channel | "all">("all");
@@ -173,6 +183,41 @@ export function ConversationList({
   const inputRef = useRef<HTMLInputElement>(null);
   const tagsFilterRef = useRef<HTMLDivElement>(null);
   const tagsPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (dateMode !== "today") return;
+    setToday(todayInInbox());
+    const timer = window.setInterval(() => setToday(todayInInbox()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [dateMode]);
+
+  useEffect(() => {
+    if (!receivedOn) { setDateMatches(null); return; }
+    const controller = new AbortController();
+    let running = false;
+    setDateMatches({ date: receivedOn, ids: [], loading: true, failed: false });
+    const load = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const response = await fetch(`/api/conversations/received-on?${new URLSearchParams({ date: receivedOn })}`, {
+          signal: controller.signal, cache: "no-store",
+        });
+        const body = await response.json().catch(() => null) as { conversationIds?: string[] } | null;
+        if (!response.ok || !Array.isArray(body?.conversationIds)) throw new Error("No se pudo consultar la fecha");
+        if (!controller.signal.aborted) setDateMatches({ date: receivedOn, ids: body.conversationIds, loading: false, failed: false });
+      } catch {
+        if (!controller.signal.aborted) setDateMatches((previous) => ({
+          date: receivedOn, ids: previous?.date === receivedOn ? previous.ids : [], loading: false, failed: true,
+        }));
+      } finally { running = false; }
+    };
+    void load();
+    // Los entrantes nuevos aparecen con lastInboundAt; esta revisión ligera
+    // también incorpora historial antiguo que se sincronice mientras se filtra.
+    const timer = window.setInterval(() => void load(), 30_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [receivedOn, dateRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -251,7 +296,10 @@ export function ConversationList({
             : `Sincronización lista: ${status.chatsProcessed} chats y ${status.messagesChecked} mensajes revisados.`
         );
       }
-      if (status.state !== "running") onWhatsappSyncFinished();
+      if (status.state !== "running") {
+        onWhatsappSyncFinished();
+        setDateRefreshKey((key) => key + 1);
+      }
     } catch (error) {
       setWhatsappSyncNotice(error instanceof Error ? error.message : "No se pudo sincronizar WhatsApp.");
     } finally {
@@ -281,6 +329,7 @@ export function ConversationList({
     setMessageSearch({ results: [], loading: true, failed: false, hasMore: false });
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ q: searchText });
+      if (receivedOn) params.set("receivedOn", receivedOn);
       void fetch(`/api/conversations/search?${params}`, {
         signal: controller.signal,
         cache: "no-store",
@@ -300,10 +349,13 @@ export function ConversationList({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, receivedOn]);
 
-  const loading = conversationsProp === null;
-  const conversations = conversationsProp ?? [];
+  const allConversations = conversationsProp ?? [];
+  const loading = conversationsProp === null || Boolean(receivedOn && (dateMatches?.date !== receivedOn || dateMatches.loading));
+  const conversations = filterConversationsByInboundDate(
+    allConversations, receivedOn, dateMatches?.date === receivedOn ? dateMatches.ids : [],
+  );
   const isArchived = (conversation: ConversationDto) =>
     conversation.tags.some((tag) => tag.name.trim().toLowerCase() === "archivado");
   const isFavorite = (conversation: ConversationDto) =>
@@ -351,7 +403,7 @@ export function ConversationList({
   useEffect(() => {
     setRenderLimit(CONVERSATIONS_BATCH_SIZE);
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [query, filter, kindFilter, unreadOnly, stage, inbox, selectedTagIds]);
+  }, [query, filter, kindFilter, unreadOnly, stage, inbox, selectedTagIds, receivedOn]);
 
   useEffect(() => {
     const marker = nextBatchRef.current;
@@ -389,10 +441,12 @@ export function ConversationList({
   function selectFilter(next: FilterChip) {
     setMarkReadNotice(null);
     if (next === "all") {
+      setDateMode("all");
       setFilter("all");
       setKindFilter("all");
       setUnreadOnly(false);
     } else if (next === "chats" || next === "groups") {
+      if (next === "groups") setDateMode("all");
       setFilter("all");
       setKindFilter(next);
     } else if (next === "unread") {
@@ -402,6 +456,16 @@ export function ConversationList({
       setFilter(next);
       setKindFilter("all");
       setUnreadOnly(false);
+    }
+  }
+
+  function chooseDateMode(next: "all" | "today" | "date") {
+    setDateMode(next);
+    setMarkReadNotice(null);
+    if (next !== "all") {
+      setKindFilter("chats");
+      setToday(todayInInbox());
+      if (!chosenDate) setChosenDate(todayInInbox());
     }
   }
 
@@ -723,6 +787,40 @@ export function ConversationList({
             ))}
           </select>
         )}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 border-t border-border pt-2">
+          <CalendarDays className="h-4 w-4 shrink-0 text-text-3" strokeWidth={1.7} />
+          <select
+            aria-label="Filtrar chats por fecha de mensajes recibidos"
+            value={dateMode}
+            onChange={(event) => chooseDateMode(event.target.value as "all" | "today" | "date")}
+            className={cn(
+              "min-w-0 flex-1 rounded-full border bg-chip px-2.5 py-[5px] text-[12px] font-semibold text-text-2",
+              FOCO_SEPARADO, receivedOn ? "border-brand" : "border-border-strong",
+            )}
+          >
+            <option value="all">Sin filtro de fecha</option>
+            <option value="today">Me escribieron hoy</option>
+            <option value="date">Elegir fecha…</option>
+          </select>
+          {receivedOn && (
+            <button type="button" onClick={() => chooseDateMode("all")} aria-label="Quitar filtro de fecha"
+              className={cn("shrink-0 rounded-full p-1 text-text-3 hover:bg-accent hover:text-foreground", FOCO_SEPARADO)}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {dateMode === "date" && (
+            <input type="date" aria-label="Fecha en que el cliente escribió" value={chosenDate}
+              onChange={(event) => setChosenDate(event.target.value)}
+              className={cn("w-full min-w-0 max-w-full rounded-lg border border-border-strong bg-chip px-2.5 py-1.5 text-xs text-text-2", FOCO_SEPARADO)} />
+          )}
+          {receivedOn && <p className="w-full text-[11px] text-text-3">Solo chats individuales · hora de Colombia</p>}
+          {receivedOn && dateMatches?.failed && (
+            <p role="alert" className="w-full text-xs text-danger-text">
+              No se pudo actualizar el filtro de fecha.{" "}
+              <button type="button" className="underline" onClick={() => setDateRefreshKey((key) => key + 1)}>Reintentar</button>
+            </p>
+          )}
+        </div>
       </div>
       {unreadOnly && visibleUnreadCount > 0 && (
         <div className="flex flex-col items-end gap-1 border-b px-4 py-2">
@@ -807,12 +905,14 @@ export function ConversationList({
           ) : (
             <p className="p-6 text-center text-xs text-text-3">Cargando…</p>
           )
-        ) : conversations.length === 0 ? (
+        ) : allConversations.length === 0 ? (
           <InboxEmptyState onSeeded={onSeeded} channels={channels} />
         ) : visible.length === 0 && query.trim().length >= 2 ? null : visible.length === 0 ? (
           <p className="p-6 text-center text-xs text-text-3">
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
-            {kindFilter === "groups" && groups.length === 0 && filter === "all"
+            {receivedOn
+              ? "No hay chats que te hayan escrito en esa fecha con los filtros elegidos."
+              : kindFilter === "groups" && groups.length === 0 && filter === "all"
               ? "No hay grupos sincronizados. Conecta o recarga la sesión QR para actualizar la lista."
               : kindFilter === "chats" && chats.length === 0 && filter === "all"
                 ? "No hay chats individuales para este filtro."

@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.67 — Chats por fecha de mensajes recibidos
+
+- La Bandeja permite ver los chats individuales que escribieron hoy o en una fecha elegida, y quitar el filtro para volver al historial completo.
+- Usa el día de Colombia y el historial de entrantes, excluye grupos y combina la fecha con búsqueda, etiquetas, etapas y no leídos.
+
 ## 1.10.66 — Continuidad de sesiones manuales
 
 - El chequeo de salud permite hasta dos minutos de recuperación en los estados transitorios OPENING, PAIRING y TIMEOUT sin destruir el navegador vinculado.
