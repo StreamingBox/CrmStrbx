@@ -302,6 +302,18 @@
       transform: translate(-40px, 30px) scale(1.08);
     }
   }
+  @keyframes support-code-close {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+  .support-code-close-progress {
+    transform-origin: left center;
+    animation: support-code-close 5s linear forwards;
+  }
 
   /* Fondo del hilo: un leve resplandor del acento en la esquina, como en el
      mockup de la landing. Si el navegador no sabe color-mix, queda el plano. */

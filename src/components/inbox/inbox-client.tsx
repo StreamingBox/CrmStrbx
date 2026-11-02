@@ -102,6 +102,7 @@ export function InboxClient({
     conversation: ConversationDto;
     subscriptionId: string;
   } | null>(null);
+  const [supportCodeCloseAt, setSupportCodeCloseAt] = useState<number | null>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
     conversationId: null, messages: [], loading: false, error: false,
@@ -120,6 +121,20 @@ export function InboxClient({
   // Se incrementa con cada evento SSE que puede cambiar la etapa/lead o el
   // estado del agente: el panel de detalles lo observa y refetch en vivo.
   const [detailRev, setDetailRev] = useState(0);
+
+  useEffect(() => {
+    if (supportCodeCloseAt === null) return;
+    const timer = window.setTimeout(() => {
+      setSupportCodesTarget(null);
+      setSupportCodeCloseAt(null);
+    }, Math.max(0, supportCodeCloseAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [supportCodeCloseAt]);
+
+  const closeSupportCodes = useCallback(() => {
+    setSupportCodeCloseAt(null);
+    setSupportCodesTarget(null);
+  }, []);
 
   useEffect(() => {
     if (!isWideEnoughForPanel()) return;
@@ -712,6 +727,7 @@ export function InboxClient({
       setInboxNotice("El módulo de Códigos requiere una sesión administradora de Streaming Box.");
       return;
     }
+    setSupportCodeCloseAt(null);
     setSupportCodesTarget({ conversation, subscriptionId: findSupportSubscriptionId(thread) });
   }, [canSellAccounts, refetchConversations, supportBusy, thread]);
 
@@ -1073,7 +1089,7 @@ export function InboxClient({
           className="fixed inset-0 z-[110] flex items-center justify-center bg-overlay p-2 backdrop-blur-sm sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSupportCodesTarget(null);
+            if (event.target === event.currentTarget) closeSupportCodes();
           }}
         >
           <section
@@ -1082,7 +1098,7 @@ export function InboxClient({
             aria-labelledby="support-codes-title"
             className="flex max-h-[96dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-popover shadow-pop sm:max-h-[92dvh]"
             onKeyDown={(event) => {
-              if (event.key === "Escape") setSupportCodesTarget(null);
+              if (event.key === "Escape") closeSupportCodes();
             }}
           >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
@@ -1093,10 +1109,18 @@ export function InboxClient({
                   {supportCodesTarget.conversation.contact.phone ? ` · ${formatPhone(supportCodesTarget.conversation.contact.phone)}` : ""}
                 </p>
               </div>
-              <Button type="button" size="icon" variant="ghost" aria-label="Cerrar soporte" onClick={() => setSupportCodesTarget(null)}>
+              <Button type="button" size="icon" variant="ghost" aria-label="Cerrar soporte" onClick={closeSupportCodes}>
                 <X className="h-4 w-4" aria-hidden />
               </Button>
             </header>
+            {supportCodeCloseAt !== null && (
+              <div className="shrink-0 border-b border-success-soft bg-success-tint px-4 py-2 sm:px-5" role="status" aria-live="polite">
+                <p className="mb-1.5 text-xs text-success-text">Código enviado. Este panel se cerrará en 5 segundos.</p>
+                <div className="h-1.5 overflow-hidden rounded-full bg-success-soft" aria-hidden="true">
+                  <div key={supportCodeCloseAt} className="support-code-close-progress h-full rounded-full bg-success-text" />
+                </div>
+              </div>
+            )}
             <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
               <StreamingBoxCodesClient
                 key={supportCodesTarget.conversation.id}
@@ -1107,6 +1131,7 @@ export function InboxClient({
                   const conversationId = supportCodesTarget.conversation.id;
                   void refetchMessages(conversationId);
                   void refetchConversations();
+                  setSupportCodeCloseAt(Date.now() + 5000);
                 }}
               />
             </div>

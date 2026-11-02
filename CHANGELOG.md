@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.60 — Cierre automático del soporte de códigos
+
+- Después de enviar correctamente un código desde una conversación, el panel muestra una barra de cuenta regresiva y se cierra a los cinco segundos.
+- Si la consulta o el envío falla, el panel permanece abierto para revisar el resultado.
+- Se actualiza la APK Android a la versión 1.10.60.
+
 ## 1.10.59 — Saludos según la hora de Colombia
 
 - La primera respuesta automática reconoce el saludo del cliente con «Buenos días», «Buenas tardes» o «Buenas noches» según la hora de Colombia.
