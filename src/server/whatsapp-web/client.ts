@@ -204,12 +204,12 @@ function clearWhatsappRuntimeTimers(current: Runtime) {
 function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: string) {
   if (current.client !== client || !current.organizationId) return;
   if (isWhatsappWebManualOnly(current.accountId, current.phone)) {
-    stopRejectedWhatsappSession(current, client, "Conexión manual interrumpida; revisa WhatsApp Business antes de volver a conectar");
+    stopWhatsappSession(current, client, reason, isWhatsappWebAccountSuspended(current.accountId, current.phone) || requiresWhatsappSessionReview(reason));
     return;
   }
   if (!current.autoStart) return;
   if (isWhatsappWebAccountSuspended(current.accountId) || requiresWhatsappSessionReview(reason)) {
-    stopRejectedWhatsappSession(current, client, reason);
+    stopWhatsappSession(current, client, reason);
     return;
   }
 
@@ -247,16 +247,19 @@ function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: str
   }, delayMs);
 }
 
-function stopRejectedWhatsappSession(current: Runtime, client: Client, reason: string) {
+function stopWhatsappSession(current: Runtime, client: Client, reason: string, reviewRequired = true) {
   if (current.client !== client) return;
   clearWhatsappRuntimeTimers(current);
   current.autoStart = false;
   current.client = null;
   current.readySetupClient = null;
   current.initialSyncClient = null;
-  current.state = "auth_failure";
-  current.error = `WhatsApp requiere revisar esta sesión (${reason}). La reconexión automática está detenida.`;
+  current.state = reviewRequired ? "auth_failure" : "disconnected";
+  current.error = reviewRequired
+    ? `WhatsApp requiere revisar esta sesión (${reason}). La reconexión automática está detenida.`
+    : `Se interrumpió la conexión (${reason}). Pulsa Conectar en modo manual para reanudarla.`;
   current.qrDataUrl = null;
+  console.warn("[whatsapp-web] sesión detenida", { accountId: current.accountId, reason, reviewRequired });
   if (current.organizationId) {
     void setWhatsappWebAccountAutoConnect(current.organizationId, current.accountId, false)
       .catch(() => console.error("[whatsapp-web] no se pudo persistir la pausa de reconexión", { accountId: current.accountId }));
@@ -266,6 +269,7 @@ function stopRejectedWhatsappSession(current: Runtime, client: Client, reason: s
 
 function startWhatsappHealthCheck(current: Runtime, client: Client) {
   if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
+  let transientSince: number | null = null;
   current.healthCheckTimer = setInterval(() => {
     if (current.client !== client || current.state !== "ready" || current.healthCheckInProgress) return;
     current.healthCheckInProgress = true;
@@ -283,13 +287,28 @@ function startWhatsappHealthCheck(current: Runtime, client: Client) {
         return;
       }
       const state = await client.getState();
-      if (state !== "CONNECTED") {
-        const detail = `WhatsApp Web dejó de estar conectado (${String(state)})`;
-        if (requiresWhatsappSessionReview(state)) {
-          stopRejectedWhatsappSession(current, client, String(state));
-        } else {
-          scheduleWhatsappReconnect(current, client, detail);
+      if (current.client !== client) return;
+      if (state === "CONNECTED") {
+        if (transientSince !== null) {
+          console.info("[whatsapp-web] conexión recuperada sin reiniciar el navegador", { accountId: current.accountId });
         }
+        transientSince = null;
+        return;
+      }
+      // WhatsApp conserva el mismo navegador durante estos estados de red.
+      // Un chequeo aislado no debe destruir una sesión que puede recuperarse.
+      if (["OPENING", "PAIRING", "TIMEOUT"].includes(String(state))) {
+        if (transientSince === null) {
+          transientSince = Date.now();
+          console.warn("[whatsapp-web] esperando recuperación de la conexión", { accountId: current.accountId, state: String(state) });
+        }
+        if (Date.now() - transientSince < 120_000) return;
+      }
+      const detail = `WhatsApp Web dejó de estar conectado (${String(state)})`;
+      if (requiresWhatsappSessionReview(state)) {
+        stopWhatsappSession(current, client, String(state));
+      } else {
+        scheduleWhatsappReconnect(current, client, detail);
       }
     })().catch((error: unknown) => {
       scheduleWhatsappReconnect(current, client, `Falló la comprobación de WhatsApp Web: ${errorMessage(error)}`);
@@ -789,7 +808,7 @@ export async function startWhatsappWeb(
     current.phone = client.info?.wid?.user ?? null;
     if (isWhatsappWebAccountSuspended(accountId, current.phone)) {
       void saveWhatsappWebAccountIdentity(accountId, current.phone).catch(() => {});
-      stopRejectedWhatsappSession(current, client, WHATSAPP_SUSPENSION_MESSAGE);
+      stopWhatsappSession(current, client, WHATSAPP_SUSPENSION_MESSAGE);
       return;
     }
     if (current.readySetupClient === client) return;
@@ -829,14 +848,14 @@ export async function startWhatsappWeb(
   client.on("auth_failure", () => {
     if (current.client !== client) return;
     console.error("[whatsapp-web] fallo de autenticación", { accountId });
-    stopRejectedWhatsappSession(current, client, "AUTH_FAILURE");
+    stopWhatsappSession(current, client, "AUTH_FAILURE");
   });
   client.on("disconnected", (reason) => {
     if (current.client !== client) return;
     const detail = String(reason || "WhatsApp Web desconectó la sesión");
     console.warn("[whatsapp-web] sesión desconectada", { accountId, reason: detail });
     if (requiresWhatsappSessionReview(detail)) {
-      stopRejectedWhatsappSession(current, client, detail);
+      stopWhatsappSession(current, client, detail);
       return;
     }
     scheduleWhatsappReconnect(current, client, detail);

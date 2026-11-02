@@ -55,10 +55,10 @@ describe("suspensión operativa por línea QR", () => {
     expect(state.getChats).not.toHaveBeenCalled();
     expect(state.retryStickers).not.toHaveBeenCalled();
   });
-  it("la atención manual permite conectar explícitamente con navegador nativo y HTML actual", async () => {
+  it("la atención manual usa el User-Agent de escritorio de la librería y HTML actual", async () => {
     vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
     await startWhatsappWeb("org", "wa2");
-    expect(state.options.userAgent).toBe(false);
+    expect(state.options.userAgent).toBeUndefined();
     expect(state.options.webVersionCache).toEqual({ type: "none" });
     expect(whatsappWebSnapshot("wa2")).toMatchObject({ enabled: true, manualOnly: true, state: "starting" });
   });
@@ -81,7 +81,7 @@ describe("suspensión operativa por línea QR", () => {
     vi.stubEnv("WHATSAPP_WEB_SUSPENDED_UNTIL", until);
     expect(isWhatsappWebAccountSuspended("wa3")).toBe(true);
   });
-  it("una caída de red en atención manual requiere revisión y no reinicia Chromium", async () => {
+  it("una desconexión manual conserva la causa sin anunciar un fallo de autenticación ni reiniciar Chromium", async () => {
     vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
     await startWhatsappWeb("org", "wa2");
     state.handlers.get("disconnected")?.("TIMEOUT");
@@ -89,6 +89,38 @@ describe("suspensión operativa por línea QR", () => {
     expect(state.clients).toBe(1);
     expect(state.destroy).toHaveBeenCalledOnce();
     expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ state: "disconnected", error: expect.stringContaining("TIMEOUT") });
+    expect(whatsappWebSnapshot("wa2").error).not.toContain("requiere revisar");
+  });
+  it.each(["OPENING", "PAIRING", "TIMEOUT"])("una sesión manual se recupera de %s sin perder el navegador", async (socketState) => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("ready")?.();
+    await vi.advanceTimersByTimeAsync(0);
+    state.getState.mockResolvedValue(socketState);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(state.destroy).not.toHaveBeenCalled();
+    state.getState.mockResolvedValue("CONNECTED");
+    await vi.advanceTimersByTimeAsync(30_000);
+    state.getState.mockResolvedValue(socketState);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(state.destroy).not.toHaveBeenCalled();
+    expect(state.clients).toBe(1);
+    expect(whatsappWebSnapshot("wa2").state).toBe("ready");
+  });
+  it("un estado transitorio persistente detiene la línea manual tras el margen y conserva el motivo", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("ready")?.();
+    await vi.advanceTimersByTimeAsync(0);
+    state.getState.mockResolvedValue("TIMEOUT");
+    await vi.advanceTimersByTimeAsync(149_999);
+    expect(state.destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state.destroy).toHaveBeenCalledOnce();
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ state: "disconnected", error: expect.stringContaining("TIMEOUT") });
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(state.clients).toBe(1);
   });
   it("rechaza inicio directo sin crear un navegador y oculta QR", async () => {
     await expect(startWhatsappWeb("org", "wa3")).rejects.toThrow("suspendida");

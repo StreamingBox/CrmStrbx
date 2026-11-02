@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.66 — Continuidad de sesiones manuales
+
+- El chequeo de salud permite hasta dos minutos de recuperación en los estados transitorios OPENING, PAIRING y TIMEOUT sin destruir el navegador vinculado.
+- Una desconexión de red en una línea manual conserva y registra su causa; solo los estados de autenticación o revisión se muestran como tales.
+- Pruebas de recuperación, vencimiento del margen y conservación de la pausa automática por línea.
+
 ## 1.10.65 — Corregir inicio de WhatsApp manual
 
 - Las sesiones manuales usan el User-Agent de escritorio predeterminado para que WhatsApp Web no bloquee Chromium headless antes de mostrar el QR.
