@@ -713,10 +713,9 @@ export async function startWhatsappWeb(
     // Las líneas manuales usan WhatsApp Web actual sin caché; esa carga puede
     // tardar más que el valor por defecto de 30 s antes de exponer Debug.VERSION.
     authTimeoutMs: manualOnly ? 120_000 : undefined,
-    // Client.js 1.34.7 admite false para conservar el User-Agent nativo.
-    // Su declaración TypeScript solo enumera string; el comportamiento se prueba.
-    // @ts-expect-error La implementación upstream admite false, omitido en index.d.ts.
-    userAgent: manualOnly ? false : undefined,
+    // `userAgent: false` deja visible `HeadlessChrome` y WhatsApp Web bloquea la
+    // carga antes del QR. Omitirlo conserva el User-Agent Chrome de escritorio
+    // predeterminado de whatsapp-web.js, también para las líneas manuales.
     authStrategy: new LocalAuth({
       clientId: accountId,
       dataPath: whatsappDataPath,

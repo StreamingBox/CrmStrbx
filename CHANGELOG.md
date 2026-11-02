@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.65 — Corregir inicio de WhatsApp manual
+
+- Las sesiones manuales usan el User-Agent de escritorio predeterminado para que WhatsApp Web no bloquee Chromium headless antes de mostrar el QR.
+- WhatsApp 4 ya puede iniciar su vinculación; la línea permanece en modo manual y sin respuestas automáticas.
+
 ## 1.10.64 — Conexión manual estable de WhatsApp Web
 
 - Las sesiones de atención manual tienen más tiempo para cargar WhatsApp Web y mostrar el QR en conexiones lentas.
