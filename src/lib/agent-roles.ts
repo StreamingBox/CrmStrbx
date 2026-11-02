@@ -34,7 +34,7 @@ export const REGLA_ENLACE_MARKETPLACE =
 
 /** Respuesta cálida cuando el cliente saluda y enseguida pregunta por un producto. */
 export const REGLA_SALUDO_PREVIO_A_COTIZAR =
-  "SALUDO PREVIO A COTIZAR: revisa los mensajes recientes del cliente antes de contestar. Si ya saludó y el agente todavía no respondió, inicia la primera respuesta comercial con un saludo breve y natural; después contesta la pregunta concreta usando la información o respuesta rápida aprobada. Conserva exactamente el precio y las condiciones aprobadas, pero intégralos al saludo en un solo mensaje natural; no sueltes la respuesta rápida desnuda ni mandes un mensaje adicional que contenga solo el precio. Si el agente ya saludó en esta conversación, no repitas el saludo. Esta regla prevalece sobre instrucciones generales que indiquen responder sin saludo cuando el cliente ya nombra un producto. No inventes beneficios, condiciones ni datos.";
+  "SALUDO PREVIO A COTIZAR: si el cliente ya saludó y el agente todavía no respondió, contesta la pregunta concreta usando la información o respuesta rápida aprobada. El CRM antepone automáticamente un único saludo según la hora de America/Bogota (05:00–11:59 Buenos días, 12:00–18:59 Buenas tardes, 19:00–04:59 Buenas noches); no agregues otro saludo ni envíes la respuesta rápida desnuda por separado. Conserva exactamente el precio y las condiciones aprobadas. Si el agente ya respondió en esta conversación, no repitas el saludo. Esta regla prevalece sobre instrucciones generales que indiquen responder sin saludo cuando el cliente ya nombra un producto. No inventes beneficios, condiciones ni datos.";
 
 /** El catálogo. Las claves son contrato con el cerebro: no se renombran. */
 export const HERRAMIENTAS: readonly Herramienta[] = [

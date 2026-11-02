@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas en producción, versión `1.10.57`
-**Última actualización:** 2026-10-31
+**Estado:** reglas implementadas en producción, versión `1.10.59`
+**Última actualización:** 2026-11-01
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -47,9 +47,13 @@ las posteriores.
   interpreta como una petición de atención humana.
 - Si el agente ya saludó en esa conversación, no repite el saludo.
 - Si el cliente saluda y después pregunta por una plataforma antes de recibir
-  respuesta, la primera contestación reconoce el saludo y responde la consulta
-  usando la información aprobada en un solo mensaje natural. No se envía una
-  respuesta rápida de precio sin saludo ni un mensaje aislado con solo el precio.
+  respuesta, la primera contestación responde usando la información aprobada y
+  el CRM antepone automáticamente un único saludo en el mismo mensaje según la
+  hora de `America/Bogota`: 05:00–11:59 **«Buenos días»**, 12:00–18:59
+  **«Buenas tardes»** y 19:00–04:59 **«Buenas noches»**. El precio y las
+  condiciones de la respuesta rápida quedan intactos. Si ya hubo un mensaje
+  saliente en la conversación, no se añade otro saludo. El control aplica a
+  chats individuales de WhatsApp en todas las líneas, no a grupos.
 - Aplica en todas las líneas conectadas.
 
 ### 5. Soporte o problema de acceso: nunca ofrecer precio
@@ -123,9 +127,10 @@ las posteriores.
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
 - Si el cliente ya saludó en los mensajes recientes y el agente aún no le ha
-  contestado, se reconoce el saludo antes de incluir la respuesta rápida. Si el
-  agente ya saludó, no se repite. El precio y las condiciones siguen saliendo
-  solo de la respuesta aprobada.
+  contestado, el CRM antepone al contenido de la respuesta rápida el saludo
+  correspondiente a la hora de `America/Bogota`. Si ya hubo un mensaje saliente,
+  no lo repite. El precio y las condiciones siguen saliendo solo de la respuesta
+  aprobada.
 - Si no existe exactamente una respuesta rápida válida para la plataforma, no
   se elige una al azar: el agente guarda silencio y deja el chat al dueño.
 
@@ -177,6 +182,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-01 | `1.10.59` | La primera respuesta automática en un chat individual de WhatsApp antepone «Buenos días», «Buenas tardes» o «Buenas noches» según la hora de Colombia cuando el cliente ya saludó; conserva la respuesta comercial aprobada y no repite saludo si la conversación ya tuvo un saliente. |
 | 2026-10-31 | `1.10.57` | El saludo inicial reconoce «¿Sigue estando disponible este artículo?» con enlace de Marketplace y evita que el agente lo escale como petición de una persona. Además, los reportes de clientes que ya compraron («Netflix se bloqueó», una novedad o recuperación) pasan a soporte antes de cotizar. |
 | 2026-10-28 | `1.10.54` | Si el cliente vuelve a nombrar la misma plataforma después de recibir su respuesta rápida, no se repiten el precio y las condiciones. Se mantiene el flujo disponible para otra plataforma o para avanzar a `/proceso`. |
 | 2026-10-28 | `1.10.53` | Se reconoce «no tengo acceso/entrada a Netflix» y variantes con «ya» como soporte. Se pausa la IA antes de la respuesta comercial para evitar enviar el precio a un cliente que reporta que perdió acceso. |

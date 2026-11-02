@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.59 — Saludos según la hora de Colombia
+
+- La primera respuesta automática reconoce el saludo del cliente con «Buenos días», «Buenas tardes» o «Buenas noches» según la hora de Colombia.
+- El saludo se añade al mismo mensaje y conserva sin cambios la respuesta rápida aprobada; no se repite si ya hubo una respuesta en el chat.
+- Se registra el cambio del árbol de decisiones y se actualiza la APK Android.
+
 ## 1.10.58 — Enviar códigos desde soporte
 
 - Al solicitar un código desde el soporte de una conversación, el CRM lo envía automáticamente a ese mismo chat por WhatsApp.

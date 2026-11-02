@@ -2,7 +2,7 @@ import {
   MAX_TEXT_CHARS_ANY_CHANNEL,
   TEXT_TOO_LONG_ANY_CHANNEL,
 } from "@/server/channels/capabilities";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
@@ -11,6 +11,7 @@ import { SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
+import { anteponerSaludoComercial, clienteSaludo } from "@/lib/commercial-greeting";
 
 export const dynamic = "force-dynamic";
 
@@ -97,10 +98,38 @@ export async function POST(req: Request) {
   }
 
   try {
+    let responseText = body.data.text;
+    if (conv.channel === "whatsapp" && !conv.isGroup) {
+      const [recentMessages, previousOutbound] = await Promise.all([
+        db.select({ direction: schema.message.direction, text: schema.message.text })
+          .from(schema.message)
+          .where(and(
+            eq(schema.message.organizationId, organizationId),
+            eq(schema.message.conversationId, body.data.conversationId),
+          ))
+          .orderBy(desc(schema.message.createdAt))
+          .limit(25),
+        db.select({ id: schema.message.id })
+          .from(schema.message)
+          .where(and(
+            eq(schema.message.organizationId, organizationId),
+            eq(schema.message.conversationId, body.data.conversationId),
+            eq(schema.message.direction, "out"),
+          ))
+          .limit(1),
+      ]);
+      const lastOutboundIndex = recentMessages.findIndex((message) => message.direction === "out");
+      const unhandledInbound = recentMessages
+        .slice(0, lastOutboundIndex < 0 ? recentMessages.length : lastOutboundIndex)
+        .filter((message) => message.direction === "in");
+      if (!previousOutbound.length && unhandledInbound.some((message) => clienteSaludo(message.text))) {
+        responseText = anteponerSaludoComercial(responseText);
+      }
+    }
     const result = await sendText({
       conversationId: body.data.conversationId,
       organizationId,
-      text: body.data.text,
+      text: responseText,
       aiGenerated: true,
     });
     return Response.json({ messageId: result.messageId });
