@@ -191,8 +191,9 @@ las posteriores.
 - Precios adicionales confirmados por el propietario el 2026-11-02: Crunchyroll
   $9.000 (`/crunchyroll`), Paramount $12.000 (`/paramount`) y HBO/Max $9.000
   (`/max`). Los alias «HBO», «Max» y «HBO Max» usan la misma respuesta aprobada.
-  Estas plantillas cotizan el precio; no añaden duración, garantía ni condiciones
-  que no se hayan confirmado. El soporte y las pausas del chat conservan prioridad.
+  El propietario confirmó que los tres precios corresponden a 30 días; cada
+  respuesta rápida debe decirlo explícitamente. No se añade garantía ni otra
+  condición no confirmada. El soporte y las pausas del chat conservan prioridad.
 
 ### 9. Ambigüedad y mensajes fuera del flujo
 
