@@ -45,7 +45,7 @@ function respuestasDelFlujoComercial(
   return items.filter(({ shortcut }) => {
     const normalized = normalizeQuickReplyShortcut(shortcut);
     return learnedShortcuts.has(normalized)
-      || /netflix|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple|iptv|canva|capcut|chatgpt|notion|directv|gemini|proceso|pago|nequi/.test(normalized);
+      || /netflix|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple|iptv|canva|capcut|chatgpt|notion|directv|gemini|proceso|pago|nequi|combos?/.test(normalized);
   });
 }
 

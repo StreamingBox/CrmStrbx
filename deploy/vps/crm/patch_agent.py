@@ -93,7 +93,7 @@ guard = '''    from app.commercial_guard import procedural_only_reply
         if final_text is None and not must_handoff:
             return
         if must_handoff:
-            runtime.handoff_reason = "cliente"
+            runtime.handoff_reason = "modelo"
     else:
 '''
 text = text[:start] + guard + "".join("    " + line if line.strip() else line for line in original.splitlines(keepends=True)) + text[finish:]

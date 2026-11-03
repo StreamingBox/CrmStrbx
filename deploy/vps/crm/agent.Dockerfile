@@ -11,5 +11,5 @@ RUN if [ "$RUN_AGENT_TESTS" = "true" ]; then \
     && python /tmp/strbx-agent-build/patch_agent.py \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
-ENV NEA_VERSION=2.0.2-strbx-commercial.4 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
+ENV NEA_VERSION=2.0.2-strbx-commercial.5 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
 USER 10001:10001

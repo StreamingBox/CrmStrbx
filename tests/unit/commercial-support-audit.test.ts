@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { esSolicitudSoporteCuenta } from "@/server/bot/support-intent";
+
+describe("soporte detectado en la revisión de chats individuales", () => {
+  it.each([
+    "tengo con uds Netflix y me acaba de salir este letrero",
+    "Hace unos días no puedo ingresar",
+    "Oye que pena es que no pude ingresar a esta",
+    "Solo no ingresa", "Se me salió Disney", "No me carga HBO",
+    "No funciona Prime", "Ya no tengo acceso a Netflix",
+    "Hola, necesito ayuda con mi cuenta. ID de cuenta: 7378. Plataforma: Amazon Prime Video",
+  ])("prioriza soporte antes de cualquier precio: %s", (text) => {
+    expect(esSolicitudSoporteCuenta(text)).toBe(true);
+  });
+  it.each([
+    "No tengo Netflix y quiero comprar una pantalla",
+    "Hola busco Netflix", "Para una pantalla por favor",
+    "Qué cuesta Disney", "Siii dale", "Ah si tiene daviplata",
+    "Me envías la cuenta porfa", "Quiero información",
+  ])("no convierte consultas de venta en incidencias técnicas: %s", (text) => {
+    expect(esSolicitudSoporteCuenta(text)).toBe(false);
+  });
+});

@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.63`
+**Estado:** reglas implementadas, versión `1.10.68`
 **Última actualización:** 2026-11-02
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -17,6 +17,11 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- El 2026-11-02 el propietario solicitó habilitar el agente en todos los números
+  conectados. La pausa temporal de WhatsApp 4 ya venció y se retira su exclusión
+  manual de la configuración. Esto aplica a nuevos entrantes elegibles; no borra
+  pausas de conversaciones, no reactiva soportes ni revendedores y no dispara
+  respuestas acumuladas o históricas. Las pausas futuras siguen prevaleciendo.
 - Una línea en `WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS` recibe mensajes y admite
   respuestas manuales a chats individuales con entrantes anteriores; no inicia
   chats ni envía a grupos. El agente, el saludo y los recordatorios no responden,
@@ -36,6 +41,9 @@ las posteriores.
   → Respuestas rápidas**. No inventa precios, condiciones ni credenciales.
 - Si una regla indica silencio o atención manual, no se genera una respuesta
   alternativa con el modelo.
+- Un escalado decidido por el agente se registra como `modelo`; no se anuncia
+  que el cliente pidió una persona si no lo hizo. El soporte detectado por el
+  CRM conserva su motivo `soporte`.
 
 ### 2. Contactos Revendedor: siempre atención manual
 
@@ -68,6 +76,8 @@ las posteriores.
   saliente en la conversación, no se añade otro saludo. El control aplica a
   chats individuales de WhatsApp en todas las líneas, no a grupos.
 - Aplica en todas las líneas conectadas.
+- Una consulta inicial «Información», «Quiero información» o «Para una pantalla
+  por favor», sin plataforma, también usa el saludo/pregunta aprobado una vez.
 
 ### 5. Soporte o problema de acceso: nunca ofrecer precio
 
@@ -100,6 +110,11 @@ las posteriores.
   soporte aunque no lo formule como «no tengo acceso». La IA se pausa antes de
   cualquier oferta; por ejemplo: «Ya tengo Netflix con ustedes, pero se bloqueó
   y tengo el enlace de recuperación».
+- También se reconocen «tengo con uds Netflix y me acaba de salir este letrero»,
+  «Se me salió Disney», «Solo no ingresa» y «No pude ingresar a esta». Los
+  reportes inequívocos de acceso pasan a soporte aunque no repitan el nombre de
+  la plataforma en cada mensaje; «no tengo Netflix y quiero comprar» sigue siendo
+  una consulta comercial. Evidencia: revisión anonimizada del 1 y 2 de noviembre.
 
 ### 6. Solicitud de pago
 
@@ -122,6 +137,13 @@ las posteriores.
 - Después de enviar los datos de pago, la atención se entrega al dueño para que
   revise la operación. Un mensaje que afirma que ya pagó no debe provocar que se
   vuelvan a enviar los datos automáticamente.
+- «¿Tiene Daviplata?» y «¿Consigno a este número?» también usan `/pago` después
+  de una oferta o de `/proceso`. «Me envías la cuenta/cuánta porfa» solo se toma
+  como solicitud de datos bancarios si el último paso fue `/proceso`; fuera de
+  ese contexto queda para revisión humana. Nunca se interpreta como autorización
+  para entregar credenciales.
+- «Ya pagué Netflix», «Ya hice la transferencia» o «Ya te envié el pago» pasan
+  directamente al dueño: no generan otra oferta ni repiten datos de pago.
 - Si pide el medio de pago antes de que se haya ofrecido una plataforma o
   explicado el proceso, no se envía información de pago; se deja para revisión
   humana.
@@ -133,6 +155,10 @@ las posteriores.
 - Después de explicar el proceso, una confirmación por sí sola no envía otra
   oferta ni los datos de pago. El agente espera que el cliente solicite cómo
   pagar o que el dueño continúe.
+- «Porfa», «Por favor», «Siii dale», «Sii porfavor» y «Sí señor» confirman interés
+  únicamente si ya se envió una oferta. Usan `/proceso` y no adelantan el pago.
+- Un «Gracias» o «Muy amable» aislado guarda silencio sin pausar el flujo. No
+  repite mensajes; una intervención humana real sigue pausando la IA.
 
 ### 8. Interés en una plataforma
 
@@ -157,9 +183,17 @@ las posteriores.
   aprobada.
 - Si no existe exactamente una respuesta rápida válida para la plataforma, no
   se elige una al azar: el agente guarda silencio y deja el chat al dueño.
+- La comparación con respuestas anteriores admite el saludo horario que añade
+  el CRM; «Buenas tardes» delante de una oferta no causa que se pierda el paso
+  comercial ni que se repita el precio.
+- Por confirmación del propietario el 2026-11-02, `/disney` conserva su respuesta
+  aprobada de $12.000. No se aprende otro precio a partir de ejemplos del historial.
 
 ### 9. Ambigüedad y mensajes fuera del flujo
 
+- Una pregunta explícita por «combos», sin varias plataformas concretas,
+  puede usar el atajo `/combos` existente. Si no hay uno único, guarda silencio
+  y escala. No calcula descuentos ni genera tarifas combinadas.
 - Si el cliente responde algo distinto a una plataforma después de que se le
   preguntó qué le interesa, el agente no improvisa ni manda precios.
 - Una respuesta no reconocida permite que el dueño intervenga o que el cliente
@@ -206,6 +240,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-02 | `1.10.68` | Revisión de 2.083 mensajes de 176 chats individuales: nuevos reportes de soporte, consultas iniciales sin plataforma, confirmaciones breves, Daviplata y destino del pago, silencio ante pago confirmado y agradecimientos, y continuidad del contexto con saludo horario. El propietario confirma Disney a $12.000 y solicita agente en todas las líneas conectadas tras vencer la pausa de WhatsApp 4; se conservan exclusiones por conversación. |
 | 2026-11-02 | `1.10.63` | La pregunta «¿A qué número?» tras oferta/proceso usa `/pago` y entrega la atención al dueño. Se documenta la secuencia completa de la conversación; no aplica sin contexto comercial, ante soporte ni después de enviar los datos de pago. |
 | 2026-11-02 | `1.10.62` | Se añade atención manual por línea: conserva recepción y respuestas del operador, mantiene apagados bot, saludos y recordatorios, y no inicia chats ni envía a grupos. Una pausa con fecha de fin habilita el inicio manual, nunca dispara una conexión ni trabajos acumulados. |
 | 2026-11-02 | `1.10.61` | Una conexión QR suspendida no recibe turnos comerciales ni saludos automáticos. Sus recordatorios pasan a revisión; la suspensión prevalece tras reinicios y se conserva la atención manual desde la aplicación oficial. |

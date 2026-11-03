@@ -21,12 +21,17 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
     );
   if (accountHelp) return true;
 
+  // Reportes inequívocos también se atienden aunque el cliente no repita la
+  // plataforma en cada mensaje de la conversación.
+  const explicitAccessFailure = /\b(?:no (?:puedo|pude|podemos) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja (?:entrar|ingresar|acceder)|(?:solo )?no ingresa|no quiere servir|contrasena incorrecta|clave incorrecta)\b/.test(normalized);
+  if (explicitAccessFailure) return true;
+
   const technicalIssue =
-    /\b(?:(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada) (?:a )?|no (?:puedo|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion|usar)|no me deja|no (?:me )?(?:abre|carga|sirve)|no funciona|me sale (?:un )?error|me aparece (?:un )?error|problema con|inconveniente|novedad(?:es)?|se salio|se cayo|se bloqueo|me bloqueo|bloque(?:o|ada|ado|aron|ando)|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso|recuperacion|recuperar (?:la )?cuenta|restablecer (?:la )?(?:clave|contrasena|cuenta))\b/.test(
+    /\b(?:(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada) (?:a )?|no (?:puedo|pude|puede|pudo) (?:entrar|ingresar|acceder|iniciar sesion|usar)|no me deja|no (?:me )?(?:abre|carga|sirve)|no funciona|me sale (?:un )?error|me aparece (?:un )?error|me (?:acaba de )?(?:salir|salio|sale|aparece|aparecio) (?:este|el|un) (?:letrero|aviso|mensaje)|problema con|inconveniente|novedad(?:es)?|se (?:me )?salio|se cayo|se bloqueo|me bloqueo|bloque(?:o|ada|ado|aron|ando)|se cerro la sesion|me saco|me pide (?:el )?codigo|codigo de acceso|recuperacion|recuperar (?:la )?cuenta|restablecer (?:la )?(?:clave|contrasena|cuenta))\b/.test(
       normalized
     );
   const platform =
-    /\b(?:netflix|disney\+?|prime video|amazon prime|hbo max|spotify|youtube|crunchyroll|paramount\+?|apple tv|directv|iptv)\b/.test(
+    /\b(?:netflix|disney\+?|prime(?: video)?|amazon(?: prime)?|hbo(?: max)?|max|spotify|youtube|crunchyroll|paramount\+?|apple tv|directv|iptv)\b/.test(
       normalized
     );
 
@@ -36,7 +41,7 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
   // «novedad» y «recuperación» son soporte, aunque el motor comercial también
   // reconozca el nombre de la plataforma.
   const existingCustomer =
-    /\b(?:ya )?(?:tengo|tenemos|compre|compramos|adquiri|adquirimos|contrate|contratamos|pague|pagamos)\b.{0,100}\b(?:con ustedes|de ustedes|que compre|que adquiri|que contrate|que pague)\b|\b(?:soy|ya soy) cliente\b/.test(
+    /\b(?:ya )?(?:tengo|tenemos|compre|compramos|adquiri|adquirimos|contrate|contratamos|pague|pagamos)\b.{0,100}\b(?:(?:con|de) (?:ustedes|uds)|que compre|que adquiri|que contrate|que pague)\b|\b(?:soy|ya soy) cliente\b/.test(
       normalized
     );
 

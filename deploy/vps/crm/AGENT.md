@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.3` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.5` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -32,6 +32,12 @@ Ese comando deja una instalación nueva limitada al teléfono de prueba. Para
 habilitar WhatsApp individual en todas las líneas después de confirmar la
 configuración, ejecuta `python3 deploy/vps/crm/configure-agent.py --all-lines`
 y recrea `app` y `agent`. Los grupos permanecen bloqueados.
+
+El comando no borra pausas operativas por línea ni pausas de conversaciones.
+Para reactivar una línea manual tras una restricción vencida, verifica el fin
+de la pausa y retira únicamente los IDs/teléfonos autorizados de las variables
+`WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS` y `WHATSAPP_WEB_SUSPENDED_ACCOUNTS`.
+Conserva las pausas de soporte/atención humana y evita reanudar despachos viejos.
 
 El instalador guarda los secretos y un respaldo del `.env` con permisos 0600.
 No muestra claves ni enciende el interruptor de atención. El destino de despacho
@@ -91,6 +97,12 @@ conversación pausada por atención humana requiere que el dueño reactive su IA
 Una respuesta de plataforma no reconocida queda en silencio una vez para
 permitir una corrección. Los atajos se releen con el perfil del agente; los cambios pueden tardar
 hasta cinco minutos. El flujo determinista no hace llamadas pagadas al modelo.
+
+La revisión `1.10.68` incorpora las variantes reales y comprobaciones descritas
+en [el análisis del 2 de noviembre](../../../docs/analisis-agente-2026-11-02.md).
+Mantiene los precios aprobados, incluidos los $12.000 de `/disney` confirmados
+por el propietario. Los agradecimientos no pausan la IA; un pago realizado o
+un problema de acceso sí requieren revisión humana.
 
 ## Pruebas desde el CRM
 

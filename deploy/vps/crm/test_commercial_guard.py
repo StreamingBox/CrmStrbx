@@ -182,6 +182,59 @@ class CommercialGuardTest(unittest.TestCase):
     def test_images_are_silent_and_escalated(self):
         self.assertEqual(procedural_only_reply(self.profile, "Hola", ["image"], False), (None, True))
 
+    def test_real_support_reports_never_receive_a_price(self):
+        for text in [
+            "tengo con uds Netflix y me acaba de salir este letrero",
+            "Solo no ingresa", "Hace unos días no puedo ingresar",
+            "Oye que pena es que no pude ingresar a esta",
+            "Se me salió Disney", "Ya no tengo acceso a Netflix",
+        ]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
+
+    def test_initial_information_and_screen_request_ask_for_platform_once(self):
+        for text in ["Información", "Hola, quiero información", "Para una pantalla por favor", "Quisiera una cuenta porfa"]:
+            answer, handoff = procedural_only_reply(self.profile, text, [], False, [])
+            self.assertIn("plataforma", answer)
+            self.assertFalse(handoff)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, False))
+
+    def test_polite_and_elongated_interest_use_the_existing_process(self):
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        for text in ["Porfa", "Por favor", "Siii dale", "Sii porfavor", "Sí señor", "Si claro"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Proceso de compra.", False), text)
+        self.assertEqual(procedural_only_reply(self.profile, "No me interesa", [], True, history), (None, True))
+
+    def test_payment_variants_require_a_commercial_context(self):
+        history = [{"role": "assistant", "content": "Proceso de compra."}]
+        for text in ["Ah si tiene daviplata", "Tiene Davi plata?", "Consigno a este número?", "Me envías la cuánta porfa"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
+        # Pedir una cuenta después de la oferta aún puede significar la entrega.
+        offer = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Me envías la cuenta porfa", [], True, offer), (None, True))
+
+    def test_paid_customer_never_receives_a_fresh_price_or_payment_data(self):
+        for text in ["Ya pagué Netflix", "Ya te envié el pago de Netflix", "Ya hice la transferencia por Nequi"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
+
+    def test_time_greeting_prefix_does_not_erase_the_commercial_step(self):
+        history = [{"role": "assistant", "content": "¡Buenas tardes! Netflix mensual: $10.800."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix", [], True, history), (None, False))
+        self.assertEqual(procedural_only_reply(self.profile, "Porfa", [], True, history), ("Proceso de compra.", False))
+        history = [{"role": "assistant", "content": "¡Buenos días! Proceso de compra."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Nequi", [], True, history), ("Nequi: ...", True))
+
+    def test_thanks_do_not_repeat_a_template_or_pause_the_flow(self):
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        for text in ["Gracias", "Muchas gracias", "Muy amable", "Vale gracias"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, False), text)
+
+    def test_combo_question_uses_only_an_existing_approved_template(self):
+        self.assertEqual(procedural_only_reply(self.profile, "Tienen combos?", [], True, []), (None, True))
+        self.profile.quick_replies.append({"shortcut": "combos", "body": "Indica las aplicaciones que deseas combinar."})
+        self.assertEqual(procedural_only_reply(self.profile, "Tienen combos?", [], True, []), ("Indica las aplicaciones que deseas combinar.", False))
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y Prime", [], True, []), (None, True))
+
     def test_other_roles_are_unchanged(self):
         self.profile.role = "calificador"
         self.assertIsNone(procedural_only_reply(self.profile, "Netflix", [], False))

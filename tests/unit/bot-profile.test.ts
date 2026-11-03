@@ -151,6 +151,16 @@ describe("serializeBotProfile", () => {
     expect(serializeBotProfile(profileRow(), []).resources).toEqual([]);
   });
 
+  it("el flujo comercial recibe combos y conserva excluidos los atajos de credenciales y soporte", () => {
+    const out = serializeBotProfile(profileRow({ role: "asistente_comercial" }), [], null, [
+      { shortcut: "combos", body: "Indica las aplicaciones que deseas combinar." },
+      { shortcut: "netflix", body: "Oferta aprobada." },
+      { shortcut: "enlace", body: "Consulta tus datos." },
+      { shortcut: "celular", body: "Pasos de soporte." },
+    ]);
+    expect(out.quickReplies.map((item) => item.shortcut)).toEqual(["combos", "netflix"]);
+  });
+
   it("bloques del KB van tal cual, mezclados con P/R en orden", () => {
     const block: KbEntry = { ...qa("x", "y"), kind: "block", question: null, answer: null, content: "Horario: L-V 9-18." };
     const out = serializeBotProfile(profileRow(), [qa("¿Dónde están?", "En Querétaro."), block]);

@@ -10,6 +10,13 @@ GREETINGS = re.compile(
     r"sigue estando disponible|sigue disponible|aun esta disponible|"
     r"todavia esta disponible|esta disponible)\s*)+"
 )
+GENERAL_INQUIRY = re.compile(
+    r"(?:(?:hola|buenas noches|buenas tardes|buenos dias|buen dia|buenas)\s+)*"
+    r"(?:informacion|me das informacion|me regalas informacion|quiero informacion|"
+    r"quisiera informacion|para (?:una )?pantalla|quiero (?:una )?(?:pantalla|cuenta)|"
+    r"quisiera (?:una )?(?:pantalla|cuenta)|quiero comprar (?:una )?(?:pantalla|cuenta))"
+    r"(?: por favor| porfa)?"
+)
 PLATFORM_CATALOG = {
     "netflix": (("netflix",), ("netflix", "respuesta netflix", "precio netflix", "info netflix")),
     "disney": (
@@ -46,23 +53,26 @@ PLATFORM_TYPOS = {
 }
 SUPPORT_ISSUE = re.compile(
     r"\b(?:no puedo entrar|no puedo dentrar|no puedo dentral|no pude entrar|"
-    r"no pude dentrar|no puedo ingresar|no me deja entrar|"
+    r"no pude dentrar|no puedo ingresar|no pude ingresar|no me deja entrar|"
     r"no me deja ingresar|no puedo acceder|no pude acceder|no funciona|no sirve|"
-    r"no abre|no carga|me sale error|me aparece error|me pide (?:un )?codigo|"
+    r"no abre|no carga|no ingresa|no entra|no quiere servir|no me deja|"
+    r"(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada)|"
+    r"me sale error|me aparece error|me pide (?:un |el )?codigo|"
+    r"me (?:acaba de )?(?:salir|salio|sale|aparece|aparecio) (?:este|el|un) (?:letrero|aviso|mensaje)|"
     r"me saco|me expulso|contrasena incorrecta|clave incorrecta|olvide la contrasena|"
-    r"se\s+(?:(?:volvio|vuelve)\s+a\s+)?(?:salio|sale|salir|cayo|cae)|"
+    r"se\s+(?:me\s+)?(?:(?:volvio|vuelve)\s+a\s+)?(?:salio|sale|salir|cayo|cae)|"
     r"(?:se|me)\s+(?:cerro|cierra)\s+(?:la\s+)?sesion|"
     r"me\s+(?:saca|desconecto|desconecta|expulsa|echo|echa)(?:\s+(?:de|del))?|"
     r"me\s+(?:volvio|vuelve)\s+a\s+(?:sacar|expulsar))\b"
 )
 ACCOUNT_SUPPORT_REQUEST = re.compile(
-    r"\b(?:id de cuenta|necesito ayuda con mi cuenta)\b"
+    r"\b(?:id de cuenta|identificador de cuenta|necesito ayuda con mi cuenta)\b"
 )
 DECLINES_PURCHASE = re.compile(
     r"\bno\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)\b"
 )
 POSITIVE_CONFIRMATION = re.compile(
-    r"^(?:si|claro|dale|listo|perfecto|ok|okay|de acuerdo|acepto|hagale|"
+    r"^(?:si|si dale|si claro|si senor|si senora|claro que si|por favor|claro|dale|listo|perfecto|ok|okay|de acuerdo|acepto|hagale|"
     r"de una|me interesa|si me interesa|lo quiero|quiero comprar)"
     r"(?: por favor)?[.!?]*$"
 )
@@ -74,14 +84,15 @@ INTEREST = re.compile(
     r"lo quiero|me sirve|de una|hagale)\b"
 )
 PAID = re.compile(
-    r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi)\b"
+    r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|"
+    r"ya (?:realice|hice) (?:el pago|la transferencia)|ya te envie (?:el pago|la plata|el dinero|el comprobante))\b"
 )
 DAVIPLATA_PAYMENT_INTENT = re.compile(
     r"\b(?:te voy a pagar|voy a pagar|voy a pagarte|te pago|pago|pagar|pagare|voy a hacer el pago)"
     r"\s+(?:por|con|en)\s+daviplata\b"
 )
 PAYMENT_REQUEST = re.compile(
-    r"\b(?:nequi|medio de pago|medios de pago|forma de pago|formas de pago|"
+    r"\b(?:nequi|davi ?plata|medio de pago|medios de pago|forma de pago|formas de pago|"
     r"metodo de pago|metodos de pago|datos de pago|como pago|donde pago|"
     r"regalame el pago|regalame el nequi|mandame el nequi|pasame el nequi|"
     r"envia(?:me)? el nequi|envia(?:me)? los medios de pago|"
@@ -95,6 +106,13 @@ PAYMENT_DESTINATION_QUESTION = re.compile(
     r"(?: (?:el pago|el dinero|la plata))?)?"
     r"(?: por favor)?"
 )
+PAYMENT_NUMBER_CONFIRMATION = re.compile(
+    r"(?:si )?(?:consigno|pago|transfiero|envio|mando) (?:a|al) (?:este|ese|el mismo) numero(?: por favor| porfa)?"
+)
+PAYMENT_ACCOUNT_QUESTION = re.compile(
+    r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:la )?(?:cuenta|cuanta)(?: por favor| porfa)?"
+)
+ACKNOWLEDGEMENT = re.compile(r"(?:gracias|muchas gracias|muy amable|vale gracias|ok gracias|entendido)")
 
 
 def _normalized(text: str) -> str:
@@ -158,6 +176,8 @@ def _find_reply(profile, kind: str, text: str = ""):
             if any(alias in shortcut for alias in aliases)
             and not any(word in shortcut for word in ("proceso", "pago", "nequi"))
         ]
+    elif kind == "combos":
+        candidates = [body for shortcut, body in entries if shortcut in {"combo", "combos"}]
     elif kind == "proceso":
         names = {"proceso", "proceso de compra"}
         candidates = [body for shortcut, body in entries if shortcut in names]
@@ -249,6 +269,8 @@ def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
 
 def _shows_interest(text: str) -> bool:
     normalized = _normalized(text).strip()
+    normalized = re.sub(r"\bsi{2,}\b", "si", normalized)
+    normalized = re.sub(r"\bporfa(?:vor)?\b", "por favor", normalized)
     return bool(
         INTEREST.search(normalized)
         or POSITIVE_CONFIRMATION.fullmatch(normalized)
@@ -257,7 +279,9 @@ def _shows_interest(text: str) -> bool:
 
 
 def _same_message(left: str, right: str | None) -> bool:
-    return bool(right and _normalized(left) == _normalized(right))
+    def body(value):
+        return re.sub(r"^(?:(?:hola|buenos dias|buenas tardes|buenas noches)\s+)+", "", _normalized(value))
+    return bool(right and body(left) == body(right))
 
 
 def _learned_reply(profile, text: str):
@@ -314,7 +338,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
 
     cleaned = MARKETPLACE.sub(" ", text)
-    greeting_only = bool(GREETINGS.fullmatch(_normalized(cleaned)))
+    greeting_only = bool(GREETINGS.fullmatch(_normalized(cleaned)) or GENERAL_INQUIRY.fullmatch(_normalized(cleaned)))
     if greeting_only:
         if greeted:
             return (None, False)
@@ -334,10 +358,15 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
 
     commercial_step = _last_commercial_step(profile, history)
+    if PAID.search(normalized_text):
+        # Un pago confirmado lo valida el dueño; no repetir ofertas ni datos.
+        return (None, True)
     requests_payment = (
         PAYMENT_REQUEST.search(normalized_text)
         or DAVIPLATA_PAYMENT_INTENT.search(normalized_text)
         or PAYMENT_DESTINATION_QUESTION.fullmatch(normalized_text)
+        or PAYMENT_NUMBER_CONFIRMATION.fullmatch(normalized_text)
+        or (commercial_step == "process" and PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized_text))
     )
     if requests_payment and not PAID.search(normalized_text):
         if commercial_step in {"platform", "process"}:
@@ -356,6 +385,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         # Confirmación del proceso: esperar la solicitud de medio de pago.
         return (None, False)
 
+    if ACKNOWLEDGEMENT.fullmatch(normalized_text):
+        return (None, False)
+
     platform_was_requested = "plataforma" in _normalized(last) and any(
         word in _normalized(last) for word in ("interes", "buscas", "buscando")
     )
@@ -371,6 +403,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
     if len(platforms) > 1:
         return (None, True)
+
+    if re.search(r"\bcombos?\b", normalized_text):
+        reply = _find_reply(profile, "combos")
+        return (reply, reply is None)
 
     if commercial_step == "platform":
         return (None, True)

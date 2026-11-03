@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.68 — Mejora comercial con conversaciones recientes
+
+- Reconoce reportes reales de soporte, consultas iniciales, confirmaciones breves y variantes de solicitud de pago usando los atajos aprobados.
+- Mantiene el contexto comercial con saludo horario, guarda silencio ante pagos realizados y agradecimientos, y registra correctamente los escalados del agente.
+- Revisión anonimizada documentada y activación autorizada en todas las líneas conectadas, respetando pausas por conversación y sin reproducir mensajes anteriores.
+
 ## 1.10.67 — Chats por fecha de mensajes recibidos
 
 - La Bandeja permite ver los chats individuales que escribieron hoy o en una fecha elegida, y quitar el filtro para volver al historial completo.
