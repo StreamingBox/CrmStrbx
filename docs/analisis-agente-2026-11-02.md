@@ -34,9 +34,10 @@ grupos y contactos con IA desactivada; no se reproducen mensajes antiguos.
 El propietario confirmó conservar `/disney` a $12.000 pese a ejemplos de otra
 variante en el historial. No se cambian precios ni medios de pago.
 
-Faltan atajos aprobados específicos de HBO/Max, Paramount y Crunchyroll en la
-configuración revisada. El agente no copia sus precios de conversaciones: esos
-productos siguen pasando al dueño hasta que se guarde una respuesta única.
+En la configuración revisada faltaban atajos de HBO/Max, Paramount y Crunchyroll.
+Después de la revisión, el propietario confirmó sus precios: HBO/Max $9.000,
+Paramount $12.000 y Crunchyroll $9.000. Se guardaron las respuestas únicas
+`/max`, `/paramount` y `/crunchyroll` con esos precios, sin inventar condiciones.
 Las propuestas pendientes de Aprendizaje no se activan en bloque: algunas
 confunden disponibilidad con soporte o sugieren un atajo que no responde la pregunta.
 

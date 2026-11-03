@@ -2,6 +2,7 @@
 
 ## 1.10.68 — Mejora comercial con conversaciones recientes
 
+- Configuración aprobada: atajos de Crunchyroll ($9.000), Paramount ($12.000) y HBO/Max ($9.000) disponibles para las respuestas comerciales de todas las líneas elegibles.
 - Reconoce reportes reales de soporte, consultas iniciales, confirmaciones breves y variantes de solicitud de pago usando los atajos aprobados.
 - Mantiene el contexto comercial con saludo horario, guarda silencio ante pagos realizados y agradecimientos, y registra correctamente los escalados del agente.
 - Revisión anonimizada documentada y activación autorizada en todas las líneas conectadas, respetando pausas por conversación y sin reproducir mensajes anteriores.

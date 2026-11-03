@@ -188,6 +188,11 @@ las posteriores.
   comercial ni que se repita el precio.
 - Por confirmación del propietario el 2026-11-02, `/disney` conserva su respuesta
   aprobada de $12.000. No se aprende otro precio a partir de ejemplos del historial.
+- Precios adicionales confirmados por el propietario el 2026-11-02: Crunchyroll
+  $9.000 (`/crunchyroll`), Paramount $12.000 (`/paramount`) y HBO/Max $9.000
+  (`/max`). Los alias «HBO», «Max» y «HBO Max» usan la misma respuesta aprobada.
+  Estas plantillas cotizan el precio; no añaden duración, garantía ni condiciones
+  que no se hayan confirmado. El soporte y las pausas del chat conservan prioridad.
 
 ### 9. Ambigüedad y mensajes fuera del flujo
 
@@ -240,6 +245,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-02 | `1.10.68` (configuración) | El propietario aprueba Crunchyroll a $9.000, Paramount a $12.000 y HBO/Max a $9.000. Se guardan los atajos únicos `/crunchyroll`, `/paramount` y `/max` para el agente de todas las líneas elegibles. |
 | 2026-11-02 | `1.10.68` | Revisión de 2.083 mensajes de 176 chats individuales: nuevos reportes de soporte, consultas iniciales sin plataforma, confirmaciones breves, Daviplata y destino del pago, silencio ante pago confirmado y agradecimientos, y continuidad del contexto con saludo horario. El propietario confirma Disney a $12.000 y solicita agente en todas las líneas conectadas tras vencer la pausa de WhatsApp 4; se conservan exclusiones por conversación. |
 | 2026-11-02 | `1.10.63` | La pregunta «¿A qué número?» tras oferta/proceso usa `/pago` y entrega la atención al dueño. Se documenta la secuencia completa de la conversación; no aplica sin contexto comercial, ante soporte ni después de enviar los datos de pago. |
 | 2026-11-02 | `1.10.62` | Se añade atención manual por línea: conserva recepción y respuestas del operador, mantiene apagados bot, saludos y recordatorios, y no inicia chats ni envía a grupos. Una pausa con fecha de fin habilita el inicio manual, nunca dispara una conexión ni trabajos acumulados. |
