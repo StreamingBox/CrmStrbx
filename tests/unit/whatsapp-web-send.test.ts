@@ -78,6 +78,17 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     expect(sendMessage).toHaveBeenCalledOnce();
   });
 
+  it("no envía si la sesión se detiene mientras prepara el mensaje", async () => {
+    evaluate.mockImplementationOnce(async () => {
+      const sessions = (globalThis as unknown as { __strbxWhatsappWeb: Map<string, { client: unknown; state: string }> }).__strbxWhatsappWeb;
+      const session = sessions.get("strbx-crm")!;
+      session.client = null;
+      session.state = "auth_failure";
+    });
+    await expect(sendWhatsappWebText("strbx-crm", "573152485340", "Hola")).rejects.toThrow("dejó de estar disponible");
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   it("un resultado vacío no dispara un segundo envío", async () => {
     sendMessage.mockResolvedValue(undefined);
     await expect(sendWhatsappWebText("strbx-crm", "573152485340", "Hola"))

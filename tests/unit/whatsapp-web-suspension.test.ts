@@ -151,7 +151,7 @@ describe("suspensión operativa por línea QR", () => {
     expect(state.destroy).toHaveBeenCalledOnce();
     expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
   });
-  it.each(["LOGOUT", "TOS_BLOCK", "SMB_TOS_BLOCK", "PROXYBLOCK", "CONFLICT", "UNPAIRED_IDLE"])(
+  it.each(["LOGOUT", "TOS_BLOCK", "SMB_TOS_BLOCK", "PROXYBLOCK", "CONFLICT", "UNPAIRED_IDLE", "Max qrcode retries reached"])(
     "%s detiene el navegador y la reconexión, incluida la preferencia persistente", async (reason) => {
       await startWhatsappWeb("org", "wa2");
       state.handlers.get("disconnected")?.(reason);
@@ -160,6 +160,32 @@ describe("suspensión operativa por línea QR", () => {
       expect(state.destroy).toHaveBeenCalledOnce(); expect(state.clients).toBe(1);
       expect(whatsappWebSnapshot("wa2")).toMatchObject({ state: "auth_failure", error: expect.stringContaining(reason) });
     });
+  it.each(["TOS_BLOCK", "SMB_TOS_BLOCK", "PROXYBLOCK"])("%s detiene la salida al recibir change_state, sin esperar al chequeo", async (reason) => {
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("change_state")?.(reason);
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ state: "auth_failure", error: expect.stringContaining(reason) });
+    expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
+    expect(state.destroy).toHaveBeenCalledOnce();
+    await expect(sendWhatsappWebText("wa2", "573001234567", "Prueba")).rejects.toThrow();
+    expect(state.send).not.toHaveBeenCalled();
+  });
+  it("el QR tiene límite también en una cuenta automática", async () => {
+    await startWhatsappWeb("org", "wa2");
+    expect(state.options.qrMaxRetries).toBe(3);
+  });
+  it("tres reconexiones fallidas agotan el presupuesto y desactivan auto_connect", async () => {
+    await startWhatsappWeb("org", "wa2");
+    for (const delay of [3_000, 6_000, 12_000]) {
+      state.handlers.get("disconnected")?.("TIMEOUT");
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    expect(state.clients).toBe(4);
+    state.handlers.get("disconnected")?.("TIMEOUT");
+    expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ state: "disconnected", error: expect.stringContaining("3 reintentos") });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(state.clients).toBe(4);
+  });
   it("un bloqueo descubierto por el chequeo de salud tampoco genera reconexiones", async () => {
     await startWhatsappWeb("org", "wa2");
     state.handlers.get("ready")?.();

@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.68`
-**Última actualización:** 2026-11-02
+**Estado:** reglas implementadas, versión `1.10.69`
+**Última actualización:** 2026-11-03
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -17,6 +17,18 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- El 2026-11-03, tras una nueva restricción reportada por el propietario y un
+  cierre `LOGOUT` registrado a las 14:48:50 de Colombia, WhatsApp 4
+  (`+573247708187`) vuelve a quedar suspendido en el CRM por ID y teléfono.
+  La pausa no vence al cumplirse seis horas: requiere revisión del operador y
+  confirmación desde el teléfono antes de retirar la protección. Bot, saludos,
+  recordatorios, conexiones y envíos del CRM quedan detenidos en esa línea.
+  Las demás líneas conservan sus reglas y exclusiones.
+- La renovación del QR se limita a tres reintentos. Al agotarse, o al recibir un
+  estado explícito de bloqueo, se detiene la sesión y se desactiva `auto_connect`.
+  Una conexión con tres reconexiones consecutivas fallidas también se detiene.
+  No se reintenta hasta que el operador vuelva a conectar. Son límites de
+  recuperación del CRM, no una garantía contra restricciones de WhatsApp.
 - El 2026-11-02 el propietario solicitó habilitar el agente en todos los números
   conectados. La pausa temporal de WhatsApp 4 ya venció y se retira su exclusión
   manual de la configuración. Esto aplica a nuevos entrantes elegibles; no borra
@@ -246,6 +258,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-03 | `1.10.69` | Nueva restricción en WhatsApp 4: pausa por ID y teléfono sin vencimiento, QR y reconexiones con límite, bloqueo inmediato por estado y revalidación antes del envío. Auditoría sin evidencia de duplicados automáticos ni envíos automáticos sin entrante reciente. |
 | 2026-11-02 | `1.10.68` (configuración) | El propietario aprueba Crunchyroll a $9.000, Paramount a $12.000 y HBO/Max a $9.000. Se guardan los atajos únicos `/crunchyroll`, `/paramount` y `/max` para el agente de todas las líneas elegibles. |
 | 2026-11-02 | `1.10.68` | Revisión de 2.083 mensajes de 176 chats individuales: nuevos reportes de soporte, consultas iniciales sin plataforma, confirmaciones breves, Daviplata y destino del pago, silencio ante pago confirmado y agradecimientos, y continuidad del contexto con saludo horario. El propietario confirma Disney a $12.000 y solicita agente en todas las líneas conectadas tras vencer la pausa de WhatsApp 4; se conservan exclusiones por conversación. |
 | 2026-11-02 | `1.10.63` | La pregunta «¿A qué número?» tras oferta/proceso usa `/pago` y entrega la atención al dueño. Se documenta la secuencia completa de la conversación; no aplica sin contexto comercial, ante soporte ni después de enviar los datos de pago. |

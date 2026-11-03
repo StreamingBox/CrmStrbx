@@ -39,6 +39,13 @@ Nea y un PostgreSQL propio para su memoria/cola; no cambia la MariaDB del CRM.
 
 ## Suspender una línea QR restringida
 
+Desde 1.10.69, la renovación del QR y las reconexiones consecutivas fallidas
+tienen un máximo de tres reintentos. Agotarlos desactiva `auto_connect`; un estado
+explícito de bloqueo detiene la sesión inmediatamente. No hay reintento por
+navegación ni después de reiniciar mientras esa preferencia siga desactivada.
+Si la cuenta vuelve a ser restringida, conserva la suspensión sin fecha de fin
+hasta revisar el teléfono; estos límites no garantizan aceptación del conector.
+
 Desde 1.10.61, `WHATSAPP_WEB_SUSPENDED_ACCOUNTS` permite detener únicamente una
 cuenta QR. Configura en `.env` su ID y su teléfono internacional, separados por
 coma. El ID bloquea tareas existentes y el teléfono evita reañadir el mismo

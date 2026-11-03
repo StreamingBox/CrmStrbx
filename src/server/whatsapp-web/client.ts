@@ -201,6 +201,8 @@ function clearWhatsappRuntimeTimers(current: Runtime) {
   current.healthCheckInProgress = false;
 }
 
+const MAX_WHATSAPP_RECONNECT_ATTEMPTS = 3;
+
 function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: string) {
   if (current.client !== client || !current.organizationId) return;
   if (isWhatsappWebManualOnly(current.accountId, current.phone)) {
@@ -208,15 +210,17 @@ function scheduleWhatsappReconnect(current: Runtime, client: Client, reason: str
     return;
   }
   if (!current.autoStart) return;
-  if (isWhatsappWebAccountSuspended(current.accountId) || requiresWhatsappSessionReview(reason)) {
+  if (isWhatsappWebAccountSuspended(current.accountId, current.phone) || requiresWhatsappSessionReview(reason)) {
     stopWhatsappSession(current, client, reason);
+    return;
+  }
+  if (current.reconnectAttempts >= MAX_WHATSAPP_RECONNECT_ATTEMPTS) {
+    stopWhatsappSession(current, client, `No se recuperó la conexión tras ${MAX_WHATSAPP_RECONNECT_ATTEMPTS} reintentos: ${reason}`, false);
     return;
   }
 
   if (current.healthCheckTimer) clearInterval(current.healthCheckTimer);
   current.healthCheckTimer = null;
-  if (current.startupTimer) clearTimeout(current.startupTimer);
-  current.startupTimer = null;
   if (current.startupTimer) clearTimeout(current.startupTimer);
   current.startupTimer = null;
   current.client = null;
@@ -257,7 +261,7 @@ function stopWhatsappSession(current: Runtime, client: Client, reason: string, r
   current.state = reviewRequired ? "auth_failure" : "disconnected";
   current.error = reviewRequired
     ? `WhatsApp requiere revisar esta sesión (${reason}). La reconexión automática está detenida.`
-    : `Se interrumpió la conexión (${reason}). Pulsa Conectar en modo manual para reanudarla.`;
+    : `Se interrumpió la conexión (${reason}). Comprueba WhatsApp en el teléfono antes de volver a conectar desde Ajustes.`;
   current.qrDataUrl = null;
   console.warn("[whatsapp-web] sesión detenida", { accountId: current.accountId, reason, reviewRequired });
   if (current.organizationId) {
@@ -766,7 +770,8 @@ export async function startWhatsappWeb(
     takeoverOnConflict: false,
     deviceName: "Strbx CRM",
     browserName: "Chrome",
-    qrMaxRetries: manualOnly ? 3 : 0,
+    // Un QR vencido requiere intervención; nunca renovar códigos sin límite.
+    qrMaxRetries: 3,
   });
   current.client = client;
   const startupTimeoutMs = manualOnly ? 150_000 : 60_000;
@@ -802,6 +807,8 @@ export async function startWhatsappWeb(
   client.on("change_state", (state) => {
     if (current.client !== client) return;
     console.info("[whatsapp-web] estado de WhatsApp", { accountId, state: String(state) });
+    // Cerrar la salida en el mismo evento, sin esperar al chequeo de 30 s.
+    if (requiresWhatsappSessionReview(state)) stopWhatsappSession(current, client, String(state));
   });
   client.on("ready", () => {
     if (current.client !== client) return;
@@ -1277,6 +1284,8 @@ async function sendWebMessage(
   const operation = (async () => {
     if (isWhatsappWebAccountSuspended(current.accountId, current.phone)) throw new Error(WHATSAPP_SUSPENSION_MESSAGE);
     await installWebCompatibility(client);
+    if (current.client !== client || current.state !== "ready") throw new Error("La sesión de WhatsApp dejó de estar disponible antes de enviar");
+    if (isWhatsappWebAccountSuspended(current.accountId, current.phone)) throw new Error(WHATSAPP_SUSPENSION_MESSAGE);
     const sent = await client.sendMessage(chatId, content, options);
     const messageId = sentWebMessageId(sent);
     rememberCrmOutboundId(current, messageId);

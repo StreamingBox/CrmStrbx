@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.69 — Detener intentos tras restricciones de WhatsApp
+
+- El QR deja de renovarse después de tres reintentos y requiere una acción del operador; no inicia otro ciclo automáticamente.
+- Las reconexiones fallidas consecutivas se limitan a tres y desactivan la preferencia persistente de conexión al agotarse.
+- Los estados explícitos de bloqueo detienen la sesión al recibir el evento y se vuelve a validar su disponibilidad justo antes de enviar.
+- Auditoría de la restricción de WhatsApp 4 y pausa operativa por ID y teléfono sin vencimiento automático.
+
 ## 1.10.68 — Mejora comercial con conversaciones recientes
 
 - Configuración aprobada: atajos de Crunchyroll ($9.000), Paramount ($12.000) y HBO/Max ($9.000), todos por 30 días, disponibles para las respuestas comerciales de todas las líneas elegibles.

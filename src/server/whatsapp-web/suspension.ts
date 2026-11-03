@@ -51,5 +51,5 @@ export function canSendOnManualWhatsappLine(input: { automated: boolean; isGroup
 
 /** Estados que requieren revisión del operador, nunca un bucle de reconexión. */
 export function requiresWhatsappSessionReview(reason: unknown): boolean {
-  return /\b(?:LOGOUT|UNPAIRED(?:_IDLE)?|AUTH_FAILURE|TOS_BLOCK|SMB_TOS_BLOCK|PROXYBLOCK|DEPRECATED_VERSION|MISMATCH|CONFLICT)\b/i.test(String(reason));
+  return /\b(?:LOGOUT|UNPAIRED(?:_IDLE)?|AUTH_FAILURE|TOS_BLOCK|SMB_TOS_BLOCK|PROXYBLOCK|DEPRECATED_VERSION|MISMATCH|CONFLICT)\b|\bMax qrcode retries reached\b/i.test(String(reason));
 }
