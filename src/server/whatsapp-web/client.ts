@@ -808,7 +808,10 @@ export async function startWhatsappWeb(
     if (current.client !== client) return;
     console.info("[whatsapp-web] estado de WhatsApp", { accountId, state: String(state) });
     // Cerrar la salida en el mismo evento, sin esperar al chequeo de 30 s.
-    if (requiresWhatsappSessionReview(state)) stopWhatsappSession(current, client, String(state));
+    // UNPAIRED es normal antes del QR; después de estar listo sí exige revisión.
+    const initialPairing = ["starting", "qr"].includes(current.state)
+      && ["UNPAIRED", "UNPAIRED_IDLE"].includes(String(state));
+    if (!initialPairing && requiresWhatsappSessionReview(state)) stopWhatsappSession(current, client, String(state));
   });
   client.on("ready", () => {
     if (current.client !== client) return;

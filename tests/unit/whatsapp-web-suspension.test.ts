@@ -173,6 +173,18 @@ describe("suspensión operativa por línea QR", () => {
     await startWhatsappWeb("org", "wa2");
     expect(state.options.qrMaxRetries).toBe(3);
   });
+  it.each(["UNPAIRED", "UNPAIRED_IDLE"])("%s permite el emparejamiento inicial pero detiene una sesión ya vinculada", async (socketState) => {
+    await startWhatsappWeb("org", "wa2");
+    state.handlers.get("change_state")?.(socketState);
+    expect(whatsappWebSnapshot("wa2").state).toBe("starting");
+    expect(state.destroy).not.toHaveBeenCalled();
+    state.handlers.get("ready")?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(whatsappWebSnapshot("wa2").state).toBe("ready");
+    state.handlers.get("change_state")?.(socketState);
+    expect(whatsappWebSnapshot("wa2").state).toBe("auth_failure");
+    expect(state.persist).toHaveBeenCalledWith("org", "wa2", false);
+  });
   it("tres reconexiones fallidas agotan el presupuesto y desactivan auto_connect", async () => {
     await startWhatsappWeb("org", "wa2");
     for (const delay of [3_000, 6_000, 12_000]) {

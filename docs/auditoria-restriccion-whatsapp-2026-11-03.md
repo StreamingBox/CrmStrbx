@@ -27,6 +27,8 @@
 - Tres reconexiones consecutivas fallidas como máximo; la parada se conserva
   en la preferencia de conexión de la base de datos.
 - Los estados de rechazo se atienden en `change_state`, sin esperar al sondeo.
+  `UNPAIRED` durante el emparejamiento inicial se admite como parte normal del QR;
+  perder el vínculo después de estar conectado sí exige revisión.
 - Se vuelve a comprobar la sesión después de preparar el mensaje, antes del
   envío real; una sesión detenida durante esa preparación no sigue enviando.
 
