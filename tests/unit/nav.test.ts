@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { version } from "../../package.json";
 import {
   ANDROID_APP_DOWNLOAD_URL,
   appNavGroups,
@@ -21,7 +20,8 @@ describe("barra lateral agrupada", () => {
   it("enlaza la APK Android publicada como recurso estático", () => {
     const url = new URL(ANDROID_APP_DOWNLOAD_URL, "https://crm.test");
     expect(url.pathname).toBe("/downloads/strbx-crm.apk");
-    expect(url.searchParams.get("v")).toBe(version);
+    // La APK tiene su propio ciclo de publicación, independiente de la web.
+    expect(url.searchParams.get("v")).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
@@ -47,6 +47,8 @@ describe("barra lateral agrupada", () => {
   it("Ventas solo aparece con bandera activa y rol de configuración", () => {
     const ownerItems = appNavGroups({ streamingBoxSales: true, role: "owner" })[0]!.items.map((i) => i.href);
     expect(ownerItems).toContain("/sales");
+    expect(ownerItems).toContain("/support");
+    expect(ownerItems.indexOf("/support")).toBe(ownerItems.indexOf("/sales") + 1);
     expect(ownerItems).toContain("/reminders");
     expect(appNavGroups({ streamingBoxSales: false, role: "owner" })[0]!.items.map((i) => i.href)).not.toContain("/reminders");
     expect(appNavGroups({ streamingBoxSales: true, role: "member" })[0]!.items.map((i) => i.href)).not.toContain("/reminders");

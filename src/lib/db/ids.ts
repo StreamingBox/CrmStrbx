@@ -46,6 +46,7 @@ const prefixes = {
   recycledContactNumber: "cnum",
   saleReminder: "srem",
   streamingBoxSale: "sbsale",
+  streamingBoxSupportDelivery: "sbsup",
   pushDevice: "pdev",
 } as const;
 

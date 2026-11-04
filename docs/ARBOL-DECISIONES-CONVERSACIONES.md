@@ -144,6 +144,18 @@ las posteriores.
   la plataforma en cada mensaje; «no tengo Netflix y quiero comprar» sigue siendo
   una consulta comercial. Evidencia: revisión anonimizada del 1 y 2 de noviembre.
 
+### Herramientas del operador para soporte (1.10.71, 2026-11-04)
+
+- Códigos y Soporte son botones distintos. Soporte crea una solicitud con ID,
+  descripción y foto; la API de Streaming Box determina garantía, stock y reemplazo.
+- Solo si la API confirma `resolved` + `replaced`, con cuenta nueva y mensaje de
+  entrega, se envían esos datos al chat capturado al abrir el formulario, por su línea.
+- Pendientes, reparaciones sin reemplazo y falta de stock no envían otra cuenta.
+  Un ticket no puede entregarse dos veces ni cambiar de destinatario. Una respuesta
+  de envío incierta exige revisar el historial, sin repetir el reporte/reemplazo.
+- Esta acción parte del operador; no habilita al agente comercial para resolver
+  soportes ni levanta las pausas de conversaciones.
+
 ### 6. Solicitud de pago
 
 - Antes de esta rama, «Mi pantalla está bloqueada», «Tengo un probemos con mi
@@ -299,6 +311,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-04 | `1.10.71` | Se separan Códigos y Soporte; un reporte del operador que la API resuelve con reemplazo entrega sus datos al chat de origen una sola vez. Los pendientes y envíos inciertos conservan revisión humana. |
 | 2026-11-04 | `1.10.70` | Revisión de 685 mensajes de 84 chats del día anterior. Ofertas de hasta tres plataformas con atajos aprobados, alias Amazon, confirmaciones compuestas y pago implícito; prioridad de soporte, posventa, renovación y reventa. Se protege la evidencia de aprendizaje y se reactiva el agente global en las tres líneas por solicitud del dueño, conservando las pausas por chat y descartando tareas antiguas. |
 | 2026-11-03 | `1.10.69` (configuración) | El propietario confirma fin de la restricción y funcionamiento en el teléfono. Se habilita otra vez la conexión manual de WhatsApp 4; se conservan bot y recordatorios pausados y auto_connect desactivado. |
 | 2026-11-03 | `1.10.69` | Nueva restricción en WhatsApp 4: pausa por ID y teléfono sin vencimiento, QR y reconexiones con límite, bloqueo inmediato por estado y revalidación antes del envío. Auditoría sin evidencia de duplicados automáticos ni envíos automáticos sin entrante reciente. |

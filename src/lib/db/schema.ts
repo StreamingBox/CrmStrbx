@@ -1164,6 +1164,29 @@ export const conversationLearningRule = mysqlTable(
   ]
 );
 
+/** Asociación de soporte externo y entrega única al chat; sin credenciales. */
+export const streamingBoxSupportDelivery = mysqlTable(
+  "streaming_box_support_delivery",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    conversationId: text("conversation_id").notNull(),
+    ticketId: integer("ticket_id").notNull(),
+    subscriptionId: integer("subscription_id").notNull(),
+    status: text("status", { enum: ["registered", "sending", "sent", "failed", "needs_review"] }).notNull().default("registered"),
+    newAccountId: integer("new_account_id"),
+    messageId: text("message_id"),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("support_delivery_org_ticket_uq").on(t.organizationId, t.ticketId),
+    index("support_delivery_org_chat_idx").on(t.organizationId, t.conversationId),
+    foreignKey({ name: "support_delivery_org_fk", columns: [t.organizationId], foreignColumns: [organization.id] }).onDelete("cascade"),
+    foreignKey({ name: "support_delivery_chat_fk", columns: [t.conversationId], foreignColumns: [conversation.id] }).onDelete("cascade"),
+  ]
+);
+
 export const agentTestRun = mysqlTable(
   "agent_test_run",
   {

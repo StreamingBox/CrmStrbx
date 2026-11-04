@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.71 — Soporte de cuentas y entrega de reemplazos desde el chat
+
+- Se separan Códigos y Soporte en la cabecera; Soporte también aparece después de Ventas en el menú.
+- Reportes con ID, descripción y evidencia de hasta 6 MB; seguimiento paginado y consulta por suscripción.
+- La API existente decide elegibilidad y reemplazo; una resolución confirmada entrega automáticamente la cuenta al chat de origen.
+- Registro durable por organización y ticket evita duplicados y cruces de destinatario; los resultados inciertos requieren revisar el historial sin repetir el reemplazo.
+
 ## 1.10.70 — Agente mejorado con los chats del día anterior
 
 - Revisión de 685 mensajes de 84 chats individuales del 3 de noviembre; excluye grupos, revendedores y contactos personales.

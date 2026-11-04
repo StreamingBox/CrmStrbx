@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, Headset, PanelRight, ShoppingCart, X } from "lucide-react";
+import { ChevronLeft, Headset, KeyRound, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -21,6 +21,7 @@ import { ContactPanel } from "./contact-panel";
 import { ConversationSaleDialog } from "./conversation-sale-dialog";
 import { ConversationSyncButton } from "./conversation-sync-button";
 import { StreamingBoxCodesClient } from "@/components/sales/streaming-box-codes-client";
+import { StreamingBoxSupportClient } from "@/components/sales/streaming-box-support-client";
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 import { createCoalescedRefresh, mergeConversationUpdates } from "@/lib/inbox-refresh";
 
@@ -101,6 +102,7 @@ export function InboxClient({
   const [supportCodesTarget, setSupportCodesTarget] = useState<{
     conversation: ConversationDto;
     subscriptionId: string;
+    mode: "codes" | "support";
   } | null>(null);
   const [supportCodeCloseAt, setSupportCodeCloseAt] = useState<number | null>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
@@ -699,7 +701,7 @@ export function InboxClient({
     [refetchConversations]
   );
 
-  const openConversationSupport = useCallback(async (conversation: ConversationDto) => {
+  const openConversationSupport = useCallback(async (conversation: ConversationDto, mode: "codes" | "support") => {
     if (supportBusy) return;
     if (!conversation.handoffAt) {
       setSupportBusy(true);
@@ -724,11 +726,11 @@ export function InboxClient({
       setSupportBusy(false);
     }
     if (!canSellAccounts) {
-      setInboxNotice("El módulo de Códigos requiere una sesión administradora de Streaming Box.");
+      setInboxNotice("Estos módulos requieren una sesión administradora de Streaming Box.");
       return;
     }
     setSupportCodeCloseAt(null);
-    setSupportCodesTarget({ conversation, subscriptionId: findSupportSubscriptionId(thread) });
+    setSupportCodesTarget({ conversation, subscriptionId: findSupportSubscriptionId(thread), mode });
   }, [canSellAccounts, refetchConversations, supportBusy, thread]);
 
   const contextAction = useCallback(
@@ -931,21 +933,26 @@ export function InboxClient({
                   <span className="hidden sm:inline">Venta</span>
                 </Button>
               )}
-              {!selected.contact.isGroup && (
+              {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
                 <Button
                   type="button"
                   size="sm"
                   className="shrink-0 px-2.5 md:px-3"
                   variant={selected.handoffAt ? "secondary" : "outline"}
                   aria-label="Abrir herramientas de soporte"
-                  title={selected.handoffAt
-                    ? "Abrir solicitud de códigos para este chat"
-                    : "Pasar el chat a soporte y abrir solicitud de códigos"}
+                  title="Reportar una novedad y entregar el reemplazo si la API lo confirma"
                   disabled={supportBusy}
-                  onClick={() => void openConversationSupport(selected)}
+                  onClick={() => void openConversationSupport(selected, "support")}
                 >
                   <Headset className="h-4 w-4" aria-hidden />
                   <span className="hidden sm:inline">Soporte</span>
+                </Button>
+              )}
+              {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
+                <Button type="button" size="sm" variant="outline" className="shrink-0 px-2.5 md:px-3"
+                  aria-label="Abrir códigos de acceso" title="Consultar códigos y enviarlos a este chat"
+                  disabled={supportBusy} onClick={() => void openConversationSupport(selected, "codes")}>
+                  <KeyRound className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">Códigos</span>
                 </Button>
               )}
               <button
@@ -1103,7 +1110,7 @@ export function InboxClient({
           >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
               <div className="min-w-0">
-                <h2 id="support-codes-title" className="font-semibold">Soporte · Códigos de acceso</h2>
+                <h2 id="support-codes-title" className="font-semibold">{supportCodesTarget.mode === "codes" ? "Códigos de acceso" : "Soporte de cuentas"}</h2>
                 <p className="truncate text-xs text-text-3">
                   {supportCodesTarget.conversation.contact.name || "Contacto"}
                   {supportCodesTarget.conversation.contact.phone ? ` · ${formatPhone(supportCodesTarget.conversation.contact.phone)}` : ""}
@@ -1122,7 +1129,7 @@ export function InboxClient({
               </div>
             )}
             <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
-              <StreamingBoxCodesClient
+              {supportCodesTarget.mode === "codes" ? <StreamingBoxCodesClient
                 key={supportCodesTarget.conversation.id}
                 embedded
                 initialSubscriptionId={supportCodesTarget.subscriptionId}
@@ -1133,7 +1140,17 @@ export function InboxClient({
                   void refetchConversations();
                   setSupportCodeCloseAt(Date.now() + 5000);
                 }}
-              />
+              /> : <StreamingBoxSupportClient
+                key={`support-${supportCodesTarget.conversation.id}`}
+                embedded
+                initialSubscriptionId={supportCodesTarget.subscriptionId}
+                conversationId={supportCodesTarget.conversation.id}
+                contactName={supportCodesTarget.conversation.contact.name || "este chat"}
+                onDelivered={() => {
+                  void refetchMessages(supportCodesTarget.conversation.id);
+                  void refetchConversations();
+                }}
+              />}
             </div>
           </section>
         </div>
