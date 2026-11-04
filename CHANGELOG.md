@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.70 — Agente mejorado con los chats del día anterior
+
+- Revisión de 685 mensajes de 84 chats individuales del 3 de noviembre; excluye grupos, revendedores y contactos personales.
+- Cotiza hasta tres plataformas en un solo mensaje usando sus respuestas aprobadas, reconoce Amazon como Prime Video y conserva el contexto sin duplicar ofertas.
+- Continúa con «Okay perfecto» y «Por fis»; reconoce solicitudes de pago como «Me envías para enviar el dinero» tras una oferta o proceso.
+- Prioriza soporte sin repetir la plataforma, recuperación de cuentas, renovaciones y consultas de reventa; no aprende precios de las conversaciones.
+- El aprendizaje diario omite mensajes con credenciales, licencias y archivos codificados antes de enviar evidencia al proveedor.
+- Activación autorizada en las tres líneas conectadas, conservando pausas de conversaciones y descartando tareas anteriores al cambio.
+
 ## 1.10.69 — Detener intentos tras restricciones de WhatsApp
 
 - El QR deja de renovarse después de tres reintentos y requiere una acción del operador; no inicia otro ciclo automáticamente.

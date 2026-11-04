@@ -9,6 +9,10 @@ describe("soporte detectado en la revisión de chats individuales", () => {
     "Solo no ingresa", "Se me salió Disney", "No me carga HBO",
     "No funciona Prime", "Ya no tengo acceso a Netflix",
     "Hola, necesito ayuda con mi cuenta. ID de cuenta: 7378. Plataforma: Amazon Prime Video",
+    "Buenas tardes, mi pantalla se encuentra bloqueada y no entiendo porque",
+    "Es que tengo un probemos con mi cuenta", "Sigo teniendo problemas con la pantalla",
+    "Se cerró la pantalla, me puedes ayudar", "Sale que no es la contraseña",
+    "La contraseña no es así", "No me está funcionando mi cuenta", "No me está funcionando Netflix",
   ])("prioriza soporte antes de cualquier precio: %s", (text) => {
     expect(esSolicitudSoporteCuenta(text)).toBe(true);
   });
@@ -17,6 +21,8 @@ describe("soporte detectado en la revisión de chats individuales", () => {
     "Hola busco Netflix", "Para una pantalla por favor",
     "Qué cuesta Disney", "Siii dale", "Ah si tiene daviplata",
     "Me envías la cuenta porfa", "Quiero información",
+    "Estoy interesado en adquirir una pantalla de Netflix",
+    "Quiero comprar Netflix y Disney", "Te envío al mismo Nequi?",
   ])("no convierte consultas de venta en incidencias técnicas: %s", (text) => {
     expect(esSolicitudSoporteCuenta(text)).toBe(false);
   });

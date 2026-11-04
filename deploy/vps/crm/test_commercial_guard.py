@@ -24,6 +24,7 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertIn("¿En qué plataforma", answer)
         self.assertFalse(handoff)
         self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, False))
+        self.assertEqual(procedural_only_reply(self.profile, text, [], False, [{"role": "assistant", "content": "Hola, ¿en qué plataforma tienes interés?"}]), (None, False))
 
     def test_netflix_interest_and_payment_use_saved_replies(self):
         platform_prompt = [{"role": "assistant", "content": "Hola 👋\n¿En qué plataforma tienes interés?"}]
@@ -164,6 +165,48 @@ class CommercialGuardTest(unittest.TestCase):
             procedural_only_reply(self.profile, "A qué número ?", [], True, history),
             (None, True),
         )
+
+    def test_multiple_platforms_use_only_approved_templates_and_keep_the_flow(self):
+        self.profile.quick_replies.extend([
+            {"shortcut": "prime", "body": "Prime Video por 30 días: $9.000."},
+            {"shortcut": "disney", "body": "Disney por 30 días: $12.000."},
+        ])
+        answer, handoff = procedural_only_reply(self.profile, "Amazon y Netflix", [], True, [])
+        self.assertFalse(handoff)
+        self.assertEqual(answer, "Netflix:\nNetflix mensual: $10.800.\n\nPrime Video:\nPrime Video por 30 días: $9.000.")
+        history = [{"role": "assistant", "content": "¡Buenos días! " + answer}]
+        self.assertEqual(procedural_only_reply(self.profile, "Amazon y Netflix", [], True, history), (None, False))
+        self.assertEqual(procedural_only_reply(self.profile, "Okay perfecto", [], True, history), ("Proceso de compra.", False))
+        history.append({"role": "assistant", "content": "Proceso de compra."})
+        self.assertEqual(procedural_only_reply(self.profile, "Me envías para enviar el dinero", [], True, history), ("Medios de pago: ...", True))
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y Spotify", [], True, []), (None, True))
+        three, handoff = procedural_only_reply(self.profile, "Netflix, Disney y Amazon", [], True, [])
+        self.assertFalse(handoff)
+        self.assertEqual(three.count("Netflix mensual: $10.800."), 1)
+        self.assertEqual(three.count("Disney por 30 días: $12.000."), 1)
+        self.assertEqual(three.count("Prime Video por 30 días: $9.000."), 1)
+        self.assertNotIn("total", three.lower())
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix, Disney, Amazon y HBO", [], True, []), (None, True))
+
+    def test_new_platform_interest_is_not_mistaken_for_accepting_the_previous_offer(self):
+        self.profile.quick_replies.append({"shortcut": "disney", "body": "Disney por 30 días: $12.000."})
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Me interesa Disney", [], True, history), ("Disney por 30 días: $12.000.", False))
+
+    def test_recent_support_and_existing_customer_examples_never_receive_prices(self):
+        for text in ["Mi pantalla se encuentra bloqueada", "Sigo teniendo problemas con la pantalla", "Tengo un probemos con mi cuenta", "Te compré una pantalla de Prime Video", "Quiero comprar Netflix para revender", "Soy revendedora quiero comprar Netflix", "Tu vendes cuentas para revender", "Para cancelar el mes", "Quiero renovar Netflix", "En el anuncio decía 7mil para Netflix"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
+        self.assertEqual(procedural_only_reply(self.profile, "Ya tengo una cuenta y quiero comprar otra de Netflix", [], True, []), ("Netflix mensual: $10.800.", False))
+
+    def test_recent_short_confirmations_and_payment_requests(self):
+        offer = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        for text in ["Okay perfecto", "Okey perfecto", "Por fis", "Sí porfis"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, offer), ("Proceso de compra.", False), text)
+        process = [{"role": "assistant", "content": "Proceso de compra."}]
+        for text in ["Si porfa a donde puedo pagar", "Me envías para enviar el dinero", "El pago a este mismo número", "Te envío al mismo Nequi"]:
+            for history in (offer, process):
+                self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True) if "Nequi" not in text else ("Nequi: ...", True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
 
     def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
         for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:

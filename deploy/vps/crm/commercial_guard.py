@@ -24,7 +24,7 @@ PLATFORM_CATALOG = {
         ("disney", "disney plus", "respuesta disney", "precio disney", "info disney"),
     ),
     "prime": (
-        ("amazon prime video", "prime video", "amazon prime", "prime"),
+        ("amazon prime video", "prime video", "amazon prime", "prime", "amazon"),
         ("prime", "prime video", "amazon prime", "amazon prime video", "respuesta prime", "precio prime", "info prime"),
     ),
     "spotify": (("spotify",), ("spotify", "respuesta spotify", "precio spotify", "info spotify")),
@@ -50,7 +50,30 @@ PLATFORM_CATALOG = {
 PLATFORM_TYPOS = {
     # Errores frecuentes al escribir el nombre en el chat de WhatsApp.
     "netflix": ("neflix", "netlix", "netflx", "netfilx"),
+    "spotify": ("spoty",),
 }
+PLATFORM_NAMES = {
+    "netflix": "Netflix", "disney": "Disney", "prime": "Prime Video",
+    "spotify": "Spotify", "max": "HBO/Max", "paramount": "Paramount",
+    "crunchyroll": "Crunchyroll", "youtube": "YouTube", "apple_tv": "Apple TV",
+    "iptv": "IPTV", "canva": "Canva", "capcut": "CapCut", "chatgpt": "ChatGPT",
+    "notion": "Notion", "directv": "DirecTV", "gemini": "Gemini",
+}
+POST_SALE = re.compile(
+    r"\b(?:te compre|te compramos|cuenta que (?:te )?compre|pantalla que (?:te )?compre|"
+    r"mi cuenta|mi pantalla|mi perfil|ya tengo (?:una )?(?:cuenta|pantalla))\b"
+)
+MANUAL_COMMERCE = re.compile(
+    r"\b(?:renovar|renovacion|para cancelar el mes|pagar el mes|se (?:me )?vence|"
+    r"ya vencio|para revender|quiero revender|soy revendedor(?:a)?|al por mayor|"
+    r"(?:el )?anuncio (?:decia|dice))\b"
+)
+NEW_PURCHASE = re.compile(r"\b(?:quiero|quisiera|deseo|necesito|me gustaria) (?:comprar|adquirir|otra cuenta|otra pantalla)|\b(?:vendes|venden|vendeme) otra\b")
+ACCOUNT_PROBLEM = re.compile(
+    r"\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|"
+    r"perdi (?:la )?informacion|no (?:tengo|encuentro) (?:el usuario|la contrasena)|"
+    r"no (?:me )?(?:esta funcionando|quiere coger|quiere cojer))\b"
+)
 SUPPORT_ISSUE = re.compile(
     r"\b(?:no puedo entrar|no puedo dentrar|no puedo dentral|no pude entrar|"
     r"no pude dentrar|no puedo ingresar|no pude ingresar|no me deja entrar|"
@@ -98,7 +121,9 @@ PAYMENT_REQUEST = re.compile(
     r"envia(?:me)? el nequi|envia(?:me)? los medios de pago|"
     r"dame los medios de pago|pasar el nequi|pasar nequi|comparteme el nequi|"
     r"me puedes pasar el nequi|me puedes regalar el nequi|numero de nequi|"
-    r"numero para pagar|a donde te pago)\b"
+    r"numero para pagar|a donde te pago|(?:a )?donde (?:te )?(?:puedo |debo )?pagar|"
+    r"como (?:te )?(?:puedo |debo )?pagar|"
+    r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:los datos )?para (?:enviar|mandar|pagar|consignar|transferir)(?: (?:el )?(?:dinero|pago|plata))?)\b"
 )
 PAYMENT_DESTINATION_QUESTION = re.compile(
     r"(?:si )?a (?:que|cual) numero"
@@ -107,7 +132,7 @@ PAYMENT_DESTINATION_QUESTION = re.compile(
     r"(?: por favor)?"
 )
 PAYMENT_NUMBER_CONFIRMATION = re.compile(
-    r"(?:si )?(?:consigno|pago|transfiero|envio|mando) (?:a|al) (?:este|ese|el mismo) numero(?: por favor| porfa)?"
+    r"(?:si )?(?:el pago|consigno|pago|transfiero|envio|mando) (?:a|al) (?:este|ese|el mismo|este mismo) numero(?: por favor| porfa)?"
 )
 PAYMENT_ACCOUNT_QUESTION = re.compile(
     r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:la )?(?:cuenta|cuanta)(?: por favor| porfa)?"
@@ -233,7 +258,7 @@ def _last_commercial_step(profile, history):
             return "payment"
         if _same_message(content, process_reply):
             return "process"
-        if any(_same_message(content, reply) for reply in platform_replies.values() if reply):
+        if _quoted_platforms(profile, content, platform_replies):
             return "platform"
     return None
 
@@ -242,7 +267,6 @@ def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
     """Detecta una cotización ya enviada como último paso comercial del chat."""
     if not history:
         return False
-    process_reply = _find_reply(profile, "proceso")
     payment_replies = {
         reply for reply in (_find_reply(profile, "nequi"), _find_reply(profile, "pago"))
         if reply
@@ -254,27 +278,38 @@ def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
-        if _same_message(content, process_reply) or any(
+        if any(
             _same_message(content, reply) for reply in payment_replies
         ):
             return False
-        matching_platforms = {
-            key for key, reply in platform_replies.items()
-            if _same_message(content, reply)
-        }
+        matching_platforms = _quoted_platforms(profile, content, platform_replies)
         if matching_platforms:
             return platform in matching_platforms
     return False
+
+
+def _quoted_platforms(profile, content: str, platform_replies=None):
+    replies = platform_replies or {key: _find_reply(profile, key) for key in PLATFORM_CATALOG}
+    normalized = _normalized(content)
+    return {
+        key for key, reply in replies.items() if reply and (
+            _same_message(content, reply)
+            or re.search(rf"(?:^| ){re.escape(_normalized(PLATFORM_NAMES[key] + ' ' + reply))}(?: |$)", normalized)
+        )
+    }
 
 
 def _shows_interest(text: str) -> bool:
     normalized = _normalized(text).strip()
     normalized = re.sub(r"\bsi{2,}\b", "si", normalized)
     normalized = re.sub(r"\bporfa(?:vor)?\b", "por favor", normalized)
+    normalized = re.sub(r"\bpor ?fis\b", "por favor", normalized)
+    normalized = re.sub(r"\bokey\b", "okay", normalized)
     return bool(
         INTEREST.search(normalized)
         or POSITIVE_CONFIRMATION.fullmatch(normalized)
         or PURCHASE_INTENT.search(normalized)
+        or re.fullmatch(r"(?:si|claro|dale|listo|perfecto|ok|okay|por favor)(?: (?:si|claro|dale|listo|perfecto|ok|okay|por favor)){1,3}", normalized)
     )
 
 
@@ -340,7 +375,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     cleaned = MARKETPLACE.sub(" ", text)
     greeting_only = bool(GREETINGS.fullmatch(_normalized(cleaned)) or GENERAL_INQUIRY.fullmatch(_normalized(cleaned)))
     if greeting_only:
-        if greeted:
+        if greeted or _last_assistant(history):
             return (None, False)
         greeting = (profile.greeting or "").strip()
         if not greeting:
@@ -354,6 +389,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     # Una consulta de acceso/funcionamiento nunca se trata como intención de compra.
     if (SUPPORT_ISSUE.search(normalized_text)
             or ACCOUNT_SUPPORT_REQUEST.search(normalized_text)
+            or (ACCOUNT_PROBLEM.search(normalized_text) and re.search(r"\b(?:cuenta|pantalla|perfil|sesion|netflix|disney|prime|amazon|hbo|max)\b", normalized_text))
+            or MANUAL_COMMERCE.search(normalized_text)
+            or (POST_SALE.search(normalized_text) and not NEW_PURCHASE.search(normalized_text))
             or DECLINES_PURCHASE.search(normalized_text)):
         return (None, True)
 
@@ -378,10 +416,12 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (payment_reply, True)
         return (None, True)
 
-    if commercial_step == "platform" and _shows_interest(normalized_text):
+    platforms = _platforms_in_text(normalized_text)
+    new_platform = any(not _last_offer_is_for_platform(profile, history, key) for key in platforms)
+    if commercial_step == "platform" and _shows_interest(normalized_text) and not new_platform:
         process_reply = _find_reply(profile, "proceso")
         return (process_reply, process_reply is None)
-    if commercial_step == "process" and _shows_interest(normalized_text):
+    if commercial_step == "process" and _shows_interest(normalized_text) and not new_platform:
         # Confirmación del proceso: esperar la solicitud de medio de pago.
         return (None, False)
 
@@ -391,18 +431,19 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     platform_was_requested = "plataforma" in _normalized(last) and any(
         word in _normalized(last) for word in ("interes", "buscas", "buscando")
     )
-    platforms = _platforms_in_text(normalized_text)
-    if len(platforms) == 1:
-        if _last_offer_is_for_platform(profile, history, platforms[0]):
-            # La oferta ya está en este chat; no repitas precio y condiciones
-            # por una mención repetida de la misma plataforma.
+    if platforms:
+        if len(platforms) > 3:
+            return (None, True)
+        requested = [key for key in platforms if not _last_offer_is_for_platform(profile, history, key)]
+        if not requested:
             return (None, False)
-        platform_reply = _find_reply(profile, platforms[0])
-        if platform_reply:
-            return (platform_reply, False)
-        return (None, True)
-    if len(platforms) > 1:
-        return (None, True)
+        replies = [(key, _find_reply(profile, key)) for key in requested]
+        if any(reply is None for _, reply in replies):
+            return (None, True)
+        if len(platforms) == 1:
+            return (replies[0][1], False)
+        # Solo concatena plantillas aprobadas: no calcula descuentos ni inventa condiciones.
+        return ("\n\n".join(PLATFORM_NAMES[key] + ":\n" + reply for key, reply in replies), False)
 
     if re.search(r"\bcombos?\b", normalized_text):
         reply = _find_reply(profile, "combos")

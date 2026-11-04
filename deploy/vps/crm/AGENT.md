@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.5` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.6` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -72,6 +72,9 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    guarda silencio y no repite el precio. También reconoce errores
    frecuentes como «neflix» por Netflix. Si falta una plantilla única para esa
    plataforma, no responde y pasa el chat al dueño.
+   Si pide dos o tres plataformas con plantillas aprobadas, reúne sus textos
+   en un solo mensaje identificado por plataforma; no calcula descuentos ni
+   repite ofertas. «Amazon» se reconoce como Prime Video.
 3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una
    oferta ni precio y pasa el chat al dueño en silencio. Incluye reportes como
    «se salió Disney otra vez», «se volvió a salir», «Disney se cayó»,
@@ -103,6 +106,13 @@ en [el análisis del 2 de noviembre](../../../docs/analisis-agente-2026-11-02.md
 Mantiene los precios aprobados, incluidos los $12.000 de `/disney` confirmados
 por el propietario. Los agradecimientos no pausan la IA; un pago realizado o
 un problema de acceso sí requieren revisión humana.
+
+La revisión `1.10.70` analiza exclusivamente los chats individuales del
+3 de noviembre, reconoce confirmaciones compuestas y nuevos pedidos de pago,
+y protege recuperación de datos, renovaciones y reventa. El propietario vuelve
+a habilitar el agente en las tres líneas el 4 de noviembre; se conservan las
+pausas por conversación y se descartan trabajos antiguos antes de activarlo.
+El análisis está en [la revisión del 4 de noviembre](../../../docs/analisis-agente-2026-11-04.md).
 
 ## Pruebas desde el CRM
 

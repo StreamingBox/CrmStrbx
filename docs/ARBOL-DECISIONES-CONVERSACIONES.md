@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.69`
-**Última actualización:** 2026-11-03
+**Estado:** reglas implementadas, versión `1.10.70`
+**Última actualización:** 2026-11-04
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 
@@ -17,6 +17,14 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- El 2026-11-04 el propietario vuelve a solicitar el agente en todos los números.
+  Tras verificar las tres líneas conectadas, se enciende el interruptor general
+  (estaba apagado) y se retira la exclusión manual de WhatsApp 4. Se conservan
+  límites de recuperación del conector y todas las pausas de chats, soportes,
+  contactos personales y revendedores. La activación aplica a nuevos entrantes:
+  se descartan despachos/saludos antiguos y los recordatorios vencidos de la
+  línea reactivada pasan a revisión. Esta decisión sustituye su pausa manual
+  anterior; una restricción futura vuelve a tener prioridad sobre el agente.
 - Más tarde el 2026-11-03, el propietario confirmó que terminó el contador de
   WhatsApp 4 y que la línea funciona en WhatsApp Business del teléfono. Se retira
   la suspensión total de `+573247708187` y su ID para permitir la vinculación
@@ -69,6 +77,8 @@ las posteriores.
   la IA no responde en ninguna de sus conversaciones, aunque el interruptor de
   IA aparezca activo.
 - La atención queda para el dueño. La regla aplica a todas las líneas del CRM.
+- Una solicitud de compra para revender o al por mayor también pasa al dueño,
+  aunque el contacto aún no tenga la etiqueta y mencione una plataforma conocida.
 - El CRM toma esta decisión usando la clasificación persistente del contacto,
   que se actualiza al agregar o quitar la etiqueta de revendedor.
 
@@ -136,6 +146,16 @@ las posteriores.
 
 ### 6. Solicitud de pago
 
+- Antes de esta rama, «Mi pantalla está bloqueada», «Tengo un probemos con mi
+  cuenta» y «La contraseña no es así» se dejan para soporte aunque no nombren
+  plataforma. «Te compré una pantalla de Prime» se trata como posventa, salvo
+  que el cliente pida explícitamente una compra nueva. Renovaciones, «Para
+  cancelar el mes» y diferencias con el precio del anuncio requieren al dueño.
+
+- «Me envías para enviar el dinero», «¿A dónde puedo pagar?» y «El pago a este
+  mismo número» solicitan los medios guardados solo después de una oferta o
+  de `/proceso`. No se infiere un pago sin contexto ni se repiten datos ya enviados.
+
 - Después de una oferta de plataforma o de explicar el proceso, si el cliente
   solicita el medio de pago, el Nequi o dice que va a pagar por Daviplata, se
   envía la respuesta rápida correspondiente:
@@ -175,6 +195,9 @@ las posteriores.
   pagar o que el dueño continúe.
 - «Porfa», «Por favor», «Siii dale», «Sii porfavor» y «Sí señor» confirman interés
   únicamente si ya se envió una oferta. Usan `/proceso` y no adelantan el pago.
+- «Okay perfecto», «Okey perfecto», «Por fis» y «Sí porfis» también confirman
+  una oferta. Si el mensaje pide una plataforma nueva, se cotiza esa plataforma
+  antes de interpretar la frase como aceptación del producto anterior.
 - Un «Gracias» o «Muy amable» aislado guarda silencio sin pausar el flujo. No
   repite mensajes; una intervención humana real sigue pausando la IA.
 
@@ -182,15 +205,24 @@ las posteriores.
 
 - Cuando el cliente nombra una plataforma del catálogo, se envía el texto de su
   respuesta rápida configurada. Los precios y condiciones salen de esa plantilla.
+- Si pide dos o tres plataformas concretas y todas tienen una plantilla única,
+  se envía un solo mensaje con el nombre de cada plataforma y su texto aprobado.
+  Por ejemplo, «Amazon y Netflix» usa `/prime` y `/netflix`. No se suma un precio
+  especial, no se calcula descuento y no se repiten ofertas ya enviadas.
+  Si falta una plantilla o pide más de tres plataformas, se entrega al dueño.
 - Si ya se envió la respuesta rápida de una plataforma y el cliente vuelve a
   mencionarla antes de avanzar a otra etapa comercial, no se repite el mismo
   precio y condiciones. El bot guarda silencio sin pausar la IA; una respuesta
-  rápida de otra plataforma o `/proceso` inicia un nuevo paso y no queda bloqueado.
+  rápida de otra plataforma inicia un nuevo paso. `/proceso` conserva la oferta
+  anterior para evitar repetirla; después del pago el flujo se entrega al dueño.
 - El catálogo reconocido actualmente incluye Netflix, Disney/Disney+, Prime
   Video, Spotify, Max/HBO, Paramount+, Crunchyroll, YouTube, Apple TV, IPTV,
   Canva, CapCut, ChatGPT, Notion, DirecTV Go y Gemini.
 - Se reconocen algunos errores frecuentes al escribir Netflix, como «neflix»,
   «netlix», «netflx» y «netfilx».
+- «Amazon» también se interpreta como Prime Video. «Spoty» se reconoce como
+  Spotify, pero no recibe un precio si no hay respuesta rápida aprobada para
+  Spotify. No se toman tarifas de las conversaciones para crear esa plantilla.
 - Si el cliente pregunta por Disney o Prime Video como producto, se envía la
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
@@ -240,6 +272,9 @@ las posteriores.
   correos, enlaces, números de cuenta y códigos. Se analizan como máximo 12
   conversaciones por día y se limita la salida a 750 tokens. No se guardan
   transcripciones completas ni identificadores de contacto como evidencia.
+- Se omiten mensajes con campos de usuario, contraseña, API key o licencia,
+  entregas de cuentas y archivos en base64. Los tokens largos y códigos aislados
+  se ocultan antes de preparar ejemplos o reglas para la API.
 - La IA únicamente propone frases de activación y una acción cerrada:
   atención del dueño o una respuesta rápida existente. No redacta mensajes,
   precios, medios de pago ni credenciales.
@@ -264,6 +299,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-04 | `1.10.70` | Revisión de 685 mensajes de 84 chats del día anterior. Ofertas de hasta tres plataformas con atajos aprobados, alias Amazon, confirmaciones compuestas y pago implícito; prioridad de soporte, posventa, renovación y reventa. Se protege la evidencia de aprendizaje y se reactiva el agente global en las tres líneas por solicitud del dueño, conservando las pausas por chat y descartando tareas antiguas. |
 | 2026-11-03 | `1.10.69` (configuración) | El propietario confirma fin de la restricción y funcionamiento en el teléfono. Se habilita otra vez la conexión manual de WhatsApp 4; se conservan bot y recordatorios pausados y auto_connect desactivado. |
 | 2026-11-03 | `1.10.69` | Nueva restricción en WhatsApp 4: pausa por ID y teléfono sin vencimiento, QR y reconexiones con límite, bloqueo inmediato por estado y revalidación antes del envío. Auditoría sin evidencia de duplicados automáticos ni envíos automáticos sin entrante reciente. |
 | 2026-11-02 | `1.10.68` (configuración) | El propietario aprueba Crunchyroll a $9.000, Paramount a $12.000 y HBO/Max a $9.000. Se guardan los atajos únicos `/crunchyroll`, `/paramount` y `/max` para el agente de todas las líneas elegibles. |

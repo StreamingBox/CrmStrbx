@@ -21,9 +21,13 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
     );
   if (accountHelp) return true;
 
+  const accountObject = /\b(?:cuenta|pantalla|perfil|sesion)\b/.test(normalized);
+  const accountIssue = /\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|perdi (?:la )?informacion|se cerro|no (?:me )?(?:esta funcionando|quiere coger|quiere cojer))\b/.test(normalized);
+  if (accountObject && accountIssue) return true;
+
   // Reportes inequívocos también se atienden aunque el cliente no repita la
   // plataforma en cada mensaje de la conversación.
-  const explicitAccessFailure = /\b(?:no (?:puedo|pude|podemos) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja (?:entrar|ingresar|acceder)|(?:solo )?no ingresa|no quiere servir|contrasena incorrecta|clave incorrecta)\b/.test(normalized);
+  const explicitAccessFailure = /\b(?:no (?:puedo|pude|podemos) (?:entrar|ingresar|acceder|iniciar sesion)|no me deja (?:entrar|ingresar|acceder)|(?:solo )?no ingresa|no quiere servir|no (?:me )?esta funcionando|contrasena incorrecta|clave incorrecta|no (?:es|sirve) (?:la )?(?:clave|contrasena)|(?:clave|contrasena) no (?:es|sirve|funciona))\b/.test(normalized);
   if (explicitAccessFailure) return true;
 
   const technicalIssue =

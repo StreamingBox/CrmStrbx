@@ -4,6 +4,7 @@ import { chatJson } from "@/lib/ai";
 import { resolveAiProvider } from "@/lib/ai/provider";
 import { getDb, schema } from "@/lib/db";
 import { normalizeQuickReplyShortcut } from "@/lib/quick-replies";
+import { redactConversationText } from "@/lib/conversation-redaction";
 
 const ZONA = "America/Bogota";
 const MAX_EJEMPLOS = 12;
@@ -94,15 +95,7 @@ function normalizar(texto: string): string {
 
 /** Quita identificadores y datos de acceso antes de enviar evidencia al modelo. */
 function anonimizar(value: string): string {
-  return value
-    .replace(/https?:\/\/\S+/gi, "[enlace]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[correo]")
-    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, "[teléfono]")
-    .replace(/\b(?:contraseñ\w*|password|clave|pin|c[oó]digo)\s*(?::|=|es)?\s*[\w-]{4,}/gi, "[dato de acceso oculto]")
-    .replace(/\b\d{4,}\b/g, "[número]")
-    .replace(/[ \t]+/g, " ")
-    .trim()
-    .slice(0, MAX_TEXTO_EJEMPLO);
+  return redactConversationText(value, MAX_TEXTO_EJEMPLO);
 }
 
 function mensajesEnFecha(desde: Date, hasta: Date) {
