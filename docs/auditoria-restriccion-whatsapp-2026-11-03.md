@@ -52,3 +52,12 @@ Fuentes oficiales consultadas el 2026-11-03:
 
 La siguiente revisión requiere comprobar en el teléfono el estado de la línea
 antes de retirar la pausa; no se reactiva por el simple paso de seis horas.
+
+## Revisión posterior del mismo día
+
+El propietario confirmó que el contador terminó y que la línea vuelve a
+funcionar en WhatsApp Business del teléfono. Se retiró la suspensión total por
+ID y teléfono para permitir una conexión manual. Permanecen el modo de atención
+manual y `auto_connect=false`: agente, saludos y recordatorios no se reactivan.
+No se reproducen respuestas ni recordatorios pendientes. La habilitación de la
+conexión no confirma por sí sola el escaneo del QR ni la recepción de mensajes.

@@ -17,6 +17,12 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- Más tarde el 2026-11-03, el propietario confirmó que terminó el contador de
+  WhatsApp 4 y que la línea funciona en WhatsApp Business del teléfono. Se retira
+  la suspensión total de `+573247708187` y su ID para permitir la vinculación
+  manual. Se conserva `WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS` y `auto_connect=false`:
+  recepción y respuestas manuales en chats iniciados por el cliente, sin bot,
+  saludos ni recordatorios automáticos, sin reproducir trabajos acumulados.
 - El 2026-11-03, tras una nueva restricción reportada por el propietario y un
   cierre `LOGOUT` registrado a las 14:48:50 de Colombia, WhatsApp 4
   (`+573247708187`) vuelve a quedar suspendido en el CRM por ID y teléfono.
@@ -258,6 +264,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-03 | `1.10.69` (configuración) | El propietario confirma fin de la restricción y funcionamiento en el teléfono. Se habilita otra vez la conexión manual de WhatsApp 4; se conservan bot y recordatorios pausados y auto_connect desactivado. |
 | 2026-11-03 | `1.10.69` | Nueva restricción en WhatsApp 4: pausa por ID y teléfono sin vencimiento, QR y reconexiones con límite, bloqueo inmediato por estado y revalidación antes del envío. Auditoría sin evidencia de duplicados automáticos ni envíos automáticos sin entrante reciente. |
 | 2026-11-02 | `1.10.68` (configuración) | El propietario aprueba Crunchyroll a $9.000, Paramount a $12.000 y HBO/Max a $9.000. Se guardan los atajos únicos `/crunchyroll`, `/paramount` y `/max` para el agente de todas las líneas elegibles. |
 | 2026-11-02 | `1.10.68` | Revisión de 2.083 mensajes de 176 chats individuales: nuevos reportes de soporte, consultas iniciales sin plataforma, confirmaciones breves, Daviplata y destino del pago, silencio ante pago confirmado y agradecimientos, y continuidad del contexto con saludo horario. El propietario confirma Disney a $12.000 y solicita agente en todas las líneas conectadas tras vencer la pausa de WhatsApp 4; se conservan exclusiones por conversación. |
