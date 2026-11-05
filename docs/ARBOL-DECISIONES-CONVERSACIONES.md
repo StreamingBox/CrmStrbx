@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.73`
+**Estado:** reglas implementadas, versión `1.10.74` y configuración operativa vigente
 **Última actualización:** 2026-11-05
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -19,6 +19,16 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- El 2026-11-05, tras otra restricción comunicada por el propietario y el cierre
+  `LOGOUT` de las 11:30:19 de Colombia, WhatsApp 4 (`+573247708187`) vuelve a
+  quedar suspendido por ID y teléfono, sin vencimiento automático. Esta decisión
+  prevalece sobre la activación general del 4 de noviembre: no hay conexión,
+  generación de QR, respuestas comerciales, avisos de ausencia ni recordatorios
+  desde esa línea. Se conserva además su exclusión de automatizaciones para una
+  eventual revisión manual posterior. No se reactiva al terminar el contador ni
+  se reproducen tareas acumuladas; requiere comprobar el estado en el teléfono
+  y una decisión explícita del propietario. Las demás líneas no cambian.
+  Auditoría: [incidente del 5 de noviembre](incidentes/2026-11-05-whatsapp-4.md).
 - El 2026-11-04 el propietario vuelve a solicitar el agente en todos los números.
   Tras verificar las tres líneas conectadas, se enciende el interruptor general
   (estaba apagado) y se retira la exclusión manual de WhatsApp 4. Se conservan
@@ -337,6 +347,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-05 | `1.10.74` (configuración) | Nueva restricción de WhatsApp 4: suspensión por ID y teléfono sin caducidad, automatizaciones excluidas y recordatorios a revisión. La auditoría registra 5 salientes automáticos y 10 del operador, sin mensajes posteriores al cierre; no establece la causa de la sanción. |
 | 2026-11-05 | `1.10.73` | Botón global No disponible, estado persistente y un aviso por chat/activación. Prioridad sobre respuestas comerciales, conservación de exclusiones y pausas, cancelación de pendientes al regresar y protección de entregas inciertas. |
 | 2026-11-04 | `1.10.72` | Recuperación de sesión expirada en Códigos con un solo reintento ante 401 previo a efectos; login conserva el contexto y bloqueo de consultas simultáneas. Se mantienen límites y pausas comerciales. |
 | 2026-11-04 | `1.10.71` | Se separan Códigos y Soporte; un reporte del operador que la API resuelve con reemplazo entrega sus datos al chat de origen una sola vez. Los pendientes y envíos inciertos conservan revisión humana. |
