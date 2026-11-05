@@ -7,6 +7,7 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { marketplaceGreetingEnabled, marketplaceGreetingText } from "./settings";
 import { greetingContext } from "./repository";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
+import { getAwaySettings } from "@/server/away/settings";
 
 type Job = typeof schema.marketplaceGreeting.$inferSelect;
 type State = { busy: boolean; again: boolean; timer: ReturnType<typeof setInterval> | null; wake: ReturnType<typeof setTimeout> | null };
@@ -22,6 +23,9 @@ async function finish(job: Job, patch: Partial<Job>) {
 /** Una entrega incierta pasa a revisión: no se repite un saludo posiblemente enviado. */
 export async function deliverMarketplaceGreeting(job: Job): Promise<void> {
   try {
+    if ((await getAwaySettings(job.organizationId)).enabled) {
+      await finish(job, { status: "skipped", lastError: "El negocio activó No disponible" }); return;
+    }
     if (isWhatsappWebAutomationPaused(job.sourceWhatsappWebAccountId)) {
       await finish(job, { status: "skipped", lastError: whatsappAutomationPauseMessage(job.sourceWhatsappWebAccountId) });
       return;

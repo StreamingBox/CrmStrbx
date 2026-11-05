@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.73 — Botón No disponible
+
+- Control global para activar el aviso de ausencia al descansar y volver a disponible, con estado persistente y vista móvil.
+- Un aviso por chat individual y activación, por la línea original; conserva exclusiones y no consulta a la IA.
+- Pausa respuestas comerciales y saludos mientras está activo, sin modificar las pausas individuales ni la programación de recordatorios.
+- Cancelación de avisos pendientes y turnos acumulados al regresar; entregas inciertas no se repiten automáticamente.
+
 ## 1.10.72 — Renovación de sesión en Códigos
 
 - Una consulta de código rechazada por sesión vencida renueva las cookies y se repite una sola vez; no modifica límites de la plataforma.

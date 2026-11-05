@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as connect } from "@/app/api/settings/whatsapp-web/route";
 import { POST as botReply } from "@/app/api/bot/messages/route";
+const awayBlocked = vi.hoisted(() => vi.fn());
+vi.mock("@/server/away/settings", () => ({ awayBlocksCommercial: awayBlocked }));
 
 const state = vi.hoisted(() => ({ start: vi.fn(), persist: vi.fn(), send: vi.fn(),
   conv: { whatsappWebAccountId: "wa3", aiEnabled: true, handoffAt: null, isTest: false,
@@ -21,13 +23,19 @@ vi.mock("@/lib/db", async (original) => ({
     from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [state.conv] }) }) }),
   }) }),
 }));
-beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "wa3"); });
+beforeEach(() => { vi.clearAllMocks(); awayBlocked.mockResolvedValue(false); vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "wa3"); });
 afterEach(() => vi.unstubAllEnvs());
 const request = (url: string, body: unknown) => new Request(url, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
 describe("suspensión aplicada también en HTTP", () => {
+  it("No disponible bloquea el bot aun con la línea conectada y sin restricción", async () => {
+    vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", ""); vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "");
+    awayBlocked.mockResolvedValue(true);
+    const response = await botReply(request("http://localhost/api/bot/messages", { conversationId: "conv", text: "Precio" }));
+    expect(response.status).toBe(409); expect((await response.json()).error.code).toBe("ai_paused"); expect(state.send).not.toHaveBeenCalled();
+  });
   it("el modo manual permite iniciar explícitamente sin habilitar auto_connect", async () => {
     vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "");
     vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3");

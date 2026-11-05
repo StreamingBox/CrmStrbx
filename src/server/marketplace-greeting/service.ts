@@ -7,6 +7,8 @@ import { marketplaceGreetingEnabled, marketplaceGreetingText } from "./settings"
 import { greetingContext } from "./repository";
 import { wakeMarketplaceGreetingWorker } from "./worker";
 import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
+import { getAwaySettings } from "@/server/away/settings";
+import { commercialBlockedByAway } from "@/lib/away-mode";
 
 type GreetingInput = {
   organizationId: string; conversationId: string; type: string;
@@ -32,7 +34,10 @@ export async function enqueueMarketplaceGreeting(input: GreetingInput & { messag
   if (!marketplaceGreetingEnabled() || !usesWhatsappWeb() || input.historicalSync ||
     input.type !== "text" || !isMarketplaceOpening(input.text)) return false;
   try {
+    const availability = await getAwaySettings(input.organizationId);
+    if (availability.enabled) return false;
     const context = await greetingContext(input.organizationId, input.conversationId);
+    if (commercialBlockedByAway(availability, context?.firstMessage?.timestamp ?? null)) return false;
     if (isWhatsappWebAutomationPaused(context?.lineId)) return false;
     if (!canSendMarketplaceGreeting(context, input.messageId) || !context?.lineId) return false;
     if (!await marketplaceGreetingText(input.organizationId)) return false;

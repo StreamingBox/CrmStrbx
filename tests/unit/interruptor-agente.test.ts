@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const LLAVE = "k".repeat(32);
+const awayBlocked = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/server/away/settings", () => ({ awayBlocksCommercial: awayBlocked }));
 
 // Base falsa: cada `select` devuelve la siguiente respuesta de la cola.
 const cola = vi.hoisted(() => [] as unknown[][]);
@@ -71,6 +73,7 @@ const CONV_ABIERTA = {
 };
 
 beforeEach(() => {
+  awayBlocked.mockReset().mockResolvedValue(false);
   cola.length = 0;
   updates.length = 0;
   encolarDespacho.mockClear();
@@ -83,6 +86,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("el despacho respeta el interruptor", () => {
+  it("No disponible no despacha aunque el agente esté encendido", async () => {
+    awayBlocked.mockResolvedValue(true);
+    cola.push([CONV_ABIERTA], [{ enabled: true }]);
+    await despacharAlCerebro("cv_1", "org_1", "msg_1");
+    expect(encolarDespacho).not.toHaveBeenCalled();
+  });
   it("encendido: se encola el turno", async () => {
     cola.push([CONV_ABIERTA], [{ enabled: true }]);
     await despacharAlCerebro("cv_1", "org_1", "msg_1");

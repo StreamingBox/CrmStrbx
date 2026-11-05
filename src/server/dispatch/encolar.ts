@@ -4,6 +4,7 @@ import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
+import { awayBlocksCommercial } from "@/server/away/settings";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -30,6 +31,7 @@ export async function despacharAlCerebro(
         handoffAt: schema.conversation.handoffAt,
         isTest: schema.conversation.isTest,
         channel: schema.conversation.channel,
+        lastInboundAt: schema.conversation.lastInboundAt,
         phone: schema.contact.phone,
         waIdentity: schema.contact.waIdentity,
         isGroup: schema.contact.isGroup,
@@ -53,6 +55,7 @@ export async function despacharAlCerebro(
     // ingesta, pero una conversación de prueba no sale del CRM por ningún
     // camino.
     if (!conv.aiEnabled || conv.handoffAt || conv.isTest) return;
+    if (conv.channel === "whatsapp" && await awayBlocksCommercial(organizationId, conv.lastInboundAt)) return;
     if (!destinoPermitidoParaAutoRespuesta(conv)) return;
 
     const [perfil] = await getDb()

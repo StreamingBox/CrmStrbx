@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendText } from "@/server/inbox/send";
 
 const state = vi.hoisted(() => ({ rows: [] as unknown[][], inserts: [] as unknown[], send: vi.fn() }));
+const availability = vi.hoisted(() => vi.fn());
+vi.mock("@/server/away/settings", () => ({ getAwaySettings: availability }));
 vi.mock("@/server/whatsapp-web/client", () => ({ sendWhatsappWebText: state.send }));
 vi.mock("@/server/inbox/ingest", () => ({ serializeMessage: (message: unknown) => message }));
 vi.mock("@/server/events/bus", () => ({ publish: vi.fn() }));
@@ -29,6 +31,7 @@ function target(overrides: { lastInboundAt?: Date | null; isGroup?: boolean; acc
   }], [{ id, phone: overrides.accountPhone ?? "573247708187" }], [{ id: "msg_sent" }]);
 }
 beforeEach(() => {
+  availability.mockReset().mockResolvedValue({ enabled: false, activationId: null, activatedAt: null, resumedAt: null });
   vi.stubEnv("WHATSAPP_TRANSPORT", "web");
   vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3,573247708187");
   state.rows = []; state.inserts = []; state.send.mockReset().mockResolvedValue("web:wa3:true_chat_msg");
@@ -36,6 +39,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("puerta real de envío en atención manual", () => {
+  it("No disponible frena respuestas comerciales ya preparadas", async () => {
+    availability.mockResolvedValue({ enabled: true, activationId: "away_current", activatedAt: new Date(), resumedAt: null });
+    target({ accountId: "wa2", accountPhone: "573152485340" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Precio", aiGenerated: true })).rejects.toMatchObject({ code: "message_limit" });
+    expect(state.send).not.toHaveBeenCalled();
+  });
+  it("admite el aviso solo con su activación vigente", async () => {
+    availability.mockResolvedValue({ enabled: true, activationId: "away_current", activatedAt: new Date(), resumedAt: null });
+    target({ accountId: "wa2", accountPhone: "573152485340" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Aviso", aiGenerated: true, origin: "template", awayActivationId: "away_current" })).resolves.toMatchObject({ messageId: "msg_sent" });
+    expect(state.send).toHaveBeenCalledOnce();
+  });
+  it("volver a disponible cancela un aviso en preparación", async () => {
+    target({ accountId: "wa2", accountPhone: "573152485340" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Aviso", aiGenerated: true, awayActivationId: "away_old" })).rejects.toMatchObject({ code: "message_limit" });
+    expect(state.send).not.toHaveBeenCalled();
+  });
   it("admite la respuesta de una persona y la conserva como operador", async () => {
     target();
     await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Hola" })).resolves.toEqual({ messageId: "msg_sent" });

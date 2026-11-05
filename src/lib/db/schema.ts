@@ -1728,6 +1728,34 @@ export const dispatch = mysqlTable(
 );
 
 /** 062 — Una única intención de saludo por conversación, incluso tras reinicios. */
+export const awaySetting = mysqlTable("away_setting", {
+  organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  activationId: text("activation_id"),
+  activatedAt: timestamp("activated_at"),
+  resumedAt: timestamp("resumed_at"),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const awayReply = mysqlTable("away_reply", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  activationId: text("activation_id").notNull(),
+  conversationId: text("conversation_id").notNull().references(() => conversation.id, { onDelete: "cascade" }),
+  inboundMessageId: text("inbound_message_id").notNull().references(() => message.id, { onDelete: "cascade" }),
+  sourceWhatsappWebAccountId: text("source_whatsapp_web_account_id"),
+  status: text("status", { enum: ["pending", "sending", "sent", "skipped", "needs_review"] }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  leaseUntil: timestamp("lease_until"),
+  outgoingMessageId: text("outgoing_message_id"),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [
+  uniqueIndex("away_reply_org_activation_chat_uq").on(t.organizationId, t.activationId, t.conversationId),
+  index("away_reply_org_due_idx").on(t.organizationId, t.status, t.nextAttemptAt),
+]);
+
 export const marketplaceGreeting = mysqlTable("marketplace_greeting", {
   conversationId: text("conversation_id").primaryKey().references(() => conversation.id, { onDelete: "cascade" }),
   organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),

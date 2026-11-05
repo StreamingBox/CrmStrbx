@@ -9,6 +9,7 @@ import { reconcileConnectedGoogleContacts } from "@/server/google-contacts/sync"
 import { startSalesReminderWorker } from "@/server/sales-reminders/worker";
 import { startConversationLearningWorker } from "@/server/conversation-learning/worker";
 export { startMarketplaceGreetingWorker } from "@/server/marketplace-greeting/worker";
+export { startAwayWorker } from "@/server/away/worker";
 export { resumeWhatsappOnBoot } from "@/server/whatsapp-web/boot";
 
 let googleContactsTimer: ReturnType<typeof setTimeout> | null = null;

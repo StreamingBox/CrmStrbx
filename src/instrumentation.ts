@@ -14,6 +14,7 @@ export async function register(): Promise<void> {
       startSalesReminderWorkerIfEnabled,
       startDailyConversationLearningWorker,
       startMarketplaceGreetingWorker,
+      startAwayWorker,
       resumeWhatsappOnBoot,
     } =
       await import("./instrumentation-node");
@@ -25,6 +26,7 @@ export async function register(): Promise<void> {
     startSalesReminderWorkerIfEnabled();
     startDailyConversationLearningWorker();
     startMarketplaceGreetingWorker();
+    startAwayWorker();
     resumeWhatsappOnBoot();
   }
 }

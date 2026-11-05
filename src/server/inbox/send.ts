@@ -48,6 +48,8 @@ import {
 } from "@/server/channels/capabilities";
 import { isChannelEnabled } from "@/server/channels/enabled";
 import { serializeMessage } from "@/server/inbox/ingest";
+import { getAwaySettings } from "@/server/away/settings";
+import { awayAllowsReply } from "@/lib/away-mode";
 import {
   singleReadyWhatsappWebAccount,
   sendWhatsappWebLocation,
@@ -517,6 +519,8 @@ export async function sendText(input: {
   /** Automatizaciones de texto guardado, sin generación de IA. */
   origin?: "template";
   expectedWhatsappWebAccountId?: string;
+  /** Permiso interno exclusivo del aviso de ausencia para la activación vigente. */
+  awayActivationId?: string;
 }): Promise<SendResult> {
   const target = await prepareSend(
     input.conversationId,
@@ -589,6 +593,12 @@ export async function sendText(input: {
   }
 
   let waMessageId: string;
+  if (canal === "whatsapp" && (input.aiGenerated || input.origin === "template" || input.awayActivationId)) {
+    const availability = await getAwaySettings(input.organizationId);
+    if (!awayAllowsReply(availability, target.conversation.lastInboundAt, input.awayActivationId)) {
+      throw new SendError("message_limit", "El negocio está no disponible o este turno es anterior al regreso");
+    }
+  }
   try {
     waMessageId = target.instagram
       ? await callInstagramSend(target, text)

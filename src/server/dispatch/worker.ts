@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
+import { awayBlocksCommercial } from "@/server/away/settings";
 import { leerConfigDespacho } from "@/server/brains/config";
 import {
   construirEvento,
@@ -171,6 +172,8 @@ async function procesar(fila: FilaDespacho): Promise<void> {
       aiEnabled: schema.conversation.aiEnabled,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
+      lastInboundAt: schema.conversation.lastInboundAt,
+      channel: schema.conversation.channel,
       whatsappWebAccountId: schema.conversation.whatsappWebAccountId,
     })
     .from(schema.conversation)
@@ -183,6 +186,10 @@ async function procesar(fila: FilaDespacho): Promise<void> {
     .limit(1);
   if (!conv) {
     await descartarDespacho(fila, "la conversación ya no existe");
+    return;
+  }
+  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(fila.organizationId, conv.lastInboundAt)) {
+    await descartarDespacho(fila, "El negocio está no disponible o este turno es anterior al regreso");
     return;
   }
   if (!conv.isTest && isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) {

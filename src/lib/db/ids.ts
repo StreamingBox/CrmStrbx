@@ -47,6 +47,8 @@ const prefixes = {
   saleReminder: "srem",
   streamingBoxSale: "sbsale",
   streamingBoxSupportDelivery: "sbsup",
+  awayActivation: "away",
+  awayReply: "awrep",
   pushDevice: "pdev",
 } as const;
 

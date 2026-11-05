@@ -13,6 +13,7 @@ import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allow
 import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
 import { anteponerSaludoComercial, clienteSaludo } from "@/lib/commercial-greeting";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
+import { awayBlocksCommercial } from "@/server/away/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
       channel: schema.conversation.channel,
+      lastInboundAt: schema.conversation.lastInboundAt,
       phone: schema.contact.phone,
       waIdentity: schema.contact.waIdentity,
       isGroup: schema.contact.isGroup,
@@ -75,6 +77,9 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = convs[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
+  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(organizationId, conv.lastInboundAt)) {
+    return apiError(409, "ai_paused", "El negocio está no disponible; la atención comercial volverá con mensajes nuevos al regresar");
+  }
   if (!conv.isTest && isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) {
     return apiError(409, "ai_paused", whatsappAutomationPauseMessage(conv.whatsappWebAccountId));
   }

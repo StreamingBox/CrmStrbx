@@ -26,6 +26,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { handleAwayInbound } from "@/server/away/service";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
 import {
@@ -784,7 +785,10 @@ export async function ingestInboundMessage(input: {
           error instanceof Error ? error.message : error
         );
       }
-    } else {
+    }
+    if (await handleAwayInbound({ organizationId, conversationId: conversation.id,
+      waMessageId: input.waMessageId, historicalSync: input.historicalSync })) return;
+    if (!supportRequest) {
       await enqueueGreetingForLiveDuplicate({ organizationId, conversationId: conversation.id,
         waMessageId: input.waMessageId, type: input.type, text: input.text, historicalSync: input.historicalSync });
     }
@@ -873,6 +877,8 @@ export async function ingestInboundMessage(input: {
   }
 
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
+  if (await handleAwayInbound({ organizationId, conversationId: conversation.id,
+    messageId: message.id, historicalSync: input.historicalSync })) return;
   const greeted = supportRequest
     ? false
     : await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,

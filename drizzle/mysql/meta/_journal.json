@@ -120,6 +120,13 @@
       "when": 1793827753743,
       "tag": "0016_soporte_cuentas_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1793887377632,
+      "tag": "0017_modo_no_disponible",
+      "breakpoints": true
     }
   ]
 }

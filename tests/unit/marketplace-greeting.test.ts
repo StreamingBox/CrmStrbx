@@ -3,6 +3,8 @@ import { canSendMarketplaceGreeting, isMarketplaceOpening, type GreetingContext 
 import { deliverMarketplaceGreeting } from "@/server/marketplace-greeting/worker";
 import { SendError } from "@/server/inbox/send";
 import type { schema } from "@/lib/db";
+const availability = vi.hoisted(() => vi.fn());
+vi.mock("@/server/away/settings", () => ({ getAwaySettings: availability }));
 
 const state = vi.hoisted(() => ({ enabled: true, web: true, context: vi.fn(), text: vi.fn(), send: vi.fn(), patches: [] as Record<string, unknown>[] }));
 vi.mock("@/server/marketplace-greeting/repository", () => ({ greetingContext: state.context }));
@@ -32,6 +34,7 @@ function job(): typeof schema.marketplaceGreeting.$inferSelect {
     lastError: null, createdAt: now, updatedAt: now };
 }
 beforeEach(() => {
+  availability.mockReset().mockResolvedValue({ enabled: false });
   vi.useFakeTimers(); vi.setSystemTime(now);
   state.enabled = true; state.web = true; state.patches = [];
   state.context.mockReset().mockResolvedValue(context());
@@ -81,6 +84,12 @@ describe("consulta inicial con enlace de Marketplace", () => {
 });
 
 describe("entrega del saludo guardado", () => {
+  it("No disponible cancela un saludo pendiente antes de consultar el texto", async () => {
+    availability.mockResolvedValue({ enabled: true });
+    await deliverMarketplaceGreeting(job());
+    expect(state.send).not.toHaveBeenCalled(); expect(state.text).not.toHaveBeenCalled();
+    expect(state.patches.at(-1)).toMatchObject({ status: "skipped" });
+  });
   it("usa exactamente el texto configurado y conserva la cuenta de origen", async () => {
     await deliverMarketplaceGreeting(job());
     expect(state.send).toHaveBeenCalledExactlyOnceWith({ organizationId: "org_one", conversationId: "cv_one",

@@ -5,10 +5,12 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.70`
-**Última actualización:** 2026-11-04
+**Estado:** reglas implementadas, versión `1.10.73`
+**Última actualización:** 2026-11-05
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
+El aviso manual «No disponible» es independiente de ese interruptor: no consulta
+al agente y no cambia su configuración.
 
 ## Orden de decisión
 
@@ -70,6 +72,26 @@ las posteriores.
 - Un escalado decidido por el agente se registra como `modelo`; no se anuncia
   que el cliente pidió una persona si no lo hizo. El soporte detectado por el
   CRM conserva su motivo `soporte`.
+
+### 1.1. No disponible, activado manualmente por el dueño
+
+- Botón global «No disponible» para descansar; solo propietario/admin lo cambia.
+  Se guarda en el servidor y sigue funcionando sin navegador/APK abiertos. Inicia apagado.
+- Ante un entrante nuevo y vigente de un chat individual de WhatsApp, responde una
+  sola vez por conversación y activación: **«En este momento no estamos disponibles.
+  Revisa nuestro horario de atención; una vez estemos conectados te responderemos.»**
+  Usa la línea original y texto fijo, sin modelo ni horarios inventados.
+- Excluye grupos, Laboratorio, revendedores, contactos personales y aquellos con
+  «El agente no le responde». Las restricciones o atención manual de una línea
+  siguen teniendo prioridad. No responde a importaciones ni mensajes anteriores.
+- El aviso del dueño también aplica a soportes/handoff elegibles, sin levantar su
+  pausa ni enviar precios. Se mantiene la clasificación de soporte del entrante.
+- Mientras esté activo no salen saludos ni respuestas comerciales, incluidos turnos
+  en vuelo. Las respuestas manuales y recordatorios programados conservan sus reglas.
+- «Volver a disponible» cancela avisos pendientes y turnos comerciales acumulados;
+  el agente continúa con mensajes nuevos y conserva todas las pausas individuales.
+  Una nueva activación permite un nuevo aviso por chat. Los envíos inciertos pasan
+  a revisión y no se repiten; un fallo previo al transporte tiene reintentos limitados.
 
 ### 2. Contactos Revendedor: siempre atención manual
 
@@ -315,6 +337,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-05 | `1.10.73` | Botón global No disponible, estado persistente y un aviso por chat/activación. Prioridad sobre respuestas comerciales, conservación de exclusiones y pausas, cancelación de pendientes al regresar y protección de entregas inciertas. |
 | 2026-11-04 | `1.10.72` | Recuperación de sesión expirada en Códigos con un solo reintento ante 401 previo a efectos; login conserva el contexto y bloqueo de consultas simultáneas. Se mantienen límites y pausas comerciales. |
 | 2026-11-04 | `1.10.71` | Se separan Códigos y Soporte; un reporte del operador que la API resuelve con reemplazo entrega sus datos al chat de origen una sola vez. Los pendientes y envíos inciertos conservan revisión humana. |
 | 2026-11-04 | `1.10.70` | Revisión de 685 mensajes de 84 chats del día anterior. Ofertas de hasta tres plataformas con atajos aprobados, alias Amazon, confirmaciones compuestas y pago implícito; prioridad de soporte, posventa, renovación y reventa. Se protege la evidencia de aprendizaje y se reactiva el agente global en las tres líneas por solicitud del dueño, conservando las pausas por chat y descartando tareas antiguas. |
