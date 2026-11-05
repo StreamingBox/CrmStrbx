@@ -29,3 +29,7 @@ Se muestran los mensajes de la API para pedidos inexistentes, plataforma
 incorrecta, suscripción vencida, límites alcanzados o proveedor de códigos no
 disponible. Las operaciones no se reintentan automáticamente después de un
 resultado de red incierto.
+
+Desde 1.10.72, un rechazo 401 anterior a la ejecución permite renovar la sesión
+y repetir una sola consulta de código. Si la renovación falla, se ofrece login
+conservando ID y plataforma. Los límites de entrega y los demás errores no se reintentan.

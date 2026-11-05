@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -86,6 +86,7 @@ export function StreamingBoxCodesClient({
   const [subscriptionId, setSubscriptionId] = useState(initialSubscriptionId);
   const [selectedPlatform, setSelectedPlatform] = useState<string>("");
   const [requestBusy, setRequestBusy] = useState(false);
+  const requestInFlight = useRef(false);
   const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
   const [requestError, setRequestError] = useState("");
   const [deliveryState, setDeliveryState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -170,7 +171,8 @@ export function StreamingBoxCodesClient({
   }
 
   async function handleRequest(action: StreamingBoxCodeAction = "code") {
-    if (!selected || requestBusy) return;
+    if (!selected || requestInFlight.current) return;
+    requestInFlight.current = true;
     setRequestBusy(true);
     setRequestError("");
     setDeliveryState("idle");
@@ -216,8 +218,17 @@ export function StreamingBoxCodesClient({
         }
       }
     } catch (error) {
-      setRequestError(apiMessage(error));
+      if (error instanceof StreamingBoxApiError && error.status === 401) {
+        setEmail((current) => current || accountEmail);
+        setAccountEmail("");
+        setConnectionError("");
+        setRequestError("Tu sesión de Streaming Box venció y no se pudo renovar. Inicia sesión de nuevo; conservamos el ID y la plataforma.");
+        setAuthPhase("signed-out");
+      } else {
+        setRequestError(apiMessage(error));
+      }
     } finally {
+      requestInFlight.current = false;
       setRequestBusy(false);
     }
   }

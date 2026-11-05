@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.72 — Renovación de sesión en Códigos
+
+- Una consulta de código rechazada por sesión vencida renueva las cookies y se repite una sola vez; no modifica límites de la plataforma.
+- Si la sesión ya no puede renovarse, el panel permite reconectar sin perder el ID ni la plataforma.
+- Bloqueo inmediato de consultas simultáneas; no se repiten errores de red, límites, ventas ni reemplazos de soporte.
+
 ## 1.10.71 — Soporte de cuentas y entrega de reemplazos desde el chat
 
 - Se separan Códigos y Soporte en la cabecera; Soporte también aparece después de Ventas en el menú.

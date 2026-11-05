@@ -1,6 +1,10 @@
 const API_BASE = "https://strbx.com.co/api";
 
-type ApiOptions = RequestInit & { headers?: HeadersInit };
+type ApiOptions = RequestInit & {
+  headers?: HeadersInit;
+  /** Solo códigos: el 401 de requireAuth ocurre antes de reservar/consultar. */
+  retryCodeAfterUnauthorized?: boolean;
+};
 
 export class StreamingBoxApiError extends Error {
   constructor(
@@ -136,6 +140,7 @@ async function refreshSession(): Promise<boolean> {
       method: "POST",
       credentials: "include",
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     })
       .then((response) => response.ok)
       .catch(() => false)
@@ -151,14 +156,15 @@ export async function apiRequest<T>(
   options: ApiOptions = {},
   retryAfterRefresh = true
 ): Promise<T> {
+  const { retryCodeAfterUnauthorized = false, ...requestOptions } = options;
   let response: Response;
   try {
-    const headers = new Headers(options.headers);
-    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    const headers = new Headers(requestOptions.headers);
+    if (requestOptions.body && !(requestOptions.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
     response = await fetch(`${API_BASE}${path}`, {
-      ...options,
+      ...requestOptions,
       credentials: "include",
       cache: "no-store",
       headers,
@@ -175,7 +181,9 @@ export async function apiRequest<T>(
     path !== "/auth/login" &&
     path !== "/auth/refresh" &&
     path !== "/auth/logout" &&
-    options.method !== "POST";
+    (requestOptions.method?.toUpperCase() !== "POST" || (
+      retryCodeAfterUnauthorized && /^\/codes\/[a-z0-9-]+\/request$/.test(path)
+    ));
   if (canRefresh && (await refreshSession())) {
     return apiRequest<T>(path, options, false);
   }

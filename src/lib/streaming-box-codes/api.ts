@@ -47,6 +47,8 @@ export function requestStreamingBoxCode(
     `/codes/${encodeURIComponent(platformSlug)}/request`,
     {
       method: "POST",
+      // requireAuth rechaza antes de ejecutar cualquier efecto de códigos.
+      retryCodeAfterUnauthorized: true,
       body: JSON.stringify({ orderNumber: subscriptionId, action }),
     }
   );

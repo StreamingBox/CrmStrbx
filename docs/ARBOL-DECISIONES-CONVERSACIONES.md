@@ -155,6 +155,10 @@ las posteriores.
   de envío incierta exige revisar el historial, sin repetir el reporte/reemplazo.
 - Esta acción parte del operador; no habilita al agente comercial para resolver
   soportes ni levanta las pausas de conversaciones.
+- Desde 1.10.72, una consulta de código rechazada por sesión vencida (401 antes
+  de ejecutar la consulta) renueva la sesión y se repite una sola vez. Si falla,
+  se solicita reconectar manteniendo ID/plataforma. No se repiten límites de
+  códigos, errores de red inciertos ni ventas o reemplazos; no cambian reglas del bot.
 
 ### 6. Solicitud de pago
 
@@ -311,6 +315,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-04 | `1.10.72` | Recuperación de sesión expirada en Códigos con un solo reintento ante 401 previo a efectos; login conserva el contexto y bloqueo de consultas simultáneas. Se mantienen límites y pausas comerciales. |
 | 2026-11-04 | `1.10.71` | Se separan Códigos y Soporte; un reporte del operador que la API resuelve con reemplazo entrega sus datos al chat de origen una sola vez. Los pendientes y envíos inciertos conservan revisión humana. |
 | 2026-11-04 | `1.10.70` | Revisión de 685 mensajes de 84 chats del día anterior. Ofertas de hasta tres plataformas con atajos aprobados, alias Amazon, confirmaciones compuestas y pago implícito; prioridad de soporte, posventa, renovación y reventa. Se protege la evidencia de aprendizaje y se reactiva el agente global en las tres líneas por solicitud del dueño, conservando las pausas por chat y descartando tareas antiguas. |
 | 2026-11-03 | `1.10.69` (configuración) | El propietario confirma fin de la restricción y funcionamiento en el teléfono. Se habilita otra vez la conexión manual de WhatsApp 4; se conservan bot y recordatorios pausados y auto_connect desactivado. |
