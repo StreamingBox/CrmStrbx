@@ -10,7 +10,7 @@ import autoprefixer from "autoprefixer";
 import { chromium } from "playwright";
 
 const root = process.cwd(); const out = path.join(root, ".tmp/away-e2e"); await mkdir(out, { recursive: true });
-await build({ stdin: { loader: "tsx", resolveDir: root, contents: `import React from "react";import{createRoot}from"react-dom/client";import{AvailabilityControl}from"${path.join(root, "src/components/availability-control").replaceAll("\\", "/")}";createRoot(document.getElementById("root")).render(<AvailabilityControl role={new URLSearchParams(location.search).get("role")||"owner"}/>);` }, bundle: true,
+await build({ stdin: { loader: "tsx", resolveDir: root, contents: `import React from "react";import{createRoot}from"react-dom/client";import{AvailabilityControl}from"${path.join(root, "src/components/availability-control").replaceAll("\\", "/")}";const params=new URLSearchParams(location.search);const collapsed=params.get("collapsed")==="true";createRoot(document.getElementById("root")).render(<div style={{display:"flex",height:"100vh"}}><aside className="nav-dark" style={{width:collapsed?64:224,padding:8,flexShrink:0}}><AvailabilityControl collapsed={collapsed} role={params.get("role")||"owner"}/></aside><main style={{flex:1,padding:12}}><h1>Conversación</h1></main></div>);` }, bundle: true,
   platform: "browser", jsx: "automatic", outfile: path.join(out, "app.js"), alias: { "@": path.join(root, "src") }, define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" } });
 await writeFile(path.join(out, "app.css"), (await postcss([tailwindcss, autoprefixer]).process(await readFile("src/app/globals.css", "utf8"), { from: "src/app/globals.css" })).css);
 let enabled = false; let writes = 0;
@@ -30,16 +30,23 @@ const browser = await chromium.launch({ headless: true }); const page = await br
 const errors = []; page.on("pageerror", (error) => errors.push(error.message));
 const activate = () => page.getByRole("button", { name: "Activar modo no disponible", exact: true });
 const deactivate = () => page.getByRole("button", { name: "Desactivar modo no disponible", exact: true });
+const trigger = () => page.getByRole("button", { name: "Disponibilidad de atención", exact: true });
+const panel = () => page.getByRole("dialog", { name: "Disponibilidad de atención", exact: true });
+async function openPanel() { await trigger().click(); await panel().waitFor(); }
 try {
-  await page.goto(base); await activate().waitFor(); await page.waitForFunction(() => !document.querySelector('button[aria-label="Activar modo no disponible"]').disabled);
-  await page.getByText("Ver aviso", { exact: true }).click();
+  await page.goto(base); assert.equal(await panel().isVisible(), false); await openPanel();
+  await activate().waitFor(); await page.waitForFunction(() => !document.querySelector('button[aria-label="Activar modo no disponible"]').disabled);
   await page.getByText("En este momento no estamos disponibles. Revisa nuestro horario de atención; una vez estemos conectados te responderemos.", { exact: true }).waitFor();
   await activate().evaluate((button) => { button.click(); button.click(); });
   await deactivate().waitFor(); assert.equal(writes, 1); assert.equal(enabled, true);
-  await page.reload(); await deactivate().waitFor(); assert.equal(enabled, true);
+  await page.reload(); await openPanel(); await deactivate().waitFor(); assert.equal(enabled, true);
   await page.setViewportSize({ width: 360, height: 780 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: path.join(out, "mobile-active.png"), fullPage: true });
+  await page.keyboard.press("Escape"); await panel().waitFor({ state: "hidden" });
+  assert.equal(await trigger().evaluate((button) => document.activeElement === button), true);
+  await openPanel(); await page.mouse.click(355, 775); await panel().waitFor({ state: "hidden" });
+  await openPanel();
   await deactivate().click(); await activate().waitFor(); assert.equal(enabled, false); assert.equal(writes, 2);
   // Una respuesta GET vieja no debe deshacer visualmente un PUT más reciente.
   let releaseRead; let staleReadStarted;
@@ -52,14 +59,22 @@ try {
   await activate().click(); await deactivate().waitFor(); releaseRead(); await page.waitForTimeout(100);
   assert.equal(await deactivate().isVisible(), true); await page.unroute(`${base}/api/settings/availability`);
   // Cambiar de rol oculta el control de escritura.
-  await page.goto(`${base}/?role=member`); await page.getByText("No disponible · aviso automático activo", { exact: true }).waitFor();
+  await page.goto(`${base}/?role=member`); await openPanel(); await page.getByText("No disponible · aviso automático activo", { exact: true }).waitFor();
   assert.equal(await deactivate().count(), 0);
   // Fallo de escritura: muestra error y relee el estado real.
-  await page.goto(base); await deactivate().waitFor();
+  await page.goto(base); await openPanel(); await deactivate().waitFor();
   await page.route(`${base}/api/settings/availability`, (route) => route.request().method() === "PUT"
     ? route.fulfill({ status: 500, contentType: "application/json", body: '{"error":{"message":"No se pudo guardar disponibilidad"}}' }) : route.continue());
   await deactivate().click(); await page.getByRole("alert").waitFor(); assert.match(await page.getByRole("alert").textContent(), /No se pudo guardar disponibilidad/);
   assert.equal(enabled, true); assert.equal(await deactivate().isVisible(), true);
+  await page.unroute(`${base}/api/settings/availability`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${base}/?collapsed=true`);
+  const box = await trigger().boundingBox(); assert(box.width <= 48 && box.height <= 44);
+  assert.equal(await panel().isVisible(), false);
+  await page.screenshot({ path: path.join(out, "collapsed.png"), fullPage: true });
+  await openPanel(); const popup = await panel().boundingBox(); assert(popup.width <= 320 && popup.x >= box.x + box.width);
+  await page.getByRole("button", { name: "Cerrar disponibilidad", exact: true }).click(); await panel().waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
-  console.log("Ausencia UI: activación, regreso, persistencia, doble clic, GET tardío, rol miembro, fallo y móvil 360px: OK. Sin mensajes ni cambios reales.");
+  console.log("Ausencia UI: lateral compacto/expandido, panel flotante, Escape/clic fuera, activación, persistencia, GET tardío, rol, fallo y móvil: OK. Sin mensajes ni cambios reales.");
 } finally { await browser.close(); server.close(); }

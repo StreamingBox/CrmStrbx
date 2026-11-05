@@ -19,6 +19,7 @@ import { useEvents } from "@/components/use-events";
 import { createCoalescedRefresh } from "@/lib/inbox-refresh";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandLogo, BrandTile } from "@/components/brand-mark";
+import { AvailabilityControl } from "@/components/availability-control";
 import {
   BUILD_COMMIT,
   UNVERIFIED_COMMIT_NOTE,
@@ -237,6 +238,10 @@ export function AppNav({
           </div>
           <span className={cn("kicker mt-2 block", collapsed && "lg:hidden")}>{kicker}</span>
         </div>
+      </div>
+
+      <div className={cn("mb-3", collapsed && "lg:mb-2")}>
+        <AvailabilityControl role={role} collapsed={collapsed} />
       </div>
 
       {/* Grupos con encabezado pequeño, sin letras ni colapsables: se leen

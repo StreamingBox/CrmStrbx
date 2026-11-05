@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.74 — Disponibilidad compacta en el lateral
+
+- Se retira la franja superior y se integra un botón con icono y estado en la barra lateral, también contraída.
+- El aviso y la acción para activar/desactivar aparecen en un panel pequeño solo al pulsar; cierre con Escape, fuera del panel o su botón.
+
 ## 1.10.73 — Botón No disponible
 
 - Control global para activar el aviso de ausencia al descansar y volver a disponible, con estado persistente y vista móvil.
