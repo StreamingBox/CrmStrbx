@@ -34,11 +34,11 @@
         "responses": {
           "200": { "description": "Enviado (o guardado, en una de prueba)", "content": { "application/json": { "schema": { "type": "object", "properties": { "messageId": { "type": "string" }, "status": { "type": "string", "enum": ["sent"] } }, "required": ["messageId"] } } } },
           "404": { "$ref": "#/components/responses/NoEncontrada" },
-          "409": { "description": "`outside_test_allowlist`: este teléfono no está habilitado para el piloto. `ai_paused`: una persona tomó la conversación (no insistas). `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "`outside_test_allowlist`: este teléfono no está habilitado para el piloto. `ai_paused`: una persona tomó la conversación (no insistas). `reply_superseded`: el cliente ya indicó la plataforma; omitir esta pregunta inicial sin reintento y esperar su nuevo despacho, sin asumir entrega. `window_closed`: la ventana del canal cerró. `message_limit`: el canal no admite más hasta que el cliente escriba (TikTok). `sandbox_violation`: reservado. `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "422": { "$ref": "#/components/responses/Invalido" },
           "502": { "description": "El canal (Meta o Zernio) rechazó el envío.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         },
-        "x-codigos-409": ["outside_test_allowlist", "ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org"]
+        "x-codigos-409": ["outside_test_allowlist", "ai_paused", "reply_superseded", "window_closed", "sandbox_violation", "message_limit", "no_org"]
       }
     },
     "/api/bot/profile": {
