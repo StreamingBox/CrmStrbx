@@ -19,6 +19,14 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- Más tarde el 2026-11-05, el propietario confirma que WhatsApp levantó la
+  restricción y solicita volver a vincular WhatsApp 4. Se retira únicamente su
+  ID y teléfono de `WHATSAPP_WEB_SUSPENDED_ACCOUNTS`; se conserva su presencia
+  en `WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS` y `auto_connect=false`. Se permite
+  iniciar una vinculación QR a petición del propietario y responder manualmente
+  a chats individuales iniciados por el cliente. No se habilitan el agente, los
+  saludos, avisos de ausencia ni recordatorios de esa línea, ni se reproducen
+  tareas acumuladas. Las otras líneas y las pausas individuales no cambian.
 - El 2026-11-05, tras otra restricción comunicada por el propietario y el cierre
   `LOGOUT` de las 11:30:19 de Colombia, WhatsApp 4 (`+573247708187`) vuelve a
   quedar suspendido por ID y teléfono, sin vencimiento automático. Esta decisión
@@ -347,6 +355,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-05 | `1.10.74` (configuración, posterior) | El propietario confirma fin de la restricción y pide volver a vincular WhatsApp 4. Se habilita el QR manual conservando automatizaciones pausadas, auto_connect desactivado y revisión de tareas antiguas. |
 | 2026-11-05 | `1.10.74` (configuración) | Nueva restricción de WhatsApp 4: suspensión por ID y teléfono sin caducidad, automatizaciones excluidas y recordatorios a revisión. La auditoría registra 5 salientes automáticos y 10 del operador, sin mensajes posteriores al cierre; no establece la causa de la sanción. |
 | 2026-11-05 | `1.10.73` | Botón global No disponible, estado persistente y un aviso por chat/activación. Prioridad sobre respuestas comerciales, conservación de exclusiones y pausas, cancelación de pendientes al regresar y protección de entregas inciertas. |
 | 2026-11-04 | `1.10.72` | Recuperación de sesión expirada en Códigos con un solo reintento ante 401 previo a efectos; login conserva el contexto y bloqueo de consultas simultáneas. Se mantienen límites y pausas comerciales. |
