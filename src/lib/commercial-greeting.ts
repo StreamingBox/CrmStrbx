@@ -1,5 +1,12 @@
 const COLOMBIA_TIME_ZONE = "America/Bogota";
 
+/** Una pregunta de plataforma queda obsoleta si la persona ya la indicó. */
+export function saludoDesactualizado(outgoing: string, inbound: Array<string | null>): boolean {
+  const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!/\b(?:que|cual|en que)\s+plataforma\b.*\b(?:interes|buscas|quieres)\b/.test(normalize(outgoing).replace(/\s+/g, " "))) return false;
+  return inbound.some((text) => /\b(?:netflix|neflix|netlix|netflx|netfilx|disney|prime|amazon|spotify|hbo|max|paramount|crunchyroll|youtube|apple tv|iptv|canva|capcut|chat\s?gpt|gpt plus|notion|directv|gemini)\b/.test(normalize(text ?? "")));
+}
+
 /** Saludo comercial según la hora de Colombia: 05–11, 12–18 y 19–04. */
 export function saludoComercialActual(now = new Date()): string {
   const hourPart = new Intl.DateTimeFormat("en-US", {

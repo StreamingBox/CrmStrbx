@@ -25,6 +25,7 @@ export type GreetingContext = {
   aiPaused: boolean; handoffAt: Date | null; lineId: string | null;
   firstMessage: { id: string; direction: string; type: string; text: string | null; timestamp: Date } | null;
   hasOutbound: boolean;
+  latestInboundText?: string | null;
 };
 
 export function canSendMarketplaceGreeting(context: GreetingContext | null, messageId: string, now = new Date()): boolean {

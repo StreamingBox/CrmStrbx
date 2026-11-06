@@ -1,0 +1,17 @@
+export type PendingAttentionItem = {
+  conversationId: string; name: string; line: string | null; receivedAt: string;
+  reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
+};
+export function isClosingAcknowledgement(text: string | null): boolean {
+  const value = (text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  return /^(?:gracias|muchas gracias|mil gracias|vale gracias|ok gracias|muchas gracias por todo|listo gracias|vale muchas gracias|listo ya entre|ya entre|entendido)$/.test(value);
+}
+export function pendingWaitLabel(receivedAt: string, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - new Date(receivedAt).getTime()) / 60_000));
+  if (!Number.isFinite(minutes)) return "Pendiente";
+  if (minutes < 1) return "Ahora";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return `${Math.floor(minutes / 1440)} días`;
+}

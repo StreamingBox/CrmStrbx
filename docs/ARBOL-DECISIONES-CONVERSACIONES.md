@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.74` y configuración operativa vigente
-**Última actualización:** 2026-11-05
+**Estado:** reglas implementadas, versión `1.10.75` y configuración operativa vigente
+**Última actualización:** 2026-11-06
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
@@ -19,6 +19,11 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
+- El 2026-11-06 el propietario aprueba publicar las mejoras de
+  [la revisión del día](analisis-agente-2026-11-06.md). Se incorporan las ramas
+  descritas abajo, sin reactivar WhatsApp 4 ni conversaciones pausadas, sin
+  responder mensajes antiguos y sin tomar precios del historial. El modo manual
+  de esa línea conserva prioridad, también ante avisos de ausencia.
 - Más tarde el 2026-11-05, el propietario confirma que WhatsApp levantó la
   restricción y solicita volver a vincular WhatsApp 4. Se retira únicamente su
   ID y teléfono de `WHATSAPP_WEB_SUSPENDED_ACCOUNTS`; se conserva su presencia
@@ -129,6 +134,12 @@ las posteriores.
 
 ### 4. Saludo inicial y enlace de Facebook Marketplace
 
+- Desde 1.10.75, el primer saliente comercial y el saludo de Marketplace usan
+  el saludo horario de Colombia, incluso si el cliente no escribió «Hola».
+  Antes de enviar una pregunta de plataforma, se revisan los entrantes nuevos:
+  si ya nombran una plataforma, se cancela la pregunta obsoleta sin entregar un
+  mensaje ficticio ni pausar al cliente. La oferta conserva el despacho nuevo
+  y se envía con un solo saludo. No se omite la prioridad de soporte o ausencia.
 - Ante el primer saludo o mensaje inicial de disponibilidad —incluidos los
   enlaces de artículos de Facebook Marketplace y frases como **«¿Sigue estando
   disponible este artículo?»**— se envía una sola vez el saludo configurado y
@@ -202,6 +213,14 @@ las posteriores.
 
 ### 6. Solicitud de pago
 
+- «¿Tienes llave?», «¿A dónde te giro?», «¿Dónde puedo depositar?»,
+  «Me regala porfa la llave para depositar» y «Pa el pago» usan `/pago` solo
+  después de oferta/proceso. Se entrega luego al dueño para validar; una
+  negación, «ya te giré/deposité» o un problema con una clave no envía datos.
+  Nunca se calcula ni cambia un destinatario bancario.
+- «Reactivar», «reactivación» o «activar de nuevo» una plataforma se tratan como
+  posventa y quedan al dueño, salvo una compra nueva explícita; no se cotiza
+  como nueva una renovación ni se aprueban descuentos antiguos del chat.
 - Antes de esta rama, «Mi pantalla está bloqueada», «Tengo un probemos con mi
   cuenta» y «La contraseña no es así» se dejan para soporte aunque no nombren
   plataforma. «Te compré una pantalla de Prime» se trata como posventa, salvo
@@ -244,6 +263,10 @@ las posteriores.
 
 ### 7. Confirmación de interés y proceso
 
+- «Dame un momento», «Espera», «Ya vuelvo» y «Dame un minuto porfa» guardan
+  silencio sin handoff ni repetición de ofertas. Se conserva el paso previo.
+  Una solicitud de pago o soporte dentro del mensaje conserva prioridad, y
+  la intervención del operador sigue pausando la conversación.
 - Después de una oferta, una confirmación clara —por ejemplo, «sí, me interesa»,
   «dale», «perfecto» o «lo quiero»— envía la respuesta rápida `/proceso`.
 - Después de explicar el proceso, una confirmación por sí sola no envía otra
@@ -259,6 +282,11 @@ las posteriores.
 
 ### 8. Interés en una plataforma
 
+- Si pregunta por otras plataformas «aparte de», «a parte de», «excepto» o
+  «además de esas», no se cotizan las excluidas. Sin un catálogo aprobado para
+  responder alternativas, se deja al dueño. No se inventa stock ni selección.
+- «Chat gpt» y «GPT Plus» se reconocen como alias de ChatGPT, pero solo pueden
+  responder con una ficha única aprobada `/chatgpt`; si falta, siguen manuales.
 - Cuando el cliente nombra una plataforma del catálogo, se envía el texto de su
   respuesta rápida configurada. Los precios y condiciones salen de esa plantilla.
 - Si pide dos o tres plataformas concretas y todas tienen una plantilla única,
@@ -311,13 +339,21 @@ las posteriores.
 - Una respuesta no reconocida permite que el dueño intervenga o que el cliente
   aclare; si el flujo sigue sin poder clasificarse, se deja para atención
   humana.
-- Si menciona varias plataformas a la vez, el agente no elige una por el
-  cliente: guarda silencio y escala a atención humana.
+- Si pide más de tres plataformas o falta una respuesta aprobada para alguna,
+  el agente no elige una por el cliente: guarda silencio y escala. Las ofertas
+  concretas de hasta tres plataformas conservan la regla de la sección 8.
 - Cualquier caso que no encaje de forma segura en las reglas anteriores termina
   sin respuesta automática y queda para el dueño.
 
 ### 10. Aprendizaje diario supervisado
 
+- Desde 1.10.75 se rechazan marcadores como «dato de acceso oculto» y preguntas
+  genéricas como «cuánto vale»; no son evidencia de una intención concreta.
+  `/combos` exige una referencia explícita a combos en todos los disparadores.
+  Atajos de soporte como `/enlace`, `/hogar`, `/celular` y `/cerrarsesion` no se
+  aprenden como respuestas automáticas. Se valida al generar, aprobar y exportar,
+  incluso para reglas antiguas. Las dos propuestas inseguras del 5 de noviembre
+  se rechazan por la autorización del propietario, sin activarlas.
 - Cada día, después de las 2:00 a. m. de `America/Bogota`, se revisa únicamente
   el día calendario anterior. La fecha local es única por organización: un día
   completado no vuelve a enviarse al modelo ni se importa el historial anterior.
@@ -346,6 +382,12 @@ las posteriores.
 
 ## Mantenimiento del registro
 
+La Bandeja muestra una cola de pendientes de los últimos 30 días, 20 por página,
+con motivo, fecha, espera y acceso al chat. Prioriza códigos y soportes; excluye
+grupos, pruebas, revendedores, personales, agradecimientos aislados y casos ya
+respondidos. Un aviso de ausencia no resuelve una solicitud. La cola solo
+informa al operador: no envía respuestas, no cambia etiquetas ni levanta pausas.
+
 Cada cambio del árbol debe añadir una entrada al historial y actualizar la
 regla correspondiente arriba. La entrada debe indicar fecha, versión o commit,
 qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar,
@@ -355,6 +397,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-06 | `1.10.75` | Mejoras aprobadas tras la revisión del día: pagos por llave/giro/depósito con contexto, silencio ante espera, exclusiones de plataformas, reactivaciones manuales, saludo horario y cancelación de preguntas obsoletas. Cola de pendientes paginada y validación estricta de aprendizaje; WhatsApp 4 conserva atención manual. |
 | 2026-11-05 | `1.10.74` (configuración, posterior) | El propietario confirma fin de la restricción y pide volver a vincular WhatsApp 4. Se habilita el QR manual conservando automatizaciones pausadas, auto_connect desactivado y revisión de tareas antiguas. |
 | 2026-11-05 | `1.10.74` (configuración) | Nueva restricción de WhatsApp 4: suspensión por ID y teléfono sin caducidad, automatizaciones excluidas y recordatorios a revisión. La auditoría registra 5 salientes automáticos y 10 del operador, sin mensajes posteriores al cierre; no establece la causa de la sanción. |
 | 2026-11-05 | `1.10.73` | Botón global No disponible, estado persistente y un aviso por chat/activación. Prioridad sobre respuestas comerciales, conservación de exclusiones y pausas, cancelación de pendientes al regresar y protección de entregas inciertas. |

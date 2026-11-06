@@ -1,11 +1,11 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import type { GreetingContext } from "@/lib/marketplace-greeting";
 
 export async function greetingContext(organizationId: string, conversationId: string): Promise<GreetingContext | null> {
   const db = getDb();
-  const [[conversation], [first], outgoing] = await Promise.all([
+  const [[conversation], [first], outgoing, [latestInbound]] = await Promise.all([
     db.select({
       channel: schema.conversation.channel, isGroup: schema.contact.isGroup,
       isTest: schema.conversation.isTest, aiEnabled: schema.conversation.aiEnabled,
@@ -21,9 +21,13 @@ export async function greetingContext(organizationId: string, conversationId: st
       .orderBy(asc(sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`), asc(schema.message.createdAt), asc(schema.message.id)).limit(1),
     db.select({ id: schema.message.id }).from(schema.message)
       .where(scoped(schema.message.organizationId, organizationId, eq(schema.message.conversationId, conversationId), eq(schema.message.direction, "out"))).limit(1),
+    db.select({ text: schema.message.text }).from(schema.message)
+      .where(scoped(schema.message.organizationId, organizationId, eq(schema.message.conversationId, conversationId), eq(schema.message.direction, "in")))
+      .orderBy(desc(sql`coalesce(${schema.message.waTimestamp}, ${schema.message.createdAt})`), desc(schema.message.createdAt)).limit(1),
   ]);
   return conversation ? {
     ...conversation, firstMessage: first ? { ...first, timestamp: first.waTimestamp ?? first.createdAt } : null,
     hasOutbound: outgoing.length > 0,
+    latestInboundText: latestInbound?.text ?? null,
   } : null;
 }

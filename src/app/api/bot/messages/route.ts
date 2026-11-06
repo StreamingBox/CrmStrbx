@@ -11,7 +11,7 @@ import { SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
-import { anteponerSaludoComercial, clienteSaludo } from "@/lib/commercial-greeting";
+import { anteponerSaludoComercial, saludoDesactualizado } from "@/lib/commercial-greeting";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
 
@@ -132,7 +132,10 @@ export async function POST(req: Request) {
       const unhandledInbound = recentMessages
         .slice(0, lastOutboundIndex < 0 ? recentMessages.length : lastOutboundIndex)
         .filter((message) => message.direction === "in");
-      if (!previousOutbound.length && unhandledInbound.some((message) => clienteSaludo(message.text))) {
+      if (!previousOutbound.length && saludoDesactualizado(responseText, unhandledInbound.map((message) => message.text))) {
+        return apiError(409, "reply_superseded", "El cliente ya indicó la plataforma; se omite la pregunta inicial y se conserva su nuevo turno");
+      }
+      if (!previousOutbound.length) {
         responseText = anteponerSaludoComercial(responseText);
       }
     }

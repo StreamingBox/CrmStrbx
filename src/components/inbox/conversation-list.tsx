@@ -33,6 +33,7 @@ import { CONVERSATION_TAG_STYLES } from "@/lib/conversation-tags";
 import { filterConversationsByKind } from "@/lib/whatsapp-groups";
 import { filterInboxConversations } from "@/lib/inbox-filters";
 import { filterConversationsByInboundDate, todayInInbox } from "@/lib/inbox-date-filter";
+import { PendingAttention } from "./pending-attention";
 import {
   ConversationContextMenu,
   type ConversationMenuAction,
@@ -624,6 +625,7 @@ export function ConversationList({
             )}
           </div>
         </div>
+        <div className="mb-2"><PendingAttention onSelect={onSelect} /></div>
         <div className="flex items-center gap-2 rounded-full border border-border-strong bg-chip px-3.5 py-[7px] shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
           <Search className="h-4 w-4 shrink-0 text-text-3" strokeWidth={1.7} />
           <input

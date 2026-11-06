@@ -8,6 +8,7 @@ import { marketplaceGreetingEnabled, marketplaceGreetingText } from "./settings"
 import { greetingContext } from "./repository";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { getAwaySettings } from "@/server/away/settings";
+import { anteponerSaludoComercial, saludoDesactualizado } from "@/lib/commercial-greeting";
 
 type Job = typeof schema.marketplaceGreeting.$inferSelect;
 type State = { busy: boolean; again: boolean; timer: ReturnType<typeof setInterval> | null; wake: ReturnType<typeof setTimeout> | null };
@@ -45,6 +46,10 @@ export async function deliverMarketplaceGreeting(job: Job): Promise<void> {
       return;
     }
     const latest = await greetingContext(job.organizationId, job.conversationId);
+    if (saludoDesactualizado(text, [latest?.latestInboundText ?? null])) {
+      await finish(job, { status: "skipped", lastError: "El cliente ya indicó la plataforma; continúa su turno comercial" });
+      return;
+    }
     if (!canSendMarketplaceGreeting(latest, job.inboundMessageId) || latest?.lineId !== job.sourceWhatsappWebAccountId) {
       await finish(job, { status: "skipped", lastError: "El chat cambió antes de enviar el saludo" });
       return;
@@ -54,7 +59,7 @@ export async function deliverMarketplaceGreeting(job: Job): Promise<void> {
       sendText({ organizationId: job.organizationId, conversationId: job.conversationId,
         // El protocolo del despachador distingue bot de persona con aiGenerated;
         // origin=template conserva que este texto es guardado, sin generación LLM.
-        text, aiGenerated: true, origin: "template", expectedWhatsappWebAccountId: job.sourceWhatsappWebAccountId }),
+        text: anteponerSaludoComercial(text), aiGenerated: true, origin: "template", expectedWhatsappWebAccountId: job.sourceWhatsappWebAccountId }),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(new Error("greeting_timeout")), 45_000);
         timeout.unref?.();

@@ -5,6 +5,7 @@ import { resolveAiProvider } from "@/lib/ai/provider";
 import { getDb, schema } from "@/lib/db";
 import { normalizeQuickReplyShortcut } from "@/lib/quick-replies";
 import { redactConversationText } from "@/lib/conversation-redaction";
+import { safeLearningRule, safeLearningShortcut, safeLearningTrigger } from "@/lib/learning-policy";
 
 const ZONA = "America/Bogota";
 const MAX_EJEMPLOS = 12;
@@ -139,13 +140,7 @@ function safeProposalText(value: string, max: number): string {
 }
 
 function safeTrigger(value: string): string | null {
-  const phrase = safeProposalText(value, 100).replace(/[^\p{L}\p{N}\s'’-]/gu, " ").replace(/\s+/g, " ").trim();
-  const words = phrase.split(" ").filter(Boolean);
-  if (words.length < 2 || /\d/.test(phrase)) return null;
-  // El aprendizaje nunca redefine ramas sensibles ya fijadas en el árbol.
-  const reserved = /\b(?:netflix|disney|prime|amazon|spotify|hbo|max|paramount|nequi|daviplata|pago|pagos|soporte|ayuda|cuenta|contrasena|clave|codigo|entrar|ingresar|error|revendedor)\b/i;
-  if (reserved.test(normalizar(phrase))) return null;
-  return phrase;
+  return safeLearningTrigger(safeProposalText(value, 100));
 }
 
 function resumenError(error?: string, detail?: string): string {
@@ -284,10 +279,9 @@ export async function analizarDiaAnterior(
       .from(schema.quickReply)
       .where(eq(schema.quickReply.organizationId, organizationId))
       .orderBy(asc(schema.quickReply.shortcut));
-    const reservedShortcuts = /(?:netflix|disney|prime|amazon|spotify|hbo|max|paramount|nequi|daviplata|pago|proceso|soporte|ayuda|cuenta|contrasena|clave|codigo|acceso|revendedor)/;
     const allowedShortcuts = [...new Set(quickReplies
       .map((item) => normalizeQuickReplyShortcut(item.shortcut))
-      .filter((shortcut) => shortcut && !reservedShortcuts.test(shortcut)))];
+      .filter((shortcut) => shortcut && safeLearningShortcut(shortcut)))];
     const input = samples.map((sample, index) => ({ id: index, turns: sample.turns }));
     const provider = await resolveAiProvider(organizationId);
     const result = await chatJson(OutputSchema, [
@@ -319,6 +313,7 @@ export async function analizarDiaAnterior(
         : null;
       if (proposal.action === "quick_reply" && (!shortcut || !quickReplySet.has(shortcut))) continue;
       if (proposal.action === "handoff" && shortcut) continue;
+      if (!safeLearningRule({ triggerPhrases: triggers, action: proposal.action, quickReplyShortcut: shortcut })) continue;
       const examples = [...new Set(proposal.exampleIndexes)]
         .filter((index) => index >= 0 && index < samples.length)
         .slice(0, 2)
@@ -412,6 +407,7 @@ export async function reviewConversationLearningRule(
     eq(schema.conversationLearningRule.status, "pending"),
   )).limit(1);
   if (!rule) return false;
+  if (decision === "approved" && !safeLearningRule(rule)) return false;
   if (decision === "approved") {
     const approved = await db.select({ triggerPhrases: schema.conversationLearningRule.triggerPhrases })
       .from(schema.conversationLearningRule).where(and(
@@ -449,6 +445,6 @@ export async function approvedConversationLearningRules(organizationId: string) 
     eq(schema.conversationLearningRule.organizationId, organizationId),
     eq(schema.conversationLearningRule.status, "approved"),
   )).orderBy(desc(schema.conversationLearningRule.createdAt)).limit(100);
-  return rules;
+  return rules.filter(safeLearningRule);
 }
 

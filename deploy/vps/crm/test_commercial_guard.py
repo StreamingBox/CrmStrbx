@@ -282,6 +282,44 @@ class CommercialGuardTest(unittest.TestCase):
         self.profile.role = "calificador"
         self.assertIsNone(procedural_only_reply(self.profile, "Netflix", [], False))
 
+    def test_alternatives_never_quote_the_excluded_platforms(self):
+        for text in ["Qué más pantallas vendes aparte de Netflix y Disney", "Otras plataformas excepto Netflix", "Además de esas cuáles más vendes", "A parte de Disney y Netflix"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+
+    def test_natural_payment_requests_require_commercial_context(self):
+        for text in ["Tienes llave?", "A dónde te giro", "Me regala por fa la llave para depositar", "Dónde puedo depositar", "Pa el pago"]:
+            for previous in ["Netflix mensual: $10.800.", "Proceso de compra."]:
+                answer, handoff = procedural_only_reply(self.profile, text, [], True, [{"role":"assistant", "content":previous}])
+                self.assertEqual((answer, handoff), ("Medios de pago: ...", True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+
+    def test_payment_negation_and_existing_transfer_never_send_payment_details(self):
+        history=[{"role":"assistant", "content":"Proceso de compra."}]
+        for text in ["No me envíes la llave", "No quiero pagar por Nequi", "Ya te giré", "Ya deposité", "La llave no funciona", "Ya no tengo acceso a Netflix"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
+
+    def test_waiting_preserves_flow_and_cannot_hide_support_or_payment(self):
+        history=[{"role":"assistant", "content":"Netflix mensual: $10.800."}]
+        for text in ["Ok dame un momento", "Espera", "Ya vuelvo", "Dame un minuto porfa"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, False), text)
+        self.assertEqual(procedural_only_reply(self.profile, "Espera, no puedo entrar a Netflix", [], True, history), (None, True))
+        self.assertEqual(procedural_only_reply(self.profile, "Dame un momento, me pasas Nequi", [], True, history), ("Nequi: ...", True))
+
+    def test_reactivation_is_manual_but_explicit_new_purchase_is_not(self):
+        for text in ["Para hacer reactivar el Disney", "Quiero renovar Netflix", "Activar de nuevo Netflix"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+        self.assertEqual(procedural_only_reply(self.profile, "Quiero comprar otra pantalla Netflix, no renovar", [], True), ("Netflix mensual: $10.800.", False))
+
+    def test_chat_gpt_requires_approved_quick_reply(self):
+        self.assertEqual(procedural_only_reply(self.profile, "Quiero chat gpt", [], True), (None, True))
+        self.profile.quick_replies.append({"shortcut":"chatgpt", "body":"Ficha aprobada de ChatGPT"})
+        self.assertEqual(procedural_only_reply(self.profile, "Tienes GPT Plus", [], True), ("Ficha aprobada de ChatGPT", False))
+
+    def test_redaction_marker_is_never_a_learned_customer_intent(self):
+        self.profile.quick_replies.append({"shortcut":"enlace", "body":"Manual de acceso"})
+        self.profile.learning_rules=[{"triggerPhrases":["dato de acceso oculto"], "action":"quick_reply", "quickReplyShortcut":"enlace"}]
+        self.assertEqual(procedural_only_reply(self.profile, "dato de acceso oculto", [], True), (None, True))
+
     def test_incomplete_guide_fails_closed(self):
         self.profile.kb_text = START + "Guía incompleta"
         self.assertEqual(procedural_only_reply(self.profile, "Netflix", [], False), (None, True))

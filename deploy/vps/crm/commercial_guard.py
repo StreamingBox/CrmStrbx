@@ -42,7 +42,7 @@ PLATFORM_CATALOG = {
     "iptv": (("iptv",), ("iptv",)),
     "canva": (("canva",), ("canva",)),
     "capcut": (("capcut",), ("capcut",)),
-    "chatgpt": (("chatgpt",), ("chatgpt",)),
+    "chatgpt": (("chatgpt", "chat gpt", "gpt plus"), ("chatgpt",)),
     "notion": (("notion",), ("notion",)),
     "directv": (("directv go", "directv"), ("directv go", "directv", "directv con win")),
     "gemini": (("google gemini", "gemini"), ("gemini", "link gemini")),
@@ -64,11 +64,12 @@ POST_SALE = re.compile(
     r"mi cuenta|mi pantalla|mi perfil|ya tengo (?:una )?(?:cuenta|pantalla))\b"
 )
 MANUAL_COMMERCE = re.compile(
-    r"\b(?:renovar|renovacion|para cancelar el mes|pagar el mes|se (?:me )?vence|"
-    r"ya vencio|para revender|quiero revender|soy revendedor(?:a)?|al por mayor|"
+    r"\b(?:para revender|quiero revender|soy revendedor(?:a)?|al por mayor|"
     r"(?:el )?anuncio (?:decia|dice))\b"
 )
 NEW_PURCHASE = re.compile(r"\b(?:quiero|quisiera|deseo|necesito|me gustaria) (?:comprar|adquirir|otra cuenta|otra pantalla)|\b(?:vendes|venden|vendeme) otra\b")
+RENEWAL = re.compile(r"\b(?:renovar|renovacion|reactivar|reactivacion|activar de nuevo|para cancelar el mes|pagar el mes|se (?:me )?vence|ya vencio)\b")
+ALTERNATIVES = re.compile(r"\b(?:aparte de|a parte de|ademas de esas|ademas de esos|excepto|otras plataformas|otras pantallas|que mas (?:plataformas|pantallas|cuentas))\b")
 ACCOUNT_PROBLEM = re.compile(
     r"\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|"
     r"perdi (?:la )?informacion|no (?:tengo|encuentro) (?:el usuario|la contrasena)|"
@@ -107,7 +108,7 @@ INTEREST = re.compile(
     r"lo quiero|me sirve|de una|hagale)\b"
 )
 PAID = re.compile(
-    r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|"
+    r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|ya (?:te )?(?:gire|deposite)|"
     r"ya (?:realice|hice) (?:el pago|la transferencia)|ya te envie (?:el pago|la plata|el dinero|el comprobante))\b"
 )
 DAVIPLATA_PAYMENT_INTENT = re.compile(
@@ -138,6 +139,14 @@ PAYMENT_ACCOUNT_QUESTION = re.compile(
     r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:la )?(?:cuenta|cuanta)(?: por favor| porfa)?"
 )
 ACKNOWLEDGEMENT = re.compile(r"(?:gracias|muchas gracias|muy amable|vale gracias|ok gracias|entendido)")
+PAYMENT_TRANSFER_REQUEST = re.compile(
+    r"\b(?:(?:tienes|tienen|manejas|manejan|cual es|me (?:regalas?|pasas?|envias?|compartes?|mandas?)|regalame|pasame|enviame) "
+    r"(?:(?:porfa|por fa|por favor) )?(?:(?:la|una|tu|su) )?llave(?: para (?:pagar|depositar|consignar|transferir))?|"
+    r"(?:a |en )?(?:donde|a que cuenta|a cual cuenta) (?:te )?(?:(?:puedo|debo) )?(?:giro|girar|deposito|depositar|consigno|consignar)|"
+    r"pa (?:el )?pago)\b"
+)
+NEGATED_PAYMENT_REQUEST = re.compile(r"\bno\b.{0,45}\b(?:llave|girar|giro|depositar|pago|pagar|envies|mandes|compartas)\b")
+WAITING = re.compile(r"(?:(?:ok|okay|okey|listo|vale|si) )?(?:dame un (?:momento|minuto|ratico)|un momento|espera|esperame|ya vuelvo)(?: por favor| porfa)?")
 
 
 def _normalized(text: str) -> str:
@@ -327,7 +336,7 @@ def _learned_reply(profile, text: str):
     reserved = re.compile(
         r"\b(?:netflix|disney|prime|amazon|spotify|hbo|max|paramount|"
         r"nequi|daviplata|pago|pagos|soporte|ayuda|cuenta|contrasena|"
-        r"clave|codigo|entrar|ingresar|error|revendedor)\b"
+        r"clave|codigo|acceso|llave|girar|reactivar|renovar|entrar|ingresar|error|revendedor)\b"
     )
     for rule in rules:
         if not isinstance(rule, dict):
@@ -341,7 +350,9 @@ def _learned_reply(profile, text: str):
             if not isinstance(trigger, str):
                 continue
             phrase = _normalized(trigger)
-            if len(phrase.split()) < 2 or reserved.search(phrase):
+            if (len(phrase.split()) < 2 or reserved.search(phrase)
+                    or re.search(r"\b(?:dato de acceso oculto|datos ocultos|telefono|correo|numero)\b", phrase)
+                    or phrase in {"cuanto vale", "cuanto cuesta", "que precio", "listado precios"}):
                 continue
             if f" {phrase} " not in f" {normalized_text} ":
                 continue
@@ -350,6 +361,8 @@ def _learned_reply(profile, text: str):
             if not isinstance(shortcut, str):
                 continue
             key = _normalized(shortcut.lstrip("/"))
+            if key in {"enlace", "hogar", "celular", "cerrarsesion"} or (key in {"combo", "combos"} and not re.search(r"\bcombos?\b", phrase)):
+                continue
             bodies = [body for candidate, body in entries if candidate == key]
             if len(bodies) == 1:
                 return (bodies[0].strip(), False)
@@ -391,11 +404,14 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             or ACCOUNT_SUPPORT_REQUEST.search(normalized_text)
             or (ACCOUNT_PROBLEM.search(normalized_text) and re.search(r"\b(?:cuenta|pantalla|perfil|sesion|netflix|disney|prime|amazon|hbo|max)\b", normalized_text))
             or MANUAL_COMMERCE.search(normalized_text)
+            or (RENEWAL.search(normalized_text) and not NEW_PURCHASE.search(normalized_text))
             or (POST_SALE.search(normalized_text) and not NEW_PURCHASE.search(normalized_text))
             or DECLINES_PURCHASE.search(normalized_text)):
         return (None, True)
 
     commercial_step = _last_commercial_step(profile, history)
+    if ALTERNATIVES.search(normalized_text):
+        return (None, True)  # No cotizar lo excluido ni inventar un catálogo.
     if PAID.search(normalized_text):
         # Un pago confirmado lo valida el dueño; no repetir ofertas ni datos.
         return (None, True)
@@ -405,8 +421,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         or PAYMENT_DESTINATION_QUESTION.fullmatch(normalized_text)
         or PAYMENT_NUMBER_CONFIRMATION.fullmatch(normalized_text)
         or (commercial_step == "process" and PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized_text))
+        or PAYMENT_TRANSFER_REQUEST.search(normalized_text)
     )
-    if requests_payment and not PAID.search(normalized_text):
+    if requests_payment and not PAID.search(normalized_text) and not NEGATED_PAYMENT_REQUEST.search(normalized_text):
         if commercial_step in {"platform", "process"}:
             payment_reply = (
                 _find_reply(profile, "nequi") or _find_reply(profile, "pago")
@@ -426,6 +443,8 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, False)
 
     if ACKNOWLEDGEMENT.fullmatch(normalized_text):
+        return (None, False)
+    if WAITING.fullmatch(normalized_text):
         return (None, False)
 
     platform_was_requested = "plataforma" in _normalized(last) and any(

@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.75 — Mejoras de atención del 6 de noviembre
+
+- El agente reconoce llave, giro y depósito tras oferta/proceso; conserva negaciones, pagos realizados y soporte para el dueño.
+- Las consultas por alternativas no cotizan plataformas excluidas; las esperas breves conservan el paso y las reactivaciones pasan a posventa.
+- Primer saludo horario unificado y cancelación de preguntas obsoletas si el cliente ya indicó plataforma, sin entrega ficticia ni pausa del nuevo turno.
+- Cola de pendientes en Bandeja, 20 por página, prioridad de códigos/soportes y acceso al chat; incluye avisos de ausencia sin atender y conserva todas las pausas.
+- Aprendizaje bloquea disparadores genéricos, marcadores anonimizados y atajos de soporte al generar, aprobar y exportar. WhatsApp 4 conserva atención manual.
+
 ## 1.10.74 — Disponibilidad compacta en el lateral
 
 - Se retira la franja superior y se integra un botón con icono y estado en la barra lateral, también contraída.

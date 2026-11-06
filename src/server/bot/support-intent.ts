@@ -38,6 +38,9 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
     /\b(?:netflix|disney\+?|prime(?: video)?|amazon(?: prime)?|hbo(?: max)?|max|spotify|youtube|crunchyroll|paramount\+?|apple tv|directv|iptv)\b/.test(
       normalized
     );
+  const renewal = /\b(?:reactivar|reactivacion|renovar|renovacion|activar de nuevo)\b/.test(normalized);
+  const newPurchase = /\b(?:quiero|quisiera|deseo|necesito)\s+(?:comprar|adquirir|otra cuenta|otra pantalla)\b/.test(normalized);
+  if (renewal && platform && !newPurchase) return true;
 
   // Clientes que explican que ya compraron o tienen una cuenta con nosotros
   // pueden reportar el problema en otra frase del mismo mensaje («ya tengo

@@ -93,7 +93,7 @@ describe("entrega del saludo guardado", () => {
   it("usa exactamente el texto configurado y conserva la cuenta de origen", async () => {
     await deliverMarketplaceGreeting(job());
     expect(state.send).toHaveBeenCalledExactlyOnceWith({ organizationId: "org_one", conversationId: "cv_one",
-      text: "Hola\n¿En que plataforma tienes interés?", aiGenerated: true, origin: "template", expectedWhatsappWebAccountId: "waweb_original" });
+      text: "¡Buenas noches! ¿En que plataforma tienes interés?", aiGenerated: true, origin: "template", expectedWhatsappWebAccountId: "waweb_original" });
     expect(state.patches.at(-1)).toMatchObject({status:"sent",outgoingMessageId:"msg_saludo",leaseUntil:null});
   });
   it("una respuesta humana mientras se resuelve el texto cancela el saludo", async () => {
@@ -101,6 +101,12 @@ describe("entrega del saludo guardado", () => {
     await deliverMarketplaceGreeting(job());
     expect(state.send).not.toHaveBeenCalled();
     expect(state.patches.at(-1)).toMatchObject({status:"skipped"});
+  });
+  it("omite la pregunta si el cliente ya indicó una plataforma antes de enviar", async () => {
+    state.context.mockResolvedValueOnce(context()).mockResolvedValueOnce(context({ latestInboundText: "Netflix por favor" }));
+    await deliverMarketplaceGreeting(job());
+    expect(state.send).not.toHaveBeenCalled();
+    expect(state.patches.at(-1)).toMatchObject({ status: "skipped" });
   });
   it("un cambio de línea requiere revisión y nunca envía por otra", async () => {
     state.context.mockResolvedValue(context({lineId:"waweb_other"}));

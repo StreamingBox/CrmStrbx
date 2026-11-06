@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.6` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.7` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -115,6 +115,13 @@ pausas por conversación y se descartan trabajos antiguos antes de activarlo.
 El análisis está en [la revisión del 4 de noviembre](../../../docs/analisis-agente-2026-11-04.md).
 
 ## Pruebas desde el CRM
+
+La revisión `1.10.75`, aprobada el 6 de noviembre, amplía pagos por llave/giro,
+esperas sin handoff, exclusiones de catálogo y reactivaciones para atención
+humana. Bloquea reglas aprendidas basadas en marcadores o preguntas genéricas.
+El CRM cancela con 409 `reply_superseded` una pregunta inicial ya contestada;
+Nea ya omite los conflictos sin reintentar ni encolar ese texto. Se conservan
+las variables de atención manual de WhatsApp 4 y todas las pausas individuales.
 
 1. En Ajustes → IA, confirma Claude activo con su modelo guardado.
 2. En Agente, revisa las instrucciones y el saludo. La plantilla

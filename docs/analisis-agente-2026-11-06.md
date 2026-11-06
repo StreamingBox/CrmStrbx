@@ -183,3 +183,13 @@ revisar que la evidencia sea comercial y pertinente.
 espera/saludo agrupado y reactivaciones; luego cola de pendientes, catálogo
 aprobado y validación de propuestas. Cada cambio del árbol debe actualizar el
 registro canónico, añadir casos positivos/negativos y probarse antes del despliegue.
+
+## Publicación aprobada
+
+Después de recibir el informe, el propietario solicita «Subelas a prod».
+La versión 1.10.75 implementa pagos, exclusiones, esperas, reactivaciones,
+saludo agrupado/horario, cola de pendientes y validación del aprendizaje.
+Las dos propuestas inseguras se rechazan; no se aprueban nuevos precios ni
+plantillas de catálogo a partir del historial. ChatGPT continúa manual si no
+existe su ficha aprobada. WhatsApp 4 y las conversaciones pausadas conservan
+sus restricciones. Las reglas efectivas están en el registro canónico.
