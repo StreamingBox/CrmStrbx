@@ -166,6 +166,21 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Tarifas comerciales y combos (1.10.79)
+
+Configura las tarifas de venta en **Ajustes → Plataformas y precios**. La tarifa
+COP y duración se resuelven en las respuestas rápidas y los combos del agente.
+La importación desde respuestas rápidas solo toma un precio y duración únicos;
+puede hacerse desde la pantalla o mediante `scripts/import-platform-prices.ts
+--apply` bundleado con esbuild y ejecutado dentro de `app`. No pisa tarifas
+existentes ni modifica precios/saldos de la API de ventas. Las condiciones de
+garantía se conservan únicamente donde ya estaban aprobadas en la plantilla.
+
+Esta versión requiere construir y recrear `app` y `agent` con el complemento
+`docker-compose.agent.yml`; `agent-db` y sus datos se conservan. La prueba de
+construcción del agente verifica que cada turno relea precios y que un fallo
+del CRM no reutilice tarifas antiguas. No hace llamadas al LLM ni envíos reales.
+
 Para una base MySQL externa que ofrezca certificados de una CA pública, agrega
 `ssl-mode=VERIFY_IDENTITY` a los parámetros de `DATABASE_URL` (con `?` si no
 hay parámetros, o `&` si ya existen). Runtime, migraciones, doctor y Drizzle

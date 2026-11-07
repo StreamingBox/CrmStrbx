@@ -32,6 +32,7 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  */
 export type BotLlm = { path: string; model: string } | null;
 export type BotQuickReply = { shortcut: string; body: string };
+export type BotPlatformPrice = { key: string; name: string; aliases: string[]; priceCop: number; durationDays: number; enabled: boolean };
 export type BotLearningRule = {
   triggerPhrases: string[];
   action: "handoff" | "quick_reply";
@@ -54,7 +55,8 @@ export function serializeBotProfile(
   kb: KbEntry[],
   llm: BotLlm = null,
   quickReplies: BotQuickReply[] = [],
-  learningRules: BotLearningRule[] = []
+  learningRules: BotLearningRule[] = [],
+  platformPrices: BotPlatformPrice[] = [],
 ) {
   const role = rolDe(profile.role);
   const learnedShortcuts = new Set(
@@ -62,6 +64,7 @@ export function serializeBotProfile(
       .filter((rule) => rule.action === "quick_reply" && rule.quickReplyShortcut)
       .map((rule) => normalizeQuickReplyShortcut(rule.quickReplyShortcut ?? "")),
   );
+  for (const platform of platformPrices) learnedShortcuts.add(platform.key);
   const savedInstructions = profile.instructions?.trim() ?? "";
   // El perfil puede llevar meses guardado en la BD. Incluir estas reglas al
   // serializar aplica los cambios comerciales sin exigir recargar el preset.
@@ -101,6 +104,7 @@ export function serializeBotProfile(
     // al prompt de IA ni consumen tokens en conversaciones.
     learningRules:
       role.clave === "asistente_comercial" ? learningRules.slice(0, 100) : [],
+    platformPrices: role.clave === "asistente_comercial" ? platformPrices : [],
     llm,
   };
 }

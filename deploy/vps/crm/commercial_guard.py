@@ -193,10 +193,83 @@ def _quick_replies(profile):
     ]
 
 
+def catalog_entries(value):
+    """Conserva identidad de productos inactivos para no cotizar combos parciales."""
+    if not isinstance(value, list):
+        return []
+    entries = {}
+    for row in value[:200]:
+        if not isinstance(row, dict):
+            continue
+        key, name = row.get("key"), row.get("name")
+        aliases = row.get("aliases")
+        if (not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", key)
+                or not isinstance(name, str) or not name.strip() or len(name) > 100
+                or not isinstance(aliases, list) or key in entries):
+            continue
+        entries[key] = {**row, "key": key, "name": name.strip(),
+                        "aliases": [alias for alias in aliases[:22] if isinstance(alias, str) and alias.strip()]}
+    return list(entries.values())
+
+
+def validated_prices(value):
+    """Solo importes COP y duraciones enteros aprobados, sin convertir texto libre."""
+    prices = {}
+    for row in catalog_entries(value):
+        amount, days = row.get("priceCop"), row.get("durationDays")
+        if (row.get("enabled", True) is not True or type(amount) is not int or not 1 <= amount <= 100_000_000
+                or type(days) is not int or not 1 <= days <= 3660):
+            continue
+        prices[row["key"]] = row
+    return prices
+
+
+def _prices(profile):
+    return validated_prices(getattr(profile, "platform_prices", []))
+
+
+def _catalog(profile=None):
+    catalog = dict(PLATFORM_CATALOG)
+    for row in catalog_entries(getattr(profile, "platform_prices", [])):
+        key = row["key"]
+        aliases = {_normalized(alias) for alias in [row["name"], key, *row["aliases"]]}
+        # Un atajo nuevo para una plataforma conocida sustituye su identidad
+        # fija; «Prime Video» no son dos productos por usar /amazon_video.
+        inherited_shortcuts = set()
+        for old_key, previous in list(catalog.items()):
+            if old_key != key and aliases.intersection(previous[0]):
+                aliases.update(previous[0])
+                aliases.update(PLATFORM_TYPOS.get(old_key, ()))
+                inherited_shortcuts.update(previous[1])
+                del catalog[old_key]
+        previous = catalog.get(key, ((), ()))
+        catalog[key] = (tuple(set(previous[0]) | aliases), tuple(set(previous[1]) | aliases | inherited_shortcuts))
+    return catalog
+
+
+def _platform_name(profile, key):
+    return _prices(profile).get(key, {}).get("name", PLATFORM_NAMES.get(key, key))
+
+
+def _combo_reply(profile, keys):
+    prices = _prices(profile)
+    if len(keys) < 2 or len(keys) > 10 or any(key not in prices or not _find_reply(profile, key) for key in keys):
+        return None
+    rows = [prices[key] for key in keys]
+    amount = format(sum(row["priceCop"] for row in rows), ",").replace(",", ".")
+    same_days = len({row["durationDays"] for row in rows}) == 1
+    names = " + ".join(row["name"] if same_days else f'{row["name"]} ({row["durationDays"]} días)' for row in rows)
+    duration = f' por {rows[0]["durationDays"]} días' if same_days else ""
+    return f"{names}: ${amount} COP{duration}."
+
+
 def _find_reply(profile, kind: str, text: str = ""):
     entries = _quick_replies(profile)
-    if kind in PLATFORM_CATALOG:
-        _, aliases = PLATFORM_CATALOG[kind]
+    catalog = _catalog(profile)
+    if kind in catalog:
+        if any(row["key"] == kind for row in catalog_entries(getattr(profile, "platform_prices", []))) and kind not in _prices(profile):
+            return None
+        _, aliases = catalog[kind]
         primary = [body for shortcut, body in entries if shortcut == kind]
         if primary:
             return primary[0].strip() if len(primary) == 1 else None
@@ -237,21 +310,25 @@ def _find_reply(profile, kind: str, text: str = ""):
     return candidates[0].strip() if len(candidates) == 1 else None
 
 
-def _platforms_in_text(text: str):
+def _platforms_in_text(text: str, profile=None):
     normalized = _normalized(text)
-    matches = []
-    for key, (aliases, _) in PLATFORM_CATALOG.items():
+    spans = []
+    for key, (aliases, _) in _catalog(profile).items():
         terms = (*aliases, *PLATFORM_TYPOS.get(key, ()))
-        if any(re.search(rf"\b{re.escape(alias)}\b", normalized) for alias in terms):
-            matches.append(key)
-    return matches
+        for alias in terms:
+            for match in re.finditer(rf"\b{re.escape(alias)}\b", normalized):
+                spans.append((match.start(), match.end(), key))
+    # «Netflix Internacional» no significa comprar también Netflix básico.
+    matches = [span for span in spans if not any(other[0] <= span[0] and other[1] >= span[1]
+               and other[1] - other[0] > span[1] - span[0] for other in spans)]
+    return list(dict.fromkeys(span[2] for span in sorted(matches)))
 
 
 def _last_commercial_step(profile, history):
     if not history:
         return None
     platform_replies = {
-        key: _find_reply(profile, key) for key in PLATFORM_CATALOG
+        key: _find_reply(profile, key) for key in _catalog(profile)
     }
     process_reply = _find_reply(profile, "proceso")
     payment_replies = [
@@ -272,16 +349,16 @@ def _last_commercial_step(profile, history):
     return None
 
 
-def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
+def _last_quoted_platforms(profile, history):
     """Detecta una cotización ya enviada como último paso comercial del chat."""
     if not history:
-        return False
+        return set()
     payment_replies = {
         reply for reply in (_find_reply(profile, "nequi"), _find_reply(profile, "pago"))
         if reply
     }
     platform_replies = {
-        key: _find_reply(profile, key) for key in PLATFORM_CATALOG
+        key: _find_reply(profile, key) for key in _catalog(profile)
     }
     for item in reversed(history):
         if _history_value(item, "role") != "assistant":
@@ -290,20 +367,27 @@ def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
         if any(
             _same_message(content, reply) for reply in payment_replies
         ):
-            return False
+            return set()
         matching_platforms = _quoted_platforms(profile, content, platform_replies)
         if matching_platforms:
-            return platform in matching_platforms
-    return False
+            return matching_platforms
+    return set()
+
+
+def _last_offer_is_for_platform(profile, history, platform: str) -> bool:
+    return platform in _last_quoted_platforms(profile, history)
 
 
 def _quoted_platforms(profile, content: str, platform_replies=None):
-    replies = platform_replies or {key: _find_reply(profile, key) for key in PLATFORM_CATALOG}
+    replies = platform_replies or {key: _find_reply(profile, key) for key in _catalog(profile)}
     normalized = _normalized(content)
+    combo_keys = _platforms_in_text(content, profile)
+    if len(combo_keys) > 1 and _same_message(content, _combo_reply(profile, combo_keys)):
+        return set(combo_keys)
     return {
         key for key, reply in replies.items() if reply and (
             _same_message(content, reply)
-            or re.search(rf"(?:^| ){re.escape(_normalized(PLATFORM_NAMES[key] + ' ' + reply))}(?: |$)", normalized)
+            or re.search(rf"(?:^| ){re.escape(_normalized(_platform_name(profile, key) + ' ' + reply))}(?: |$)", normalized)
         )
     }
 
@@ -433,7 +517,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (payment_reply, True)
         return (None, True)
 
-    platforms = _platforms_in_text(normalized_text)
+    platforms = _platforms_in_text(normalized_text, profile)
     new_platform = any(not _last_offer_is_for_platform(profile, history, key) for key in platforms)
     if commercial_step == "platform" and _shows_interest(normalized_text) and not new_platform:
         process_reply = _find_reply(profile, "proceso")
@@ -450,9 +534,24 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     platform_was_requested = "plataforma" in _normalized(last) and any(
         word in _normalized(last) for word in ("interes", "buscas", "buscando")
     )
+    if re.search(r"\bcombos?\b", normalized_text) and len(platforms) < 2:
+        reply = _find_reply(profile, "combos")
+        if reply and _same_message(last, reply):
+            return (None, False)
+        return (reply, reply is None)
     if platforms:
-        if len(platforms) > 3:
+        if len(platforms) > 10:
             return (None, True)
+        if len(platforms) > 1:
+            reply = _combo_reply(profile, platforms)
+            if reply is None:
+                return (None, True)
+            if _last_quoted_platforms(profile, history) == set(platforms):
+                return (None, False)
+            return (reply, False)
+        aliases = _catalog(profile)[platforms[0]][0]
+        if "+" in text or any(re.search(rf"\b{re.escape(alias)}\b\s+(?:y|mas|con)\s+\S+", normalized_text) for alias in aliases):
+            return (None, True)  # Otra plataforma solicitada no pudo identificarse.
         requested = [key for key in platforms if not _last_offer_is_for_platform(profile, history, key)]
         if not requested:
             return (None, False)
@@ -461,12 +560,6 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (None, True)
         if len(platforms) == 1:
             return (replies[0][1], False)
-        # Solo concatena plantillas aprobadas: no calcula descuentos ni inventa condiciones.
-        return ("\n\n".join(PLATFORM_NAMES[key] + ":\n" + reply for key, reply in replies), False)
-
-    if re.search(r"\bcombos?\b", normalized_text):
-        reply = _find_reply(profile, "combos")
-        return (reply, reply is None)
 
     if commercial_step == "platform":
         return (None, True)

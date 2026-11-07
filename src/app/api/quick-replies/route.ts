@@ -4,6 +4,7 @@ import { apiError, parseBody, withAuth } from "@/lib/api";
 import { newId } from "@/lib/db/ids";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
+import { prepareLinkedReply, resolveQuickReplyPrices, PlatformPriceError } from "@/server/platform-prices/service";
 import {
   isValidQuickReplyShortcut,
   normalizeQuickReplyShortcut,
@@ -29,7 +30,7 @@ export const GET = withAuth(async (session) => {
     .where(scoped(schema.quickReply.organizationId, session.organizationId))
     .orderBy(asc(schema.quickReply.shortcut));
 
-  return Response.json({ quickReplies: rows });
+  return Response.json({ quickReplies: await resolveQuickReplyPrices(session.organizationId, rows) }, { headers: { "cache-control": "no-store" } });
 });
 
 export const POST = withAuth(async (session, req: Request) => {
@@ -62,11 +63,17 @@ export const POST = withAuth(async (session, req: Request) => {
   }
 
   const now = new Date();
+  let templateBody: string;
+  try { templateBody = await prepareLinkedReply(session.organizationId, shortcut, parsed.data.body); }
+  catch (error) {
+    if (error instanceof PlatformPriceError) return apiError(422, "price_template", error.message);
+    throw error;
+  }
   const quickReply = {
     id: newId("quickReply"),
     organizationId: session.organizationId,
     shortcut,
-    body: parsed.data.body,
+    body: templateBody,
     createdAt: now,
     updatedAt: now,
   };

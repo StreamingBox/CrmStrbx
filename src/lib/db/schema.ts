@@ -1006,6 +1006,19 @@ export const tiktokCredentials = mysqlTable(
   ]
 );
 
+export const commercialPlatform = mysqlTable("commercial_platform", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  shortcut: varchar("shortcut", { length: 40 }).notNull(),
+  aliases: jsonb("aliases").$type<string[]>().notNull(),
+  priceCop: integer("price_cop").notNull(),
+  durationDays: integer("duration_days").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [uniqueIndex("commercial_platform_org_shortcut_uq").on(t.organizationId, t.shortcut)]);
+
 export const agentProfile = mysqlTable(
   "agent_profile",
   {

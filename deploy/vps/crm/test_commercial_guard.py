@@ -167,13 +167,18 @@ class CommercialGuardTest(unittest.TestCase):
         )
 
     def test_multiple_platforms_use_only_approved_templates_and_keep_the_flow(self):
+        self.profile.platform_prices = [
+            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30},
+            {"key": "prime", "name": "Prime Video", "aliases": ["amazon", "prime video"], "priceCop": 9000, "durationDays": 30},
+            {"key": "disney", "name": "Disney", "aliases": ["disney"], "priceCop": 12000, "durationDays": 30},
+        ]
         self.profile.quick_replies.extend([
             {"shortcut": "prime", "body": "Prime Video por 30 días: $9.000."},
             {"shortcut": "disney", "body": "Disney por 30 días: $12.000."},
         ])
         answer, handoff = procedural_only_reply(self.profile, "Amazon y Netflix", [], True, [])
         self.assertFalse(handoff)
-        self.assertEqual(answer, "Netflix:\nNetflix mensual: $10.800.\n\nPrime Video:\nPrime Video por 30 días: $9.000.")
+        self.assertEqual(answer, "Prime Video + Netflix: $24.000 COP por 30 días.")
         history = [{"role": "assistant", "content": "¡Buenos días! " + answer}]
         self.assertEqual(procedural_only_reply(self.profile, "Amazon y Netflix", [], True, history), (None, False))
         self.assertEqual(procedural_only_reply(self.profile, "Okay perfecto", [], True, history), ("Proceso de compra.", False))
@@ -182,16 +187,45 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertEqual(procedural_only_reply(self.profile, "Netflix y Spotify", [], True, []), (None, True))
         three, handoff = procedural_only_reply(self.profile, "Netflix, Disney y Amazon", [], True, [])
         self.assertFalse(handoff)
-        self.assertEqual(three.count("Netflix mensual: $10.800."), 1)
-        self.assertEqual(three.count("Disney por 30 días: $12.000."), 1)
-        self.assertEqual(three.count("Prime Video por 30 días: $9.000."), 1)
-        self.assertNotIn("total", three.lower())
+        self.assertEqual(three, "Netflix + Disney + Prime Video: $36.000 COP por 30 días.")
         self.assertEqual(procedural_only_reply(self.profile, "Netflix, Disney, Amazon y HBO", [], True, []), (None, True))
 
     def test_new_platform_interest_is_not_mistaken_for_accepting_the_previous_offer(self):
         self.profile.quick_replies.append({"shortcut": "disney", "body": "Disney por 30 días: $12.000."})
         history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         self.assertEqual(procedural_only_reply(self.profile, "Me interesa Disney", [], True, history), ("Disney por 30 días: $12.000.", False))
+
+    def test_combo_uses_current_integer_prices_and_new_platform_aliases(self):
+        self.profile.platform_prices = [
+            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30},
+            {"key": "nuevo", "name": "Servicio Nuevo", "aliases": ["servicio nuevo", "novedad"], "priceCop": 9000, "durationDays": 30},
+        ]
+        self.profile.quick_replies.append({"shortcut": "nuevo", "body": "Servicio Nuevo: $9.000 por 30 días."})
+        answer = procedural_only_reply(self.profile, "Netflix + novedad", [], True, [])
+        self.assertEqual(answer, ("Netflix + Servicio Nuevo: $24.000 COP por 30 días.", False))
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix + novedad", [], True, history), answer)
+        self.profile.platform_prices[1]["priceCop"] = 10000
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y novedad", [], True, [])[0], "Netflix + Servicio Nuevo: $25.000 COP por 30 días.")
+        self.profile.platform_prices[1]["durationDays"] = 60
+        self.assertIn("Netflix (30 días) + Servicio Nuevo (60 días)", procedural_only_reply(self.profile, "Netflix y novedad", [], True, [])[0])
+        self.assertEqual(procedural_only_reply(self.profile, "Ya no tengo acceso a Netflix y novedad", [], True, []), (None, True))
+        self.profile.platform_prices[1]["priceCop"] = True
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y Servicio Nuevo", [], True, []), (None, True))
+        self.profile.platform_prices[1]["priceCop"] = 10000
+        self.profile.platform_prices[1]["enabled"] = False
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y Servicio Nuevo", [], True, []), (None, True))
+
+    def test_longer_platform_alias_does_not_quote_two_products(self):
+        self.profile.platform_prices = [{"key": "internacional", "name": "Netflix Internacional", "aliases": ["netflix internacional"], "priceCop": 18000, "durationDays": 30}]
+        self.profile.quick_replies.append({"shortcut": "internacional", "body": "Netflix Internacional por $18.000, 30 días."})
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix internacional", [], True, []), ("Netflix Internacional por $18.000, 30 días.", False))
+
+    def test_custom_shortcut_for_known_platform_is_not_a_second_product(self):
+        self.profile.platform_prices = [{"key": "amazon_video", "name": "Prime Video", "aliases": ["prime video"], "priceCop": 9000, "durationDays": 30}]
+        self.profile.quick_replies.append({"shortcut": "amazon_video", "body": "Prime Video por $9.000, 30 días."})
+        for query in ["Prime Video", "Amazon", "Prime"]:
+            self.assertEqual(procedural_only_reply(self.profile, query, [], True, []), ("Prime Video por $9.000, 30 días.", False))
 
     def test_recent_support_and_existing_customer_examples_never_receive_prices(self):
         for text in ["Mi pantalla se encuentra bloqueada", "Sigo teniendo problemas con la pantalla", "Tengo un probemos con mi cuenta", "Te compré una pantalla de Prime Video", "Quiero comprar Netflix para revender", "Soy revendedora quiero comprar Netflix", "Tu vendes cuentas para revender", "Para cancelar el mes", "Quiero renovar Netflix", "En el anuncio decía 7mil para Netflix"]:

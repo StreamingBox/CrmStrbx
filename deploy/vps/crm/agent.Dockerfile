@@ -2,14 +2,15 @@ FROM ghcr.io/kevinrivm/nea-agent:2.0.2@sha256:afff9ca086c6acd01e7689f46137bfbc89
 USER root
 COPY commercial_chassis.py /app/app/commercial_chassis.py
 COPY commercial_guard.py /app/app/commercial_guard.py
-COPY patch_agent.py test_agent_chassis.py test_commercial_guard.py /tmp/strbx-agent-build/
+COPY patch_agent.py test_agent_chassis.py test_commercial_guard.py test_platform_profile.py /tmp/strbx-agent-build/
 ARG RUN_AGENT_TESTS=true
 RUN if [ "$RUN_AGENT_TESTS" = "true" ]; then \
       PYTHONPATH=/app/app python /tmp/strbx-agent-build/test_agent_chassis.py \
       && PYTHONPATH=/app/app python /tmp/strbx-agent-build/test_commercial_guard.py; \
     fi \
     && python /tmp/strbx-agent-build/patch_agent.py \
+    && if [ "$RUN_AGENT_TESTS" = "true" ]; then PYTHONPATH=/app python /tmp/strbx-agent-build/test_platform_profile.py; fi \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
-ENV NEA_VERSION=2.0.2-strbx-commercial.7 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
+ENV NEA_VERSION=2.0.2-strbx-commercial.8 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
 USER 10001:10001

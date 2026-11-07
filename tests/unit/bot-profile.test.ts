@@ -116,6 +116,7 @@ describe("serializeBotProfile", () => {
       resources: [],
       quickReplies: [],
       learningRules: [],
+      platformPrices: [],
       llm: null,
     });
   });

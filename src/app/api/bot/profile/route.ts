@@ -5,6 +5,7 @@ import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { serializeBotProfile, type BotLlm } from "@/server/bot/profile";
 import { resolveAiProvider } from "@/lib/ai/provider";
 import { approvedConversationLearningRules } from "@/server/conversation-learning/service";
+import { listPlatformPrices, resolveQuickReplyPrices } from "@/server/platform-prices/service";
 
 export const dynamic = "force-dynamic";
 
@@ -55,5 +56,11 @@ export async function GET(req: Request) {
   const llm: BotLlm = ia.ok && ia.provider.model ? { path: "/api/bot/llm", model: ia.provider.model } : null;
   const learningRules = await approvedConversationLearningRules(organizationId);
 
-  return Response.json(serializeBotProfile(profile, kb, llm, quickReplies, learningRules));
+  const platforms = await listPlatformPrices(organizationId);
+  const platformPrices = platforms.map((platform) => ({
+    key: platform.shortcut, name: platform.name, aliases: platform.aliases,
+    priceCop: platform.priceCop, durationDays: platform.durationDays, enabled: platform.enabled,
+  }));
+  return Response.json(serializeBotProfile(profile, kb, llm,
+    await resolveQuickReplyPrices(organizationId, quickReplies, platforms), learningRules, platformPrices), { headers: { "cache-control": "no-store" } });
 }

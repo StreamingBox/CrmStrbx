@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.75` y configuración operativa vigente
-**Última actualización:** 2026-11-06
+**Estado:** reglas implementadas, versión `1.10.79` y configuración operativa vigente
+**Última actualización:** 2026-11-07
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
@@ -18,6 +18,13 @@ Las reglas se evalúan en este orden. Una regla anterior tiene prioridad sobre
 las posteriores.
 
 ### 1. Condiciones generales del CRM
+
+- El 2026-11-07 el propietario solicita y confirma activar IA en los chats de
+  WhatsApp 4. Se retiran su ID y teléfono del modo manual y se activa su
+  reconexión. El agente global ya estaba encendido. No había despachos pendientes;
+  la sesión se verificó autenticada/lista. Aplican las excepciones de soporte,
+  atención humana, revendedores y contactos personales. Una restricción futura
+  vuelve a tener prioridad.
 
 - El 2026-11-06 el propietario aprueba publicar las mejoras de
   [la revisión del día](analisis-agente-2026-11-06.md). Se incorporan las ramas
@@ -288,12 +295,25 @@ las posteriores.
 - «Chat gpt» y «GPT Plus» se reconocen como alias de ChatGPT, pero solo pueden
   responder con una ficha única aprobada `/chatgpt`; si falta, siguen manuales.
 - Cuando el cliente nombra una plataforma del catálogo, se envía el texto de su
-  respuesta rápida configurada. Los precios y condiciones salen de esa plantilla.
-- Si pide dos o tres plataformas concretas y todas tienen una plantilla única,
-  se envía un solo mensaje con el nombre de cada plataforma y su texto aprobado.
-  Por ejemplo, «Amazon y Netflix» usa `/prime` y `/netflix`. No se suma un precio
-  especial, no se calcula descuento y no se repiten ofertas ya enviadas.
-  Si falta una plantilla o pide más de tres plataformas, se entrega al dueño.
+  respuesta rápida configurada. Desde 1.10.79, las plataformas vinculadas toman
+  tarifa y duración de **Ajustes → Plataformas y precios** mediante `{{precio}}`
+  y `{{dias}}`; `{{plataforma}}` es opcional. El resto del texto conserva las
+  condiciones aprobadas. Nuevas plataformas y alias se agregan en esa sección;
+  desactivarlas impide ofrecerlas y usarlas en combos.
+- Si pide dos a diez plataformas concretas con tarifa vigente y respuesta
+  aprobada, se suman los valores enteros COP del catálogo, sin descuentos.
+  «Netflix + Prime Video» responde **«Netflix + Prime Video: $24.000 COP por
+  30 días.»** con las tarifas actuales de 15.000 y 9.000. Si difieren las
+  duraciones se indica la de cada producto. Una combinación nueva incluye
+  todos los productos solicitados, incluso alguno cotizado anteriormente;
+  repetir la misma combinación guarda silencio.
+- Ante tarifa ausente, producto inactivo, datos inválidos o más de diez
+  plataformas, no se envía una suma parcial y se entrega al dueño. Soporte y
+  revendedores se evalúan antes. No se toman precios del historial ni del modelo.
+- El agente comercial consulta el perfil y catálogo antes de cada turno;
+  si el CRM no responde, no reutiliza tarifas ni respuestas rápidas cacheadas.
+  La importación explícita solo toma un precio y duración inequívocos de
+  respuestas rápidas aprobadas, conserva condiciones y no pisa tarifas existentes.
 - Si ya se envió la respuesta rápida de una plataforma y el cliente vuelve a
   mencionarla antes de avanzar a otra etapa comercial, no se repite el mismo
   precio y condiciones. El bot guarda silencio sin pausar la IA; una respuesta
@@ -332,8 +352,12 @@ las posteriores.
 ### 9. Ambigüedad y mensajes fuera del flujo
 
 - Una pregunta explícita por «combos», sin varias plataformas concretas,
-  puede usar el atajo `/combos` existente. Si no hay uno único, guarda silencio
-  y escala. No calcula descuentos ni genera tarifas combinadas.
+  usa el atajo `/combos` existente con hasta tres ejemplos de pares calculados
+  desde las tarifas activas. Prioriza Netflix, Prime Video y Disney cuando
+  están configuradas; permite combinaciones de otras plataformas del catálogo.
+  Los ejemplos también aparecen al usar /combos manualmente y no se duplican
+  al editar su texto. Si no hay un atajo único, guarda silencio y escala.
+  Al indicar las plataformas aplica la suma del catálogo descrita arriba.
 - Si el cliente responde algo distinto a una plataforma después de que se le
   preguntó qué le interesa, el agente no improvisa ni manda precios.
 - Una respuesta no reconocida permite que el dueño intervenga o que el cliente
@@ -397,6 +421,10 @@ qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar
 márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
+
+Cambios del 2026-11-07, versión `1.10.79`: catálogo editable de tarifas COP,
+duración y alias; respuestas rápidas con valores centrales, suma determinista
+de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|

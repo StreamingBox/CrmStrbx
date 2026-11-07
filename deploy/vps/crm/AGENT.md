@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.7` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.8` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
@@ -59,7 +59,8 @@ El registro canónico de reglas y ejemplos está en
 Toda modificación del árbol debe actualizar ese documento en el mismo cambio.
 
 Con la guía comercial cargada, el agente comercial usa las respuestas rápidas
-que ya están guardadas en **Ajustes → Respuestas rápidas**. El perfil del agente
+que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
+**Ajustes → Plataformas y precios**. El perfil del agente
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
@@ -72,9 +73,11 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
    guarda silencio y no repite el precio. También reconoce errores
    frecuentes como «neflix» por Netflix. Si falta una plantilla única para esa
    plataforma, no responde y pasa el chat al dueño.
-   Si pide dos o tres plataformas con plantillas aprobadas, reúne sus textos
-   en un solo mensaje identificado por plataforma; no calcula descuentos ni
-   repite ofertas. «Amazon» se reconoce como Prime Video.
+   Con 1.10.79, Ajustes → Plataformas y precios centraliza tarifa COP,
+   duración, alias y atajo. Las respuestas usan `{{precio}}` y `{{dias}}`.
+   Si pide dos a diez plataformas con tarifa y plantilla aprobadas, suma sus
+   valores enteros sin descuentos implícitos. Netflix 15.000 + Prime 9.000
+   responde 24.000 por 30 días. No emite sumas parciales si faltan datos.
 3. Un error de acceso o funcionamiento se reconoce como soporte: no manda una
    oferta ni precio y pasa el chat al dueño en silencio. Incluye reportes como
    «se salió Disney otra vez», «se volvió a salir», «Disney se cayó»,
@@ -98,8 +101,9 @@ En producción el flujo se habilita para conversaciones individuales de todas
 las líneas conectadas. Respeta el interruptor global y el de cada chat; una
 conversación pausada por atención humana requiere que el dueño reactive su IA.
 Una respuesta de plataforma no reconocida queda en silencio una vez para
-permitir una corrección. Los atajos se releen con el perfil del agente; los cambios pueden tardar
-hasta cinco minutos. El flujo determinista no hace llamadas pagadas al modelo.
+permitir una corrección. En el rol comercial, el perfil y las tarifas se releen
+antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas.
+El flujo determinista no hace llamadas pagadas al modelo.
 
 La revisión `1.10.68` incorpora las variantes reales y comprobaciones descritas
 en [el análisis del 2 de noviembre](../../../docs/analisis-agente-2026-11-02.md).
@@ -167,7 +171,8 @@ rápidas nunca se añaden al prompt.
 
 La guía viaja en el conocimiento de cada turno, sin entrenar pesos del modelo.
 Editar el archivo original en el PC no modifica por sí solo la copia de la VPS:
-hay que repetir la importación. Nea relee el perfil cada cinco minutos; reiniciar
+hay que repetir la importación. El rol comercial relee el perfil cada turno;
+los demás roles conservan su caché. Reiniciar
 solo `agent` después de importar fuerza la lectura inmediata de la guía nueva.
 
 ## Operación

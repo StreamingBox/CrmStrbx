@@ -14,6 +14,7 @@ type QuickReplyDto = {
   id: string;
   shortcut: string;
   body: string;
+  templateBody?: string;
 };
 
 export function QuickRepliesClient() {
@@ -51,7 +52,7 @@ export function QuickRepliesClient() {
   function beginEdit(item: QuickReplyDto) {
     setEditing(item);
     setShortcut(item.shortcut);
-    setBody(item.body);
+    setBody(item.templateBody ?? item.body);
     setNotice(null);
     setError(null);
   }
@@ -161,6 +162,7 @@ export function QuickRepliesClient() {
 
             <div className="space-y-1.5">
               <Label htmlFor="quick-reply-body">Texto de respuesta</Label>
+                <p className="text-xs text-muted-foreground">Las plataformas vinculadas usan {"{{precio}}"}, {"{{dias}}"} y {"{{plataforma}}"}; /combos admite {"{{combos}}"} para los ejemplos calculados. Cambia las tarifas en <a href="/settings/platform-prices" className="underline">Plataformas y precios</a>.</p>
               <Textarea
                 id="quick-reply-body"
                 value={body}

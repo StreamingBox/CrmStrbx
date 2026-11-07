@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.79 — Tarifas centralizadas y combos
+
+- Ajustes → Plataformas y precios permite agregar, editar y desactivar tarifas COP y duraciones, con alias y respuesta rápida vinculada.
+- Las respuestas rápidas resuelven precio y duración desde ese catálogo; las condiciones aprobadas se conservan.
+- El agente suma dos a diez plataformas sin descuentos implícitos, reconoce plataformas nuevas y evita repetir el mismo combo. Consulta las tarifas en cada turno y guarda silencio si no puede verificarlas.
+- Soporte, pagos, revendedores, pausas humanas y restricciones de línea conservan prioridad.
+
 ## 1.10.78 — Corrección de la acción masiva de pendientes
 
 - «Marcar todos» envía el discriminador `snapshot` que espera la API; evita el error de validación y permite cerrar el lote actual tras confirmar.

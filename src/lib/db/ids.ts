@@ -19,6 +19,7 @@ const prefixes = {
   kbEntry: "kb",
   template: "tpl",
   quickReply: "qr",
+  commercialPlatform: "plat",
   testRun: "run",
   testCase: "case",
   mediaAsset: "ma",

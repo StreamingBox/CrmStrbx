@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
+import { listPlatformPrices, prepareLinkedReply, PlatformPriceError } from "@/server/platform-prices/service";
 import {
   isValidQuickReplyShortcut,
   normalizeQuickReplyShortcut,
@@ -37,11 +38,20 @@ export const PUT = withAuth(async (session, req: Request, ctx: Params) => {
     eq(schema.quickReply.id, id)
   );
   const current = await db
-    .select({ id: schema.quickReply.id })
+    .select({ id: schema.quickReply.id, shortcut: schema.quickReply.shortcut })
     .from(schema.quickReply)
     .where(ownScope)
     .limit(1);
   if (!current[0]) return apiError(404, "not_found", "Respuesta rápida no encontrada");
+  if (shortcut !== current[0].shortcut && (await listPlatformPrices(session.organizationId)).some((platform) => platform.shortcut === current[0]?.shortcut)) {
+    return apiError(409, "platform_linked", "El atajo está vinculado a una plataforma; edita su texto o su tarifa en Plataformas y precios");
+  }
+  let templateBody: string;
+  try { templateBody = await prepareLinkedReply(session.organizationId, shortcut, parsed.data.body); }
+  catch (error) {
+    if (error instanceof PlatformPriceError) return apiError(422, "price_template", error.message);
+    throw error;
+  }
 
   const conflict = await db
     .select({ id: schema.quickReply.id })
@@ -63,7 +73,7 @@ export const PUT = withAuth(async (session, req: Request, ctx: Params) => {
   try {
     await db
       .update(schema.quickReply)
-      .set({ shortcut, body: parsed.data.body, updatedAt })
+      .set({ shortcut, body: templateBody, updatedAt })
       .where(ownScope);
   } catch (err) {
     if (isDuplicateKeyError(err)) {
@@ -72,7 +82,7 @@ export const PUT = withAuth(async (session, req: Request, ctx: Params) => {
     throw err;
   }
 
-  return Response.json({ quickReply: { id, shortcut, body: parsed.data.body, updatedAt } });
+  return Response.json({ quickReply: { id, shortcut, body: templateBody, updatedAt } });
 });
 
 export const DELETE = withAuth(async (session, _req: Request, ctx: Params) => {
@@ -84,11 +94,14 @@ export const DELETE = withAuth(async (session, _req: Request, ctx: Params) => {
     eq(schema.quickReply.id, id)
   );
   const existing = await db
-    .select({ id: schema.quickReply.id })
+    .select({ id: schema.quickReply.id, shortcut: schema.quickReply.shortcut })
     .from(schema.quickReply)
     .where(ownScope)
     .limit(1);
   if (!existing[0]) return apiError(404, "not_found", "Respuesta rápida no encontrada");
+  if ((await listPlatformPrices(session.organizationId)).some((platform) => platform.shortcut === existing[0]?.shortcut && platform.enabled)) {
+    return apiError(409, "platform_linked", "Desactiva primero la plataforma en Plataformas y precios");
+  }
 
   await db.delete(schema.quickReply).where(ownScope);
   return Response.json({ ok: true });

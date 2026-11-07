@@ -122,9 +122,11 @@ export function Composer({
     };
   }, []);
 
+  const quickReplyMenuOpen = activeCommand !== null;
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/quick-replies")
+    setQuickReplies([]);
+    fetch("/api/quick-replies", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : { quickReplies: [] }))
       .then((data: { quickReplies?: QuickReply[] }) => {
         if (!cancelled) setQuickReplies(data.quickReplies ?? []);
@@ -133,7 +135,7 @@ export function Composer({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [quickReplyMenuOpen]);
 
   function updateActiveCommand(value: string, cursor: number) {
     const match = matchQuickReplyCommand(value, cursor);
