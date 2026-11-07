@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { pendingWaitLabel, type PendingAttentionItem } from "@/lib/pending-attention";
 
 type Page = { items: PendingAttentionItem[]; total: number; page: number; pages: number };
+type MarkScope = "selected" | "snapshot";
 const REASONS = [
   { id: "codigo", title: "Códigos pendientes", icon: KeyRound },
   { id: "soporte", title: "Soporte", icon: Headset },
@@ -63,12 +64,12 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
     return next;
   });
 
-  const markAttended = async (scope: "selected" | "all_pending") => {
+  const markAttended = async (scope: MarkScope) => {
     if (scope === "selected" && selected.size === 0) return;
     setMarking(true); setActionError(null); setActionMessage(null);
     try {
       let snapshots: Array<{ conversationId: string; latestInboundMessageId: string }>;
-      if (scope === "all_pending") {
+      if (scope === "snapshot") {
         const snapshotResponse = await fetch("/api/conversations/pending-attention?snapshot=1", { cache: "no-store" });
         if (!snapshotResponse.ok) throw new Error("No se pudo preparar la lista actual de pendientes.");
         const snapshot = await snapshotResponse.json() as { total?: number; items?: Array<{ conversationId: string; latestInboundMessageId: string }> };
@@ -132,7 +133,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
               {marking ? <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="mr-1.5 h-3.5 w-3.5" />}
               Marcar seleccionados ({selected.size})
             </Button>
-            <Button size="sm" variant="outline" disabled={!data.total || marking} onClick={() => void markAttended("all_pending")}>
+            <Button size="sm" variant="outline" disabled={!data.total || marking} onClick={() => void markAttended("snapshot")}>
               Marcar todos ({data.total})
             </Button>
           </div>

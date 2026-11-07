@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.10.78 — Corrección de la acción masiva de pendientes
+
+- «Marcar todos» envía el discriminador `snapshot` que espera la API; evita el error de validación y permite cerrar el lote actual tras confirmar.
+
 ## 1.10.77 — Organización y atención masiva de pendientes
 
 - La bandeja agrupa por códigos, soporte y conversaciones por responder, manteniendo la prioridad y paginación.
