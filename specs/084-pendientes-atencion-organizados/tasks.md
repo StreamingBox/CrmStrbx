@@ -13,5 +13,6 @@
 - [x] Review migration, tenant-scoped query and UI/API behavior in code; type,
   lint and production build gates are run before deploy. No automated tests are
   added or run.
-- [ ] Bump release version, document changelog and commit migration, code and
-  spec together before publishing to Git and VPS.
+- [x] Bump release to `1.10.77`; commit `90052e9` published to `strbx/main` and
+  `strbx/feat/daily-conversation-learning`. VPS health reports `1.10.77` with
+  verified commit `90052e9`; migration `0018` applied at startup.
