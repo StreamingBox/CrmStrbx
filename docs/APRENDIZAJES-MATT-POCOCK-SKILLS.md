@@ -11,6 +11,28 @@ Las recomendaciones de aplicación están separadas de lo que el repositorio
 externo describe. Guardar este análisis no instala sus skills ni modifica el
 comportamiento del bot comercial.
 
+## Cuándo consultar esta guía
+
+[AGENTS.md](../AGENTS.md) enlaza este índice para que la elección de prácticas
+quede registrada en el repositorio y pueda retomarse en otras conversaciones.
+El tipo de tarea determina qué secciones consultar:
+
+| Caso de la tarea | Secciones | Qué aplicar |
+|---|---|---|
+| Error, respuesta equivocada o mensajes ausentes | 2.1, 2.3 y 5 | Reproducir el síntoma exacto y comprobar la corrección con el mismo caso |
+| Lentitud, demora de sincronización o consumo de RAM | 2.2 | Medir el tramo o proceso responsable antes de elegir una optimización |
+| Nueva función o cambio que cruza varias capas | 2.4 y 2.7 | Entregar un recorrido completo y contrastarlo con el pedido |
+| Refactorización o diseño de interfaces | 2.5 | Concentrar reglas y verificar el comportamiento a través de interfaces pequeñas |
+| Términos ambiguos como cuenta, línea, sesión, soporte o código | 2.6 | Precisar el concepto del negocio y usarlo consistentemente |
+| Publicación o revisión de un cambio | 2.7 y 2.8 | Revisar intención, calidad, evidencia, versión y alcance de la entrega |
+| Documentación o continuación de trabajo anterior | 2.9 y 2.10 | Consultar referencias canónicas y registrar estado real, decisiones y pendientes |
+| Cierre de un incidente o fallo repetido del proceso | 2.10 | Proponer una comprobación o mejora concreta que evite repetirlo |
+
+Usar una práctica de esta tabla consiste en adaptar el método a la tarea
+actual. Las propuestas de desarrollo de la sección 3 requieren formar parte
+del alcance autorizado antes de implementarse. Para modificar respuestas del
+bot se consulta además el [árbol de decisiones](ARBOL-DECISIONES-CONVERSACIONES.md).
+
 ## 1. Qué se revisó
 
 Se clonó una copia de lectura y se inventariaron los **39 archivos SKILL.md**:

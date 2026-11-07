@@ -17,6 +17,18 @@ repositorio; no depende de herramientas de asistentes.
 - **Español** en código, comentarios, UI y documentación.
 - La autoridad máxima es `.specify/memory/constitution.md`; ante un conflicto, gana la constitución.
 
+## Referencia de ingeniería según la tarea
+
+- Al diagnosticar fallos o lentitud, preparar pruebas, diseñar o refactorizar
+  módulos, aclarar conceptos del negocio, mantener documentación/continuidad o
+  verificar una entrega, consulta primero el índice «Cuándo consultar esta guía»
+  de [Aprendizajes de mattpocock/skills](docs/APRENDIZAJES-MATT-POCOCK-SKILLS.md).
+  Lee las secciones que correspondan al problema antes de decidir el enfoque.
+- Aplica esas prácticas dentro del alcance autorizado. Las instrucciones del
+  usuario, la constitución y las reglas de este repositorio prevalecen. Las
+  propuestas de mejora del documento se implementan cuando formen parte de la
+  tarea; las reglas comerciales siguen su registro canónico indicado abajo.
+
 ## Registro obligatorio del árbol de decisiones
 
 - El registro canónico de las reglas que gobiernan las conversaciones es
