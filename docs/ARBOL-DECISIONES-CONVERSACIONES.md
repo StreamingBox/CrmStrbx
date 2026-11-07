@@ -385,8 +385,11 @@ las posteriores.
 La Bandeja muestra una cola de pendientes de los últimos 30 días, 20 por página,
 con motivo, fecha, espera y acceso al chat. Prioriza códigos y soportes; excluye
 grupos, pruebas, revendedores, personales, agradecimientos aislados y casos ya
-respondidos. Un aviso de ausencia no resuelve una solicitud. La cola solo
-informa al operador: no envía respuestas, no cambia etiquetas ni levanta pausas.
+respondidos. Un aviso de ausencia no resuelve una solicitud. Los pendientes se
+agrupan por códigos, soporte y conversaciones por responder. El operador puede
+marcar una selección o toda la cola como atendida; la marca solo cubre el mensaje
+entrante actual. Un mensaje nuevo vuelve a aparecer. Esta acción no envía
+respuestas, no cambia etiquetas, etapas ni pausas del agente.
 
 Cada cambio del árbol debe añadir una entrada al historial y actualizar la
 regla correspondiente arriba. La entrada debe indicar fecha, versión o commit,
@@ -397,6 +400,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-06 | `1.10.77` | La cola de pendientes se organiza por motivo y permite marcar seleccionados entre páginas o cerrar todos los pendientes actuales. La marca queda asociada al mensaje entrante exacto; nuevos mensajes reaparecen. Es una acción manual de organización, no modifica las reglas automáticas del agente. |
 | 2026-11-06 | `1.10.75` | Mejoras aprobadas tras la revisión del día: pagos por llave/giro/depósito con contexto, silencio ante espera, exclusiones de plataformas, reactivaciones manuales, saludo horario y cancelación de preguntas obsoletas. Cola de pendientes paginada y validación estricta de aprendizaje; WhatsApp 4 conserva atención manual. |
 | 2026-11-05 | `1.10.74` (configuración, posterior) | El propietario confirma fin de la restricción y pide volver a vincular WhatsApp 4. Se habilita el QR manual conservando automatizaciones pausadas, auto_connect desactivado y revisión de tareas antiguas. |
 | 2026-11-05 | `1.10.74` (configuración) | Nueva restricción de WhatsApp 4: suspensión por ID y teléfono sin caducidad, automatizaciones excluidas y recordatorios a revisión. La auditoría registra 5 salientes automáticos y 10 del operador, sin mensajes posteriores al cierre; no establece la causa de la sanción. |

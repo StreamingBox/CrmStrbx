@@ -127,6 +127,13 @@
       "when": 1793887377632,
       "tag": "0017_modo_no_disponible",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1794000000000,
+      "tag": "0018_pendientes_atencion_revisados",
+      "breakpoints": true
     }
   ]
 }

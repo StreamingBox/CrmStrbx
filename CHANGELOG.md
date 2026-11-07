@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.77 — Organización y atención masiva de pendientes
+
+- La bandeja agrupa por códigos, soporte y conversaciones por responder, manteniendo la prioridad y paginación.
+- Permite seleccionar chats entre páginas o marcar todos los pendientes actuales de 30 días como atendidos, previa confirmación.
+- La marca se vincula al mensaje entrante exacto; un mensaje nuevo vuelve a aparecer. No envía mensajes ni modifica la atención del agente, etapa, etiquetas o estado del chat.
+
 ## 1.10.76 — Destinatario QR sin conversiones de Cloud API
 
 - Los envíos QR usan la identidad LID/JID de la conversación antes que el teléfono.

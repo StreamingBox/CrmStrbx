@@ -532,6 +532,8 @@ export const conversation = mysqlTable(
         "soporte",
       ],
     }),
+    /** Último mensaje entrante que el operador marcó atendido en la cola. */
+    attentionReviewedMessageId: varchar("attention_reviewed_message_id", { length: 191 }),
     lastInboundAt: timestamp("last_inbound_at"),
     lastMessageAt: timestamp("last_message_at"),
     realConversationKey: varchar("real_conversation_key", { length: 191 })

@@ -1,6 +1,6 @@
 export type PendingAttentionItem = {
   conversationId: string; name: string; line: string | null; receivedAt: string;
-  reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
+  latestInboundMessageId: string; reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
 };
 export function isClosingAcknowledgement(text: string | null): boolean {
   const value = (text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
