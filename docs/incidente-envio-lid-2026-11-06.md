@@ -31,3 +31,27 @@ caché de esa sesión. No es una contraseña incorrecta ni una prueba de bloqueo
 
 La entrega efectiva al cliente no se simula como confirmada: se comprueba la
 resolución real y un único envío con transporte simulado.
+
+## Resultado — 1.10.76
+
+- Código `8e2d49494ce291e6bda8156d3fa3cdf7263c1588`, publicado en `strbx/main`
+  y `strbx/feat/daily-conversation-learning`.
+- Tipos y ESLint correctos; 168 archivos / 1.590 pruebas Vitest correctas,
+  incluyendo la regresión QR y las pruebas existentes de normalización Meta.
+  La primera ejecución paralela de pnpm encontró una carrera en sus enlaces
+  locales; ESLint se ejecutó correctamente mediante su binario Node. El build
+  Linux también pasó su instalación congelada, tipos, lint y compilación Next.
+- Imagen `strbx-crm:release-8e2d494`; recreado únicamente `app`. Rollback:
+  `strbx-crm:rollback-1.10.75-20261106-lid`. Sin migraciones nuevas ni cambios al agente.
+- La salud pública devolvió `ok: true`, `version: 1.10.76`,
+  `commit: 8e2d494`, `commitVerified: true`.
+- Después del despliegue, la consulta real de solo lectura confirmó que el
+  destinatario calculado coincide con el LID de un mensaje entrante del mismo
+  chat y que `WWebJS.getChat` lo encuentra sin error. Antes del arreglo se
+  reprodujo `No LID for user` con el teléfono convertido para Cloud API.
+- Principal, WhatsApp 2 y WhatsApp 4 quedaron `ready`, sin errores. WhatsApp 4
+  conserva `manualOnly: true` y `autoConnect: false`; se restauró una sola vez
+  su sesión LocalAuth que ya estaba conectada antes del cambio, sin nuevo QR.
+- No se enviaron pruebas a clientes, no se reejecutaron mensajes pendientes y
+  no se borró LocalAuth. La recepción efectiva del siguiente envío normal del
+  operador queda pendiente de observación; no se declara confirmada.
