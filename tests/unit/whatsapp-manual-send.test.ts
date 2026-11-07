@@ -21,13 +21,13 @@ vi.mock("@/lib/db", async (original) => {
   }) };
 });
 
-function target(overrides: { lastInboundAt?: Date | null; isGroup?: boolean; accountId?: string; accountPhone?: string } = {}) {
+function target(overrides: { lastInboundAt?: Date | null; isGroup?: boolean; accountId?: string; accountPhone?: string; phone?: string | null; waIdentity?: string } = {}) {
   const id = overrides.accountId ?? "wa3";
   state.rows.push([{
     conversation: { id: "cv", organizationId: "org", channel: "whatsapp", isTest: false,
       whatsappWebAccountId: id, lastInboundAt: overrides.lastInboundAt === undefined ? new Date() : overrides.lastInboundAt },
-    contact: { id: "ct", isGroup: !!overrides.isGroup, phone: overrides.isGroup ? null : "573001234567",
-      waIdentity: overrides.isGroup ? "120363012345678901@g.us" : "573001234567" },
+    contact: { id: "ct", isGroup: !!overrides.isGroup, phone: overrides.isGroup ? null : overrides.phone === undefined ? "573001234567" : overrides.phone,
+      waIdentity: overrides.isGroup ? "120363012345678901@g.us" : overrides.waIdentity ?? "573001234567" },
   }], [{ id, phone: overrides.accountPhone ?? "573247708187" }], [{ id: "msg_sent" }]);
 }
 beforeEach(() => {
@@ -39,6 +39,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("puerta real de envío en atención manual", () => {
+  it("responde al LID recibido aunque tenga teléfono argentino, por la línea original", async () => {
+    target({ accountId: "principal", accountPhone: "573247700307", phone: "5491122334455", waIdentity: "27947973005491@lid" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Pago" })).resolves.toEqual({ messageId: "msg_sent" });
+    expect(state.send).toHaveBeenCalledExactlyOnceWith("principal", "27947973005491@lid", "Pago");
+  });
+  it("conserva el 9 de Argentina cuando el chat QR solo tiene teléfono", async () => {
+    target({ phone: "5491122334455", waIdentity: "5491122334455" });
+    await sendText({ organizationId: "org", conversationId: "cv", text: "Hola" });
+    expect(state.send).toHaveBeenCalledExactlyOnceWith("wa3", "5491122334455", "Hola");
+  });
+  it("conserva el JID telefónico exacto de la conversación QR", async () => {
+    target({ phone: "5491122334455", waIdentity: "5491122334455@c.us" });
+    await sendText({ organizationId: "org", conversationId: "cv", text: "Hola" });
+    expect(state.send).toHaveBeenCalledExactlyOnceWith("wa3", "5491122334455@c.us", "Hola");
+  });
   it("No disponible frena respuestas comerciales ya preparadas", async () => {
     availability.mockResolvedValue({ enabled: true, activationId: "away_current", activatedAt: new Date(), resumedAt: null });
     target({ accountId: "wa2", accountPhone: "573152485340" });

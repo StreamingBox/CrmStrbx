@@ -61,6 +61,7 @@ import {
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
+import { whatsappWebIndividualRecipient } from "@/lib/whatsapp-web-recipient";
 import { canSendOnManualWhatsappLine, isWhatsappWebManualOnly, WHATSAPP_MANUAL_ONLY_MESSAGE } from "@/server/whatsapp-web/suspension";
 import {
   saveMediaFile,
@@ -330,10 +331,9 @@ async function prepareSend(
       row.contact.isGroup,
       row.contact.waIdentity
     );
-    const webRecipient = groupRecipient ?? row.contact.phone ?? row.contact.waIdentity;
     const recipient = row.contact.isGroup
       ? groupRecipient
-      : normalizeRecipient(webRecipient);
+      : whatsappWebIndividualRecipient(row.contact);
     if (!recipient) {
       throw new SendError(
         "meta_error",

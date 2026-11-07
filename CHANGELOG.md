@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.76 — Destinatario QR sin conversiones de Cloud API
+
+- Los envíos QR usan la identidad LID/JID de la conversación antes que el teléfono.
+- Si solo hay teléfono, conservan el número argentino con 549; la conversión específica de Meta queda limitada a Cloud API. Evita `No LID for user` al responder estos chats.
+- Se conserva la línea original, sin reenvíos automáticos ni cambios en las guardas de atención manual.
+
 ## 1.10.75 — Mejoras de atención del 6 de noviembre
 
 - El agente reconoce llave, giro y depósito tras oferta/proceso; conserva negaciones, pagos realizados y soporte para el dueño.

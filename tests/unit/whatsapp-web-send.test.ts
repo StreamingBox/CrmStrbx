@@ -65,6 +65,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("envío QR sin duplicados ni falsos errores", () => {
+  it("envía directamente al LID explícito sin convertirlo ni buscar otro teléfono", async () => {
+    sendMessage.mockResolvedValue({ id: { fromMe: true, remote: "27947973005491@lid", id: "LID1" } });
+    await expect(sendWhatsappWebText("strbx-crm", "27947973005491@lid", "Pago"))
+      .resolves.toBe("web:strbx-crm:true_27947973005491@lid_LID1");
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("27947973005491@lid", "Pago", { waitUntilMsgSent: false });
+    expect(getChats).not.toHaveBeenCalled();
+  });
   it("devuelve una llave completa y compartida con el echo", async () => {
     sendMessage.mockResolvedValue({
       id: { fromMe: true, remote: "27947973005491@lid", id: "OUT1" },
