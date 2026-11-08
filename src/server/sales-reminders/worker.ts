@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, like, lte, lt, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
@@ -10,6 +10,8 @@ import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
+import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
+import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -156,6 +158,52 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
   }
 }
 
+/**
+ * Una suspensión puede mandar recordatorios futuros a revisión. Al quedar lista
+ * la misma sesión QR, se recuperan únicamente esos bloqueos conocidos: nunca
+ * avisos vencidos, errores de envío incierto ni líneas manuales/suspendidas.
+ */
+async function reactivateFutureReminders(organizationId: string, today: string, now: Date) {
+  if (!usesWhatsappWeb()) return;
+
+  const accounts = await listWhatsappWebAccounts(organizationId);
+  const readyAccountIds = accounts
+    .filter((account) => {
+      if (!account.autoConnect || isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
+      const snapshot = whatsappWebSnapshot(account.id, account.phone);
+      return snapshot.state === "ready" && !snapshot.error && !snapshot.manualOnly;
+    })
+    .map((account) => account.id);
+  if (readyAccountIds.length === 0) return;
+
+  const pauseReason = or(
+    like(schema.saleReminder.lastError, "%Automatizaciones pausadas en esta línea%"),
+    like(schema.saleReminder.lastError, "%restricciones de WhatsApp%")
+  );
+  await getDb()
+    .update(schema.saleReminder)
+    .set({
+      status: "pending",
+      nextAttemptAt: null,
+      leaseUntil: null,
+      lastError: null,
+      updatedAt: now,
+    })
+    .where(
+      scoped(
+        schema.saleReminder.organizationId,
+        organizationId,
+        and(
+          eq(schema.saleReminder.status, "needs_review"),
+          inArray(schema.saleReminder.sourceWhatsappWebAccountId, readyAccountIds),
+          gte(schema.saleReminder.remindOn, today),
+          gte(schema.saleReminder.expiresOn, today),
+          pauseReason
+        )
+      )
+    );
+}
+
 async function pass(): Promise<void> {
   if (busy || !streamingBoxSalesEnabled()) return;
   busy = true;
@@ -185,6 +233,8 @@ async function pass(): Promise<void> {
             eq(schema.saleReminder.status, "pending"),
             inArray(schema.saleReminder.sourceWhatsappWebAccountId, suspended)));
       }
+
+      await reactivateFutureReminders(organizationId, today, now);
 
       await db
         .update(schema.saleReminder)

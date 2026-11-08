@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.82 — Reactivar recordatorios detenidos por una suspensión
+
+- Al recuperarse la misma sesión de WhatsApp, el worker devuelve a programación solo recordatorios futuros bloqueados por la suspensión.
+- Los avisos con fecha pasada, líneas en atención manual/suspendidas y resultados de envío inciertos permanecen en revisión para evitar una ráfaga o duplicados.
+- Se registra el comportamiento en el árbol de decisiones y en la guía operativa.
+
 ## 1.10.81 — Validación y vocabulario del día anterior
 
 - En los detalles del chat, «Devolver control a la IA» retira la pausa y la atención humana para responder a mensajes nuevos. Confirma el resultado, muestra errores y conserva exclusiones de contactos, grupos y líneas.

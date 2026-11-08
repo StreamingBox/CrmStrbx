@@ -52,7 +52,11 @@ coma. El ID bloquea tareas existentes y el teléfono evita reañadir el mismo
 número con otra cuenta. Aplica la configuración recreando solo `app` con los
 archivos Compose de este despliegue. Ajustes muestra la cuenta suspendida y el
 servidor rechaza su conexión, despacho al bot y envío. Sus recordatorios pasan
-a revisión y no se reanudan acumulados al quitar la suspensión.
+a revisión. Cuando esa misma cuenta vuelve a estar conectada y lista, el CRM
+reanuda solo los recordatorios bloqueados por la suspensión cuya fecha de aviso
+todavía es hoy o futura y que no han vencido. Los avisos con fecha pasada, las
+líneas manuales/suspendidas y los envíos de resultado incierto siguen en revisión;
+no se libera un atraso masivo ni se reenvía algo que pudo haber salido.
 
 Conserva LocalAuth y la base de datos; una restricción de cuenta no se levanta
 borrando caché. Atiende en la app oficial según lo que WhatsApp permita y revisa

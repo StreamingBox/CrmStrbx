@@ -119,9 +119,14 @@ las posteriores.
 - Una línea QR incluida en `WHATSAPP_WEB_SUSPENDED_ACCOUNTS` queda suspendida
   para proteger la cuenta tras restricciones de WhatsApp. No se conecta ni envía
   mensajes desde el CRM; tampoco se despachan turnos al bot ni saludos pendientes.
-  Los recordatorios pasan a revisión. Se atiende desde la app oficial del teléfono
+  Los recordatorios pasan a revisión. Si la misma cuenta QR vuelve a estar
+  conectada y lista, se reactivan automáticamente solo los recordatorios que se
+  bloquearon por esa suspensión y cuya fecha de aviso es hoy o futura, sin estar
+  vencidos. Avisos con fecha pasada y resultados de envío inciertos permanecen en
+  revisión; no se manda un lote atrasado ni se repite un envío dudoso. Las líneas
+  manuales/suspendidas no se reactivan. Se atiende desde la app oficial del teléfono
   dentro de lo que WhatsApp permita. Esta regla prevalece sobre las demás y no se
-  levanta al reiniciar el servidor. Versión 1.10.61, 2026-11-02.
+  levanta al reiniciar el servidor. Versión 1.10.82, 2026-11-07.
 - Si la IA está apagada para la conversación, hay atención humana activa o la
   ventana del canal está cerrada, el agente no responde.
 - El flujo comercial determinista usa respuestas rápidas aprobadas en **Ajustes
@@ -468,6 +473,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |
 | 2026-11-07 | `1.10.81` | Validación completa del día 6: variantes de Netflix y pago con contexto, soporte prioritario y evidencia legible por frase. Se descartan dos propuestas inseguras sin repetir consumo de API. A petición posterior del dueño, botón para devolver a la IA el control de un chat y atender mensajes nuevos, conservando exclusiones. |
 | 2026-11-07 | `1.10.80` | Se extrae primero el texto alternativo de mensajes interactivos. Un texto sin contenido, adjunto ni cita no crea chat ni dispara automatizaciones; recuperar texto antiguo solo actualiza las vistas. |
 | 2026-11-06 | `1.10.77` | La cola de pendientes se organiza por motivo y permite marcar seleccionados entre páginas o cerrar todos los pendientes actuales. La marca queda asociada al mensaje entrante exacto; nuevos mensajes reaparecen. Es una acción manual de organización, no modifica las reglas automáticas del agente. |
