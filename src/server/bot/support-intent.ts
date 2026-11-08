@@ -21,8 +21,11 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
     );
   if (accountHelp) return true;
 
-  const accountObject = /\b(?:cuenta|pantalla|perfil|sesion)\b/.test(normalized);
-  const accountIssue = /\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|perdi (?:la )?informacion|se cerro|no (?:me )?(?:esta funcionando|quiere coger|quiere cojer))\b/.test(normalized);
+  // Variantes de fallas de servicio observadas en los chats del 6 de noviembre.
+  if (/\b(?:no (?:tengo|tenemos) servicio|no (?:me )?da inicio)\b/.test(normalized)) return true;
+
+  const accountObject = /\b(?:cuenta|pantalla|perfil|sesion|plataforma)\b/.test(normalized);
+  const accountIssue = /\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|desactivad[oa]|perdi (?:la )?informacion|se cerro|no (?:me )?(?:esta funcionando|quiere coger|quiere cojer))\b/.test(normalized);
   if (accountObject && accountIssue) return true;
 
   // Reportes inequívocos también se atienden aunque el cliente no repita la
@@ -52,7 +55,7 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
       normalized
     );
 
-  return (technicalIssue && platform) || (technicalIssue && existingCustomer);
+  return ((technicalIssue || /\bdesactivad[oa]\b/.test(normalized)) && platform) || (technicalIssue && existingCustomer);
 }
 
 /** Pausa con motivo soporte; también se usa al enviar como protección de carrera. */

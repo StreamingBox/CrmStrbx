@@ -8,6 +8,7 @@ import { publish } from "@/server/events/bus";
 import { eliminarConversacion } from "@/server/inbox/eliminar";
 import { serializeConversation, getConversation, updateConversation } from "@/server/inbox/queries";
 import { performWhatsappWebChatAction } from "@/server/whatsapp-web/client";
+import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,18 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   const { id } = await ctx.params;
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.response;
+
+  if (body.data.reactivate) {
+    const row = await getConversation(session.organizationId, id);
+    if (!row) return apiError(404, "not_found", "Conversación no encontrada");
+    if (row.contact.isGroup) return apiError(409, "ai_excluded", "Los grupos se atienden manualmente.");
+    if (row.contact.isReseller || row.contact.excludeFromGoogleSync || row.contact.aiPaused) {
+      return apiError(409, "ai_excluded", "Este contacto está excluido de respuestas automáticas. Revisa su ficha antes de activar la IA.");
+    }
+    if (isWhatsappWebAutomationPaused(row.conversation.whatsappWebAccountId)) {
+      return apiError(409, "line_paused", whatsappAutomationPauseMessage(row.conversation.whatsappWebAccountId));
+    }
+  }
 
   const updated = await updateConversation(session.organizationId, id, body.data);
   if (!updated) return apiError(404, "not_found", "Conversación no encontrada");

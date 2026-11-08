@@ -5,7 +5,7 @@ import { resolveAiProvider } from "@/lib/ai/provider";
 import { getDb, schema } from "@/lib/db";
 import { normalizeQuickReplyShortcut } from "@/lib/quick-replies";
 import { redactConversationText } from "@/lib/conversation-redaction";
-import { safeLearningRule, safeLearningShortcut, safeLearningTrigger } from "@/lib/learning-policy";
+import { hasGroundedLearningEvidence, safeLearningRule, safeLearningShortcut, safeLearningTrigger } from "@/lib/learning-policy";
 
 const ZONA = "America/Bogota";
 const MAX_EJEMPLOS = 12;
@@ -318,7 +318,7 @@ export async function analizarDiaAnterior(
         .filter((index) => index >= 0 && index < samples.length)
         .slice(0, 2)
         .map((index) => samples[index]!.evidence);
-      if (!examples.length) continue;
+      if (!hasGroundedLearningEvidence({ triggerPhrases: triggers, examples })) continue;
       inserted.push({
         id: crypto.randomUUID(), organizationId, runId,
         status: "pending", action: proposal.action,
@@ -407,7 +407,7 @@ export async function reviewConversationLearningRule(
     eq(schema.conversationLearningRule.status, "pending"),
   )).limit(1);
   if (!rule) return false;
-  if (decision === "approved" && !safeLearningRule(rule)) return false;
+  if (decision === "approved" && (!safeLearningRule(rule) || !hasGroundedLearningEvidence(rule))) return false;
   if (decision === "approved") {
     const approved = await db.select({ triggerPhrases: schema.conversationLearningRule.triggerPhrases })
       .from(schema.conversationLearningRule).where(and(
@@ -441,10 +441,12 @@ export async function approvedConversationLearningRules(organizationId: string) 
     triggerPhrases: schema.conversationLearningRule.triggerPhrases,
     action: schema.conversationLearningRule.action,
     quickReplyShortcut: schema.conversationLearningRule.quickReplyShortcut,
+    examples: schema.conversationLearningRule.examples,
   }).from(schema.conversationLearningRule).where(and(
     eq(schema.conversationLearningRule.organizationId, organizationId),
     eq(schema.conversationLearningRule.status, "approved"),
   )).orderBy(desc(schema.conversationLearningRule.createdAt)).limit(100);
-  return rules.filter(safeLearningRule);
+  return rules.filter((rule) => safeLearningRule(rule) && hasGroundedLearningEvidence(rule))
+    .map((rule) => ({ triggerPhrases: rule.triggerPhrases, action: rule.action, quickReplyShortcut: rule.quickReplyShortcut }));
 }
 

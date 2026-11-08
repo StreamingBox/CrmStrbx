@@ -13,6 +13,10 @@ describe("soporte detectado en la revisión de chats individuales", () => {
     "Es que tengo un probemos con mi cuenta", "Sigo teniendo problemas con la pantalla",
     "Se cerró la pantalla, me puedes ayudar", "Sale que no es la contraseña",
     "La contraseña no es así", "No me está funcionando mi cuenta", "No me está funcionando Netflix",
+    "No tengo servicio desde anoche", "No tenemos servicio de Netflix",
+    "Netflix no me da inicio al perfil", "No me da inicio al perfil",
+    "Amazon está desactivada", "La plataforma está desactivada",
+    "Iba a ingresar a Amazon y me sale que está desactivada",
   ])("prioriza soporte antes de cualquier precio: %s", (text) => {
     expect(esSolicitudSoporteCuenta(text)).toBe(true);
   });
@@ -23,6 +27,7 @@ describe("soporte detectado en la revisión de chats individuales", () => {
     "Me envías la cuenta porfa", "Quiero información",
     "Estoy interesado en adquirir una pantalla de Netflix",
     "Quiero comprar Netflix y Disney", "Te envío al mismo Nequi?",
+    "Te cancelo al mismo número", "No tengo Netflix y quisiera comprar",
   ])("no convierte consultas de venta en incidencias técnicas: %s", (text) => {
     expect(esSolicitudSoporteCuenta(text)).toBe(false);
   });

@@ -12,5 +12,5 @@ RUN if [ "$RUN_AGENT_TESTS" = "true" ]; then \
     && if [ "$RUN_AGENT_TESTS" = "true" ]; then PYTHONPATH=/app python /tmp/strbx-agent-build/test_platform_profile.py; fi \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
-ENV NEA_VERSION=2.0.2-strbx-commercial.8 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
+ENV NEA_VERSION=2.0.2-strbx-commercial.9 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
 USER 10001:10001

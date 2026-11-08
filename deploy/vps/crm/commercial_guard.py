@@ -49,7 +49,7 @@ PLATFORM_CATALOG = {
 }
 PLATFORM_TYPOS = {
     # Errores frecuentes al escribir el nombre en el chat de WhatsApp.
-    "netflix": ("neflix", "netlix", "netflx", "netfilx"),
+    "netflix": ("neflix", "netlix", "netflx", "netfilx", "netflis", "neflitx"),
     "spotify": ("spoty",),
 }
 PLATFORM_NAMES = {
@@ -80,6 +80,7 @@ SUPPORT_ISSUE = re.compile(
     r"no pude dentrar|no puedo ingresar|no pude ingresar|no me deja entrar|"
     r"no me deja ingresar|no puedo acceder|no pude acceder|no funciona|no sirve|"
     r"no abre|no carga|no ingresa|no entra|no quiere servir|no me deja|"
+    r"no (?:tengo|tenemos) servicio|no (?:me )?da inicio|(?:esta |plataforma )?desactivad[oa]|"
     r"(?:ya )?no (?:tengo|tenemos) (?:acceso|entrada)|"
     r"me sale error|me aparece error|me pide (?:un |el )?codigo|"
     r"me (?:acaba de )?(?:salir|salio|sale|aparece|aparecio) (?:este|el|un) (?:letrero|aviso|mensaje)|"
@@ -93,7 +94,7 @@ ACCOUNT_SUPPORT_REQUEST = re.compile(
     r"\b(?:id de cuenta|identificador de cuenta|necesito ayuda con mi cuenta)\b"
 )
 DECLINES_PURCHASE = re.compile(
-    r"\bno\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)\b"
+    r"\b(?:no\s+(?:quiero|busco|me interesa|me sirve|necesito|voy a comprar)|(?:quiero|necesito) cancelar)\b"
 )
 POSITIVE_CONFIRMATION = re.compile(
     r"^(?:si|si dale|si claro|si senor|si senora|claro que si|por favor|claro|dale|listo|perfecto|ok|okay|de acuerdo|acepto|hagale|"
@@ -109,7 +110,7 @@ INTEREST = re.compile(
 )
 PAID = re.compile(
     r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|ya (?:te )?(?:gire|deposite)|"
-    r"ya (?:realice|hice) (?:el pago|la transferencia)|ya te envie (?:el pago|la plata|el dinero|el comprobante))\b"
+    r"ya (?:realice|hice) (?:el pago|la transferencia)|ya (?:te )?cancele|ya te envie (?:el pago|la plata|el dinero|el comprobante))\b"
 )
 DAVIPLATA_PAYMENT_INTENT = re.compile(
     r"\b(?:te voy a pagar|voy a pagar|voy a pagarte|te pago|pago|pagar|pagare|voy a hacer el pago)"
@@ -127,13 +128,16 @@ PAYMENT_REQUEST = re.compile(
     r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:los datos )?para (?:enviar|mandar|pagar|consignar|transferir)(?: (?:el )?(?:dinero|pago|plata))?)\b"
 )
 PAYMENT_DESTINATION_QUESTION = re.compile(
-    r"(?:si )?a (?:que|cual) numero"
-    r"(?: (?:te )?(?:pago|envio|consigno|transfiero|mando)"
+    r"(?:si )?a (?:que|cual|q) numero"
+    r"(?: (?:te )?(?:pago|envio|consigno|transfiero|mando|cancelo)"
     r"(?: (?:el pago|el dinero|la plata))?)?"
     r"(?: por favor)?"
 )
 PAYMENT_NUMBER_CONFIRMATION = re.compile(
-    r"(?:si )?(?:el pago|consigno|pago|transfiero|envio|mando) (?:a|al) (?:este|ese|el mismo|este mismo) numero(?: por favor| porfa)?"
+    r"(?:si |y )?(?:(?:te )?(?:el pago|consigno|pago|transfiero|envio|mando|cancelo) (?:a|al) "
+    r"(?:este|ese|el mismo|mismo|este mismo) numero|"
+    r"(?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo))"
+    r"(?: por favor| porfa)?"
 )
 PAYMENT_ACCOUNT_QUESTION = re.compile(
     r"(?:me )?(?:envias|pasas|compartes|regalas|mandas) (?:la )?(?:cuenta|cuanta)(?: por favor| porfa)?"
@@ -145,7 +149,7 @@ PAYMENT_TRANSFER_REQUEST = re.compile(
     r"(?:a |en )?(?:donde|a que cuenta|a cual cuenta) (?:te )?(?:(?:puedo|debo) )?(?:giro|girar|deposito|depositar|consigno|consignar)|"
     r"pa (?:el )?pago)\b"
 )
-NEGATED_PAYMENT_REQUEST = re.compile(r"\bno\b.{0,45}\b(?:llave|girar|giro|depositar|pago|pagar|envies|mandes|compartas)\b")
+NEGATED_PAYMENT_REQUEST = re.compile(r"\bno\b.{0,45}\b(?:llave|girar|giro|depositar|pago|pagar|cancelo|cancelar|consigno|envies|mandes|compartas)\b")
 WAITING = re.compile(r"(?:(?:ok|okay|okey|listo|vale|si) )?(?:dame un (?:momento|minuto|ratico)|un momento|espera|esperame|ya vuelvo)(?: por favor| porfa)?")
 
 

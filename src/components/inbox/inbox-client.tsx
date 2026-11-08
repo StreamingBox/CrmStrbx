@@ -689,14 +689,16 @@ export function InboxClient({
   }, [refetchConversations]);
 
   const patchConversation = useCallback(
-    async (patch: { aiEnabled?: boolean }) => {
+    async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
       if (!selectedIdRef.current) return;
-      await fetch(`/api/conversations/${selectedIdRef.current}`, {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(selectedIdRef.current)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(patch),
-      }).catch(() => null);
-      void refetchConversations();
+      }).catch(() => { throw new Error("No se pudo conectar con el servidor. Reintenta."); });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error?.message ?? "No se pudo cambiar el control del chat. Reintenta.");
+      await refetchConversations();
     },
     [refetchConversations]
   );

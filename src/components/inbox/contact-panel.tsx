@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Cable,
+  Bot,
   Check,
   ChevronRight,
   Inbox,
@@ -58,6 +59,7 @@ export function ContactPanel({
   refreshKey?: number;
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
+    reactivate?: boolean;
   }) => Promise<void>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
@@ -78,6 +80,24 @@ export function ContactPanel({
   // pero apagado, o nadie (bandeja manual). Sin esto, el toggle diría
   // «Respondiendo» cuando no contesta nadie.
   const [brain, setBrain] = useState<BrainStatusDto | null>(null);
+  const [changingAi, setChangingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFeedback, setAiFeedback] = useState<string | null>(null);
+
+  async function changeAi(patch: { aiEnabled: boolean; reactivate?: boolean }) {
+    if (changingAi) return;
+    setChangingAi(true);
+    setAiError(null);
+    setAiFeedback(null);
+    try {
+      await onPatchConversation(patch);
+      if (patch.reactivate) setAiFeedback("Control devuelto a la IA. Responderá a los nuevos mensajes.");
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "No se pudo cambiar el control del chat. Reintenta.");
+    } finally {
+      setChangingAi(false);
+    }
+  }
 
   const contactId = conversation.contact.id;
 
@@ -278,15 +298,27 @@ export function ContactPanel({
                 <Switch
                   size="sm"
                   checked={aiActive}
+                  disabled={changingAi}
                   label="IA en esta conversación"
                   onCheckedChange={() => {
-                    void onPatchConversation({
+                    void changeAi({
                       aiEnabled: !conversation.aiEnabled,
                     });
                   }}
                 />
               )}
             </div>
+
+            {!aiActive && <Button size="sm" className="mt-3 w-full" disabled={changingAi}
+              onClick={() => void changeAi({ reactivate: true, aiEnabled: true })}>
+              <Bot className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+              {changingAi ? "Activando IA…" : "Devolver control a la IA"}
+            </Button>}
+            {!aiActive && <p className="mt-1.5 text-[11px] leading-relaxed text-text-3">
+              Retoma los nuevos mensajes de este chat con las reglas de atención configuradas.
+            </p>}
+            {aiError && <p role="alert" className="mt-2 text-xs text-danger-text">{aiError}</p>}
+            {aiFeedback && <p role="status" className="mt-2 text-xs text-success-text">{aiFeedback}</p>}
 
             {brain && externalActive ? (
               <p className="mt-2 flex items-center gap-1.5 text-[11px] text-text-3">

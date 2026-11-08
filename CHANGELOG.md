@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.81 — Validación y vocabulario del día anterior
+
+- En los detalles del chat, «Devolver control a la IA» retira la pausa y la atención humana para responder a mensajes nuevos. Confirma el resultado, muestra errores y conserva exclusiones de contactos, grupos y líneas.
+- El agente reconoce `Netflis` y `neflitx`, y solicitudes como «te cancelo al mismo número» únicamente después de oferta/proceso y sin repetir pagos ya enviados.
+- Reportes de servicio, inicio de perfil y plataforma desactivada pasan a soporte antes de cotizar, tanto en CRM como en el agente.
+- Las propuestas de aprendizaje requieren evidencia legible para cada disparador al generarse, aprobarse y exportarse; no se usan entregas ocultadas ni ejemplos ajenos a la frase.
+- Se documenta la revisión anonimizada completa del 6 de noviembre sin repetir el consumo de API del análisis diario ya completado.
+
 ## 1.10.80 — Contenido interactivo de WhatsApp
 
 - Se recupera el texto de `caption` en mensajes interactivos sin archivo; ya no aparecen como `text` con el hilo vacío.

@@ -358,6 +358,27 @@ class CommercialGuardTest(unittest.TestCase):
         self.profile.kb_text = START + "Guía incompleta"
         self.assertEqual(procedural_only_reply(self.profile, "Netflix", [], False), (None, True))
 
+    def test_observed_netflix_typos_preserve_support_priority(self):
+        for text in ["Netflis", "Veci me regalas una de neflitx"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), ("Netflix mensual: $10.800.", False), text)
+        for text in ["No puedo entrar a Netflis", "No tengo servicio de neflitx", "No quiero comprar Netflis"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+
+    def test_cancelar_means_payment_only_after_offer_or_process(self):
+        for text in ["Te cancelo al mismo número", "A q número te cancelo", "Y al mismo número te consigno"]:
+            for previous in ["Netflix mensual: $10.800.", "Proceso de compra."]:
+                history=[{"role":"assistant", "content":previous}]
+                self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, [{"role":"assistant", "content":"Medios de pago: ..."}]), (None, True), text)
+        for text in ["No te cancelo al mismo número", "Ya te cancelé, pásame Netflix", "Quiero cancelar Netflix"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, [{"role":"assistant", "content":"Proceso de compra."}]), (None, True), text)
+
+    def test_service_failures_never_become_platform_quotes(self):
+        for text in ["No tengo servicio de Netflix desde anoche", "Netflix no me da inicio al perfil", "Netflix está desactivada", "Mi pantalla está desactivada"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+        self.assertEqual(procedural_only_reply(self.profile, "No tengo Netflix, quiero comprar una pantalla", [], True), ("Netflix mensual: $10.800.", False))
+
 
 if __name__ == "__main__":
     unittest.main()

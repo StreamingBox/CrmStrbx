@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.80` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.81` y configuración operativa vigente
 **Última actualización:** 2026-11-07
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -18,6 +18,28 @@ Las reglas se evalúan en este orden. Una regla anterior tiene prioridad sobre
 las posteriores.
 
 ### 1. Condiciones generales del CRM
+
+- Desde `1.10.81`, el operador autenticado puede pulsar **Devolver control a la IA**
+  en los detalles de un chat pausado o escalado. Se activan sus respuestas y se
+  limpian `handoffAt`/`handoffReason` solo en ese chat y organización. Retoma los
+  mensajes nuevos: no reproduce el historial ni envía una respuesta al pulsar.
+  No modifica el interruptor global, etiquetas, etapas ni notas. Grupos,
+  revendedores, contactos personales/excluidos y líneas suspendidas o manuales
+  mantienen sus restricciones. Si falla, se muestra el error y no se anuncia
+  una activación exitosa. Una nueva solicitud de soporte vuelve a tener prioridad.
+
+- La revisión del 7 de noviembre sobre mensajes del día 6 incorpora variantes
+  de vocabulario en `1.10.81`: «Netflis»/«neflitx» usan el atajo de Netflix;
+  «te cancelo al mismo número», «a q número te cancelo» y «al mismo número te
+  consigno» usan `/pago` solo tras oferta/proceso, sin pago ya enviado,
+  negaciones ni comprobantes. «Ya te cancelé» se deja al dueño; una petición
+  de cancelar el servicio no es una compra nueva.
+- «No tengo servicio», «no me da inicio al perfil» y «está desactivada» con
+  cuenta/plataforma identificada tienen prioridad de soporte y silencio
+  comercial. Una compra nueva que solo diga «no tengo Netflix» no es soporte.
+  Los precios, plazos, condiciones, descuentos y productos sin ficha aprobada
+  no se aprenden del historial. Evidencia y pendientes:
+  [validación del 7 de noviembre](analisis-agente-2026-11-07.md).
 
 - Desde `1.10.80`, un texto sin contenido, adjunto ni cita se ignora antes de
   crear un contacto/hilo o activar avisos, ausencia, saludo o despacho al agente.
@@ -378,6 +400,17 @@ las posteriores.
 
 ### 10. Aprendizaje diario supervisado
 
+- Desde `1.10.81`, cada frase aprendida debe aparecer literalmente —normalizando
+  mayúsculas, tildes y puntuación— en un ejemplo de cliente con respuesta humana
+  legible. Las entregas y datos ocultados no acreditan una respuesta útil. La
+  comprobación se aplica al generar, aprobar y exportar; no se envía la evidencia
+  al agente como parte de la regla activa. «Cancelo», «consigno» y «desactivada»
+  pertenecen al árbol fijo, no a reglas aprendidas por inferencia.
+- Las dos propuestas del 6 de noviembre se descartan durante la validación
+  solicitada por el propietario: el ejemplo de viaje no respalda sus frases y
+  una confirmación de número de pago se interpretó erróneamente como intento
+  de saltarse el proceso. No se activan ni se repite el análisis LLM ya terminado.
+
 - Desde 1.10.75 se rechazan marcadores como «dato de acceso oculto» y preguntas
   genéricas como «cuánto vale»; no son evidencia de una intención concreta.
   `/combos` exige una referencia explícita a combos en todos los disparadores.
@@ -435,6 +468,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-07 | `1.10.81` | Validación completa del día 6: variantes de Netflix y pago con contexto, soporte prioritario y evidencia legible por frase. Se descartan dos propuestas inseguras sin repetir consumo de API. A petición posterior del dueño, botón para devolver a la IA el control de un chat y atender mensajes nuevos, conservando exclusiones. |
 | 2026-11-07 | `1.10.80` | Se extrae primero el texto alternativo de mensajes interactivos. Un texto sin contenido, adjunto ni cita no crea chat ni dispara automatizaciones; recuperar texto antiguo solo actualiza las vistas. |
 | 2026-11-06 | `1.10.77` | La cola de pendientes se organiza por motivo y permite marcar seleccionados entre páginas o cerrar todos los pendientes actuales. La marca queda asociada al mensaje entrante exacto; nuevos mensajes reaparecen. Es una acción manual de organización, no modifica las reglas automáticas del agente. |
 | 2026-11-06 | `1.10.75` | Mejoras aprobadas tras la revisión del día: pagos por llave/giro/depósito con contexto, silencio ante espera, exclusiones de plataformas, reactivaciones manuales, saludo horario y cancelación de preguntas obsoletas. Cola de pendientes paginada y validación estricta de aprendizaje; WhatsApp 4 conserva atención manual. |
