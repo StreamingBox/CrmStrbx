@@ -100,6 +100,10 @@ proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 En producción el flujo se habilita para conversaciones individuales de todas
 las líneas conectadas. Respeta el interruptor global y el de cada chat; una
 conversación pausada por atención humana requiere que el dueño reactive su IA.
+Al devolver el control, el CRM reenvía como turno únicamente la ráfaga entrante
+que sigue pendiente para que el agente la evalúe con su contexto previo; no
+reproduce el historial completo ni mensajes ya atendidos. El panel indica si se
+encoló el turno o qué condición impide responder.
 Una respuesta de plataforma no reconocida queda en silencio una vez para
 permitir una corrección. En el rol comercial, el perfil y las tarifas se releen
 antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas.

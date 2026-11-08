@@ -1,9 +1,16 @@
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
+import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { eq } from "drizzle-orm";
 import { construirEventoOlvido } from "@/server/brains/contract";
-import { avisarOlvido, type ResultadoOlvido } from "@/server/brains/deliver";
+import { avisarOlvido, rafagaDe, type ResultadoOlvido } from "@/server/brains/deliver";
+import { leerConfigDespacho } from "@/server/brains/config";
+import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
+import { encolarDespacho } from "@/server/dispatch/outbox";
+import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
+import { awayBlocksCommercial } from "@/server/away/settings";
 import { publish } from "@/server/events/bus";
 import { eliminarConversacion } from "@/server/inbox/eliminar";
 import { serializeConversation, getConversation, updateConversation } from "@/server/inbox/queries";
@@ -27,7 +34,9 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.response;
 
-  if (body.data.reactivate) {
+  let conversationBeforeReactivate: Awaited<ReturnType<typeof getConversation>> = null;
+  const requestsAiActivation = body.data.reactivate || body.data.aiEnabled === true;
+  if (requestsAiActivation) {
     const row = await getConversation(session.organizationId, id);
     if (!row) return apiError(404, "not_found", "Conversación no encontrada");
     if (row.contact.isGroup) return apiError(409, "ai_excluded", "Los grupos se atienden manualmente.");
@@ -37,6 +46,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     if (isWhatsappWebAutomationPaused(row.conversation.whatsappWebAccountId)) {
       return apiError(409, "line_paused", whatsappAutomationPauseMessage(row.conversation.whatsappWebAccountId));
     }
+    conversationBeforeReactivate = row;
   }
 
   const updated = await updateConversation(session.organizationId, id, body.data);
@@ -57,7 +67,54 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
       type: "conversation.updated",
       data: { conversation: dto },
     });
-    return Response.json({ conversation: dto });
+    let reactivation: { status: "queued" | "no_pending" | "agent_disabled" | "brain_unavailable" | "outside_allowlist" | "away" | "queue_failed"; pendingMessages: number } | undefined;
+    const wasPaused = conversationBeforeReactivate &&
+      (!conversationBeforeReactivate.conversation.aiEnabled || conversationBeforeReactivate.conversation.handoffAt !== null);
+    const explicitResume = body.data.reactivate ||
+      (body.data.aiEnabled === true && conversationBeforeReactivate?.conversation.handoffAt === null);
+    if (explicitResume && wasPaused && conversationBeforeReactivate) {
+      // El turno se delimita por el último saliente: así solo vuelve al agente
+      // la ráfaga entrante que quedó sin respuesta, no saludos/precios ya atendidos.
+      try {
+        const pending = await rafagaDe(session.organizationId, id);
+        reactivation = { status: "no_pending", pendingMessages: pending.length };
+        if (pending.length) {
+          const [profile] = await getDb()
+            .select({ enabled: schema.agentProfile.enabled })
+            .from(schema.agentProfile)
+            .where(eq(schema.agentProfile.organizationId, session.organizationId))
+            .limit(1);
+          if (!profile?.enabled) {
+            reactivation.status = "agent_disabled";
+          } else if (!leerConfigDespacho().active) {
+            reactivation.status = "brain_unavailable";
+          } else if (await awayBlocksCommercial(session.organizationId, conversationBeforeReactivate.conversation.lastInboundAt)) {
+            reactivation.status = "away";
+          } else if (!destinoPermitidoParaAutoRespuesta({
+            channel: conversationBeforeReactivate.conversation.channel,
+            phone: conversationBeforeReactivate.contact.phone,
+            waIdentity: conversationBeforeReactivate.contact.waIdentity,
+            isGroup: conversationBeforeReactivate.contact.isGroup,
+          })) {
+            reactivation.status = "outside_allowlist";
+          } else {
+            const { notBefore } = await encolarDespacho({
+              organizationId: session.organizationId,
+              conversationId: id,
+              messageIds: pending.map((message) => message.id),
+              inmediato: true,
+            });
+            iniciarWorker();
+            programarTanda(notBefore);
+            reactivation.status = "queued";
+          }
+        }
+      } catch {
+        console.error("[despacho] no se pudo poner en cola el turno pendiente al reactivar IA");
+        reactivation = { status: "queue_failed", pendingMessages: 0 };
+      }
+    }
+    return Response.json({ conversation: dto, ...(reactivation ? { reactivation } : {}) });
   }
   return Response.json({ conversation: null });
 });

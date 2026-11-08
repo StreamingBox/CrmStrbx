@@ -22,6 +22,7 @@ import {
 import type {
   AnuncioDto,
   ConversationDto,
+  ConversationReactivationDto,
   FichaDto,
   FichaValue,
   StageDto,
@@ -60,7 +61,7 @@ export function ContactPanel({
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
-  }) => Promise<void>;
+  }) => Promise<void | { reactivation?: ConversationReactivationDto }>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
   onTagsChanged: () => void;
@@ -90,8 +91,21 @@ export function ContactPanel({
     setAiError(null);
     setAiFeedback(null);
     try {
-      await onPatchConversation(patch);
-      if (patch.reactivate) setAiFeedback("Control devuelto a la IA. Responderá a los nuevos mensajes.");
+      const result = (await onPatchConversation(patch)) ?? {};
+      if (patch.reactivate || patch.aiEnabled === true) {
+        const status = result.reactivation?.status ?? "no_pending";
+        const count = result.reactivation?.pendingMessages ?? 0;
+        const feedback: Record<ConversationReactivationDto["status"], string> = {
+          queued: `Turno pendiente enviado al agente para que responda con el contexto de esta conversación (${count} mensaje${count === 1 ? "" : "s"}).`,
+          no_pending: "Control devuelto a la IA. No había mensajes pendientes; responderá al próximo.",
+          agent_disabled: "La IA de este chat quedó activa, pero el interruptor global del agente está apagado.",
+          brain_unavailable: "La IA de este chat quedó activa, pero el agente no está configurado o disponible.",
+          outside_allowlist: "La IA de este chat quedó activa, pero este contacto no está habilitado para respuestas automáticas.",
+          away: "La IA de este chat quedó activa, pero el modo No disponible impide responder este turno.",
+          queue_failed: "La IA quedó activa, pero el mensaje pendiente no se pudo poner en cola. Apaga y vuelve a activar la IA para reintentar.",
+        };
+        setAiFeedback(feedback[status]);
+      }
     } catch (error) {
       setAiError(error instanceof Error ? error.message : "No se pudo cambiar el control del chat. Reintenta.");
     } finally {
@@ -315,7 +329,7 @@ export function ContactPanel({
               {changingAi ? "Activando IA…" : "Devolver control a la IA"}
             </Button>}
             {!aiActive && <p className="mt-1.5 text-[11px] leading-relaxed text-text-3">
-              Retoma los nuevos mensajes de este chat con las reglas de atención configuradas.
+              Al devolverle el control, revisará el turno entrante pendiente con el contexto reciente; si no hay pendientes, responderá al próximo mensaje.
             </p>}
             {aiError && <p role="alert" className="mt-2 text-xs text-danger-text">{aiError}</p>}
             {aiFeedback && <p role="status" className="mt-2 text-xs text-success-text">{aiFeedback}</p>}

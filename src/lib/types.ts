@@ -64,6 +64,19 @@ export type ConversationDto = {
   } | null;
 };
 
+/** Resultado del intento de poner en cola el turno pendiente al reactivar IA. */
+export type ConversationReactivationDto = {
+  status:
+    | "queued"
+    | "no_pending"
+    | "agent_disabled"
+    | "brain_unavailable"
+    | "outside_allowlist"
+    | "away"
+    | "queue_failed";
+  pendingMessages: number;
+};
+
 /** 018 — De qué anuncio llegó un contacto, como lo ve la bandeja. */
 export type AnuncioDto = {
   sourceId: string | null;

@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.83 — La IA retoma mensajes pendientes al reactivarla
+
+- Al devolver el control a la IA, se despacha de inmediato la ráfaga entrante que sigue sin respuesta, para que el agente conteste con el contexto que conserva de la conversación.
+- No se reenvía el historial completo ni se repiten turnos ya atendidos; si no hay mensaje pendiente, la IA queda lista para los nuevos.
+- La interfaz confirma cuántos mensajes se pusieron en cola o explica por qué el agente no puede responder ese turno.
+
 ## 1.10.82 — Reactivar recordatorios detenidos por una suspensión
 
 - Al recuperarse la misma sesión de WhatsApp, el worker devuelve a programación solo recordatorios futuros bloqueados por la suspensión.

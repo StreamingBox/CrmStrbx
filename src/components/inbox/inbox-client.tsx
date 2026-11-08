@@ -6,7 +6,7 @@ import { ChevronLeft, Headset, KeyRound, PanelRight, ShoppingCart, X } from "luc
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
-import type { ConversationDto, MessageDto } from "@/lib/types";
+import type { ConversationDto, ConversationReactivationDto, MessageDto } from "@/lib/types";
 import { ContactNumberLabel } from "@/components/contact-number-label";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
@@ -690,7 +690,7 @@ export function InboxClient({
 
   const patchConversation = useCallback(
     async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
-      if (!selectedIdRef.current) return;
+      if (!selectedIdRef.current) return {};
       const response = await fetch(`/api/conversations/${encodeURIComponent(selectedIdRef.current)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -699,6 +699,7 @@ export function InboxClient({
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error?.message ?? "No se pudo cambiar el control del chat. Reintenta.");
       await refetchConversations();
+      return { reactivation: (data?.reactivation ?? undefined) as ConversationReactivationDto | undefined };
     },
     [refetchConversations]
   );

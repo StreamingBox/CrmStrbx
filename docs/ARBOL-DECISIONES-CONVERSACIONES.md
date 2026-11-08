@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.81` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.83` y configuración operativa vigente
 **Última actualización:** 2026-11-07
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -19,14 +19,19 @@ las posteriores.
 
 ### 1. Condiciones generales del CRM
 
-- Desde `1.10.81`, el operador autenticado puede pulsar **Devolver control a la IA**
-  en los detalles de un chat pausado o escalado. Se activan sus respuestas y se
-  limpian `handoffAt`/`handoffReason` solo en ese chat y organización. Retoma los
-  mensajes nuevos: no reproduce el historial ni envía una respuesta al pulsar.
-  No modifica el interruptor global, etiquetas, etapas ni notas. Grupos,
-  revendedores, contactos personales/excluidos y líneas suspendidas o manuales
-  mantienen sus restricciones. Si falla, se muestra el error y no se anuncia
-  una activación exitosa. Una nueva solicitud de soporte vuelve a tener prioridad.
+- Desde `1.10.83`, al pulsar **Devolver control a la IA** en un chat pausado o
+  escalado, se limpian `handoffAt`/`handoffReason` en esa conversación y se
+  encola inmediatamente la ráfaga entrante que continúa sin respuesta. El
+  agente recibe esos mensajes como un turno y usa el contexto previo que conserva
+  para decidir qué contestar. No se reenvía todo el historial ni turnos ya
+  respondidos. Si no hay mensajes pendientes, queda lista para los nuevos. La UI
+  muestra cuántos se encolaron o si el interruptor global, el cerebro, la lista
+  permitida o el modo No disponible impiden responder. No cambia etiquetas,
+  etapas, notas ni el interruptor global. Grupos, revendedores, contactos
+  personales/excluidos y líneas suspendidas/manuales mantienen sus restricciones.
+  Una nueva solicitud de soporte vuelve a tener prioridad.
+- En versiones anteriores, esta acción solo habilitaba mensajes nuevos; esa
+  conducta queda reemplazada desde `1.10.83`.
 
 - La revisión del 7 de noviembre sobre mensajes del día 6 incorpora variantes
   de vocabulario en `1.10.81`: «Netflis»/«neflitx» usan el atajo de Netflix;
