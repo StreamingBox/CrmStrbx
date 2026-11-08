@@ -67,6 +67,7 @@ export function StreamingBoxCodesClient({
   initialSubscriptionId = "",
   conversationId,
   onCodeSent,
+  onRequestBusyChange,
 }: {
   /** Vista reutilizable dentro del chat de soporte. */
   embedded?: boolean;
@@ -76,6 +77,8 @@ export function StreamingBoxCodesClient({
   conversationId?: string;
   /** Actualiza el hilo después de que el envío queda guardado. */
   onCodeSent?: () => void | Promise<void>;
+  /** Permite minimizar el panel sin cancelar la solicitud en curso. */
+  onRequestBusyChange?: (busy: boolean) => void;
 }) {
   const [authPhase, setAuthPhase] = useState<AuthPhase>("checking");
   const [accountEmail, setAccountEmail] = useState("");
@@ -174,6 +177,7 @@ export function StreamingBoxCodesClient({
     if (!selected || requestInFlight.current) return;
     requestInFlight.current = true;
     setRequestBusy(true);
+    onRequestBusyChange?.(true);
     setRequestError("");
     setDeliveryState("idle");
     setDeliveryError("");
@@ -230,6 +234,7 @@ export function StreamingBoxCodesClient({
     } finally {
       requestInFlight.current = false;
       setRequestBusy(false);
+      onRequestBusyChange?.(false);
     }
   }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, Headset, KeyRound, PanelRight, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, Headset, KeyRound, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -104,6 +104,8 @@ export function InboxClient({
     subscriptionId: string;
     mode: "codes" | "support";
   } | null>(null);
+  const [supportCodesMinimized, setSupportCodesMinimized] = useState(false);
+  const [supportCodeBusy, setSupportCodeBusy] = useState(false);
   const [supportCodeCloseAt, setSupportCodeCloseAt] = useState<number | null>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [hilo, setHilo] = useState<HiloCargado>({
@@ -128,14 +130,22 @@ export function InboxClient({
     if (supportCodeCloseAt === null) return;
     const timer = window.setTimeout(() => {
       setSupportCodesTarget(null);
+      setSupportCodesMinimized(false);
+      setSupportCodeBusy(false);
       setSupportCodeCloseAt(null);
     }, Math.max(0, supportCodeCloseAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [supportCodeCloseAt]);
 
   const closeSupportCodes = useCallback(() => {
+    if (supportCodeBusy) return;
     setSupportCodeCloseAt(null);
+    setSupportCodesMinimized(false);
     setSupportCodesTarget(null);
+  }, [supportCodeBusy]);
+  const minimizeSupportCodes = useCallback(() => {
+    setSupportCodesMinimized(true);
+    setComposerFocusRequest((request) => request + 1);
   }, []);
 
   useEffect(() => {
@@ -733,6 +743,8 @@ export function InboxClient({
       return;
     }
     setSupportCodeCloseAt(null);
+    setSupportCodesMinimized(false);
+    setSupportCodeBusy(false);
     setSupportCodesTarget({ conversation, subscriptionId: findSupportSubscriptionId(thread), mode });
   }, [canSellAccounts, refetchConversations, supportBusy, thread]);
 
@@ -1095,11 +1107,15 @@ export function InboxClient({
         />
       )}
       {supportCodesTarget && (
+        <>
         <div
+          hidden={supportCodesMinimized}
           className="fixed inset-0 z-[110] flex items-center justify-center bg-overlay p-2 backdrop-blur-sm sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeSupportCodes();
+            if (event.target !== event.currentTarget) return;
+            if (supportCodeBusy) minimizeSupportCodes();
+            else closeSupportCodes();
           }}
         >
           <section
@@ -1119,9 +1135,24 @@ export function InboxClient({
                   {supportCodesTarget.conversation.contact.phone ? ` · ${formatPhone(supportCodesTarget.conversation.contact.phone)}` : ""}
                 </p>
               </div>
-              <Button type="button" size="icon" variant="ghost" aria-label="Cerrar soporte" onClick={closeSupportCodes}>
-                <X className="h-4 w-4" aria-hidden />
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                {supportCodesTarget.mode === "codes" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label="Minimizar y seguir en el chat; la solicitud continuará"
+                    title="Minimizar y seguir en el chat; la solicitud continuará"
+                    onClick={minimizeSupportCodes}
+                  >
+                    <ChevronDown className="h-4 w-4 sm:mr-1" aria-hidden />
+                    <span className="hidden sm:inline">Seguir en el chat</span>
+                  </Button>
+                )}
+                <Button type="button" size="icon" variant="ghost" aria-label="Cerrar soporte" disabled={supportCodeBusy} onClick={closeSupportCodes}>
+                  <X className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
             </header>
             {supportCodeCloseAt !== null && (
               <div className="shrink-0 border-b border-success-soft bg-success-tint px-4 py-2 sm:px-5" role="status" aria-live="polite">
@@ -1137,6 +1168,7 @@ export function InboxClient({
                 embedded
                 initialSubscriptionId={supportCodesTarget.subscriptionId}
                 conversationId={supportCodesTarget.conversation.id}
+                onRequestBusyChange={setSupportCodeBusy}
                 onCodeSent={() => {
                   const conversationId = supportCodesTarget.conversation.id;
                   void refetchMessages(conversationId);
@@ -1157,6 +1189,23 @@ export function InboxClient({
             </div>
           </section>
         </div>
+        {supportCodesMinimized && (
+          <div role="status" aria-live="polite" className="fixed right-3 top-20 z-[111] flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border border-border-strong bg-popover p-2 shadow-pop sm:right-5 sm:max-w-sm">
+            <div className="min-w-0 flex-1 px-1">
+              <p className="truncate text-sm font-semibold">
+                {supportCodeBusy ? "Solicitando y enviando código…" : supportCodeCloseAt !== null ? "Código enviado al chat" : "Solicitud lista para revisar"}
+              </p>
+              <p className="truncate text-xs text-text-3">{supportCodesTarget.conversation.contact.name || "Contacto"} · puedes seguir usando esta conversación</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setSupportCodesMinimized(false)}>
+              <ChevronUp className="mr-1 h-4 w-4" aria-hidden /> Volver
+            </Button>
+            <Button type="button" size="icon" variant="ghost" aria-label="Cerrar panel de códigos" disabled={supportCodeBusy} onClick={closeSupportCodes}>
+              <X className="h-4 w-4" aria-hidden />
+            </Button>
+          </div>
+        )}
+        </>
       )}
     </div>
   );

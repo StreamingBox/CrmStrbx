@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.85 — Minimizar solicitud de códigos desde la conversación
+
+- El panel de códigos puede minimizarse para volver al chat mientras se consulta y envía el código; la operación continúa en segundo plano.
+- El estado minimizado permite regresar al resultado y evita cerrar el panel mientras el envío sigue en curso.
+
 ## 1.10.84 — Reconocer Disney+ en consultas de compra
 
 - «Disney +» con espacio se trata como el nombre Disney+, no como un combo incompleto que debe pasar a atención humana.
