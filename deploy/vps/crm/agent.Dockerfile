@@ -9,6 +9,7 @@ RUN if [ "$RUN_AGENT_TESTS" = "true" ]; then \
       && PYTHONPATH=/app/app python /tmp/strbx-agent-build/test_commercial_guard.py; \
     fi \
     && python /tmp/strbx-agent-build/patch_agent.py \
+    && python -c "from pathlib import Path; p=Path('/app/app/commercial_guard.py'); compile(p.read_text(encoding='utf-8'), str(p), 'exec')" \
     && if [ "$RUN_AGENT_TESTS" = "true" ]; then PYTHONPATH=/app python /tmp/strbx-agent-build/test_platform_profile.py; fi \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
