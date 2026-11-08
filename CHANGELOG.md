@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.84 — Reconocer Disney+ en consultas de compra
+
+- «Disney +» con espacio se trata como el nombre Disney+, no como un combo incompleto que debe pasar a atención humana.
+- Las combinaciones de plataformas identificadas conservan el cálculo de combos; una segunda plataforma desconocida sigue requiriendo intervención del dueño.
+- El agente Nea se identifica como `2.0.2-strbx-commercial.10`.
+
 ## 1.10.83 — La IA retoma mensajes pendientes al reactivarla
 
 - Al devolver el control a la IA, se despacha de inmediato la ráfaga entrante que sigue sin respuesta, para que el agente conteste con el contexto que conserva de la conversación.

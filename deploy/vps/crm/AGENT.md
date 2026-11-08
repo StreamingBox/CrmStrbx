@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.9` añade un guion por rol. En el flujo
+La imagen local `2.0.2-strbx-commercial.10` añade un guion por rol. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si

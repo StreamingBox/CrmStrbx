@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.83` y configuración operativa vigente
-**Última actualización:** 2026-11-07
+**Estado:** reglas implementadas, versión `1.10.84` y configuración operativa vigente
+**Última actualización:** 2026-11-08
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
@@ -369,6 +369,11 @@ las posteriores.
 - Si el cliente pregunta por Disney o Prime Video como producto, se envía la
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
+- «Disney+» también se reconoce escrito como «Disney +» con espacio. Ese signo
+  forma parte del nombre del producto y no debe escalar por sí solo: se envía la
+  respuesta aprobada de Disney. Si después del signo se identifica otro producto,
+  se aplica la regla de combos; si el segundo producto no se puede identificar,
+  se guarda silencio y se pasa al dueño.
 - Si el cliente ya saludó en los mensajes recientes y el agente aún no le ha
   contestado, el CRM antepone al contenido de la respuesta rápida el saludo
   correspondiente a la hora de `America/Bogota`. Si ya hubo un mensaje saliente,
@@ -471,6 +476,12 @@ qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar
 márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
+
+Cambios del 2026-11-08, versión `1.10.84`: una consulta de compra que escriba
+«Disney +» ya no se escala por tomar el signo del nombre Disney+ como separador
+de combos. Se responde con la respuesta rápida aprobada de Disney; una segunda
+plataforma identificada sigue el flujo de combos y una plataforma desconocida se
+deja para atención humana.
 
 Cambios del 2026-11-07, versión `1.10.79`: catálogo editable de tarifas COP,
 duración y alias; respuestas rápidas con valores centrales, suma determinista

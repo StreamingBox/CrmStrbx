@@ -328,6 +328,23 @@ def _platforms_in_text(text: str, profile=None):
     return list(dict.fromkeys(span[2] for span in sorted(matches)))
 
 
+def _unresolved_plus_combo(text: str, platform: str) -> bool:
+    """No confunde el signo de Disney+ con un separador de productos."""
+    for plus in re.finditer(r"\+", text):
+        if platform != "disney" or not re.search(r"\bdisney\s*$", text[:plus.start()], re.I):
+            return True
+        following = _normalized(text[plus.end():]).split()
+        if following and following[0] not in {
+            "por", "favor", "porfa", "porfavor", "cuanto", "cuesta", "cuestan",
+            "seria", "vale", "valor", "precio", "es", "tiene", "tienes", "me",
+            "vendes", "venden", "quiero", "quisiera", "comprar", "cuenta",
+            "pantalla", "plataforma", "para", "de", "del", "mensual", "dia", "y",
+            "dias", "como", "sale", "que", "garantia", "30", "un", "una",
+        }:
+            return True
+    return False
+
+
 def _last_commercial_step(profile, history):
     if not history:
         return None
@@ -554,7 +571,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
                 return (None, False)
             return (reply, False)
         aliases = _catalog(profile)[platforms[0]][0]
-        if "+" in text or any(re.search(rf"\b{re.escape(alias)}\b\s+(?:y|mas|con)\s+\S+", normalized_text) for alias in aliases):
+        if _unresolved_plus_combo(text, platforms[0]) or any(re.search(rf"\b{re.escape(alias)}\b\s+(?:y|mas|con)\s+\S+", normalized_text) for alias in aliases):
             return (None, True)  # Otra plataforma solicitada no pudo identificarse.
         requested = [key for key in platforms if not _last_offer_is_for_platform(profile, history, key)]
         if not requested:
