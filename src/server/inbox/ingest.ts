@@ -1,6 +1,8 @@
 import { and, eq, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { scoped } from "@/lib/db/tenant";
+import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 import { normalizeMx } from "@/lib/meta/client";
 import { publish } from "@/server/events/bus";
 import { getCredentialsByPhoneNumberId } from "@/server/whatsapp/credentials";
@@ -443,6 +445,8 @@ export async function ingestManualOutboundMessage(input: {
   /** Importar historial no debe pausar al agente ni sonar como mensaje nuevo. */
   historicalSync?: boolean;
 }): Promise<void> {
+  if (!hasVisibleMessageContent({ ...input, replyToMessageId: input.replyTo?.waMessageId,
+    replyToText: input.replyTo?.text })) return;
   const db = getDb();
 
   const { contact } = await getOrCreateContactByIdentity(
@@ -493,6 +497,7 @@ export async function ingestManualOutboundMessage(input: {
     .limit(1);
   const message = inserted[0];
   if (!message) {
+    await restoreEmptyWhatsappWebMessageText(input);
     return; // echo duplicado: no crea saludo ni otros efectos
   }
 
@@ -692,6 +697,9 @@ export async function ingestInboundMessage(input: {
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
   anuncio?: AnuncioDeOrigen | null;
 }): Promise<void> {
+  // Antes de crear contacto, hilo, no leído, notificación o turno automático.
+  if (!hasVisibleMessageContent({ ...input, replyToMessageId: input.replyTo?.waMessageId,
+    replyToText: input.replyTo?.text })) return;
   const db = getDb();
   const { organizationId } = input;
 
@@ -772,6 +780,7 @@ export async function ingestInboundMessage(input: {
     .limit(1);
   const message = inserted[0];
   if (!message) {
+    if (await restoreEmptyWhatsappWebMessageText(input)) return;
     if (supportRequest) {
       try {
         await pausarPorSoporteDeCuenta({
@@ -974,6 +983,34 @@ async function localWhatsappReplySnapshot(input: {
     replyToSenderName: snapshot.senderName,
     replyToType: snapshot.type,
   };
+}
+
+/** Recupera texto perdido sin reeditar, notificar, responder ni alterar no leídos. */
+export async function restoreEmptyWhatsappWebMessageText(input: {
+  organizationId: string; waMessageId: string; text: string | null;
+}): Promise<boolean> {
+  if (!input.waMessageId.startsWith("web:") || !input.text?.trim()) return false;
+  const db = getDb();
+  const [result] = await db.update(schema.message).set({ text: input.text }).where(scoped(
+    schema.message.organizationId, input.organizationId,
+    eq(schema.message.waMessageId, input.waMessageId), eq(schema.message.type, "text"),
+    sql`nullif(trim(${schema.message.text}), '') is null`,
+    sql`${schema.message.mediaAssetId} is null and ${schema.message.error} is null
+      and ${schema.message.replyToMessageId} is null and ${schema.message.replyToText} is null`
+  ));
+  if (!result.affectedRows) return false;
+  const [message] = await db.select().from(schema.message).where(scoped(
+    schema.message.organizationId, input.organizationId, eq(schema.message.waMessageId, input.waMessageId)
+  )).limit(1);
+  if (message) {
+    await db.update(schema.conversation).set({ updatedAt: new Date() }).where(scoped(
+      schema.conversation.organizationId, input.organizationId, eq(schema.conversation.id, message.conversationId)
+    ));
+    publish(input.organizationId, { type: "message.updated",
+      data: { conversationId: message.conversationId, message: serializeMessage(message) } });
+    publish(input.organizationId, { type: "conversation.updated", data: { conversation: { id: message.conversationId } } });
+  }
+  return true;
 }
 
 /** Persiste una edición recibida de WhatsApp Web y actualiza la bandeja sin duplicar la burbuja. */

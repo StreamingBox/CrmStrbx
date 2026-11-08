@@ -511,6 +511,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
         {loadError && <div role="alert" className="py-4 text-center text-sm text-danger-text">
           No se pudieron cargar los mensajes. <button className="underline" onClick={onRetry}>Reintentar</button>
         </div>}
+        {!loading && !loadError && visibleMessages.length === 0 && messages.some((m) => m.conversationId === conversationId) && (
+          <p role="status" className="px-4 py-6 text-center text-sm text-text-3">
+            Los mensajes guardados no tienen contenido disponible. Pulsa «Actualizar chat» para recuperarlo de WhatsApp.
+          </p>
+        )}
         {visibleMessages.map((m, i) => {
         const prev = visibleMessages[i - 1];
         const newDay =

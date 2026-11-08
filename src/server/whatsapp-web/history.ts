@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 
@@ -9,6 +9,11 @@ export async function knownWhatsappWebMessages(organizationId: string, ids: stri
     waMessageId: schema.message.waMessageId,
     mediaAssetId: schema.message.mediaAssetId,
     fetchStatus: schema.mediaAsset.fetchStatus,
+    needsContentRecovery: sql<boolean>`(${schema.message.type} = 'text'
+      and nullif(trim(${schema.message.text}), '') is null
+      and ${schema.message.mediaAssetId} is null
+      and ${schema.message.error} is null
+      and ${schema.message.replyToMessageId} is null and ${schema.message.replyToText} is null)`,
   }).from(schema.message).leftJoin(schema.mediaAsset, and(
     eq(schema.message.mediaAssetId, schema.mediaAsset.id),
     eq(schema.message.organizationId, schema.mediaAsset.organizationId)

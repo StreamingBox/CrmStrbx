@@ -20,6 +20,7 @@ import {
   whatsappWebMessageId,
 } from "./compatibility";
 import { downloadWebFileWithRetries, incomingWebFile, webMediaKind as mediaKind } from "./media";
+import { whatsappWebMessageText } from "./content";
 import {
   ensureWhatsappWebGroupConversation,
   ingestInboundMessage,
@@ -27,6 +28,7 @@ import {
   syncWhatsappWebUnreadCount,
   ingestWhatsappWebMessageEdit,
   ingestWhatsappWebMessageRevocation,
+  restoreEmptyWhatsappWebMessageText,
   type WhatsappReplySnapshot,
   type MediaInput,
 } from "@/server/inbox/ingest";
@@ -1532,6 +1534,7 @@ async function importWhatsappChatHistory(
   const known = await knownWhatsappWebMessages(current.organizationId,
     messages.map((message) => `web:${current.accountId}:${serializedWebMessageId(message)}`));
   const existingIds = new Set(known.map((message) => message.waMessageId));
+  const emptyIds = new Set(known.filter((message) => message.needsContentRecovery).map((message) => message.waMessageId));
   for (const existing of known) {
     if (existing.mediaAssetId && existing.fetchStatus !== "available") {
       void ensureAssetAvailable(current.organizationId, existing.mediaAssetId, true).catch(() => {});
@@ -1540,7 +1543,13 @@ async function importWhatsappChatHistory(
   messages.sort((left, right) => left.timestamp - right.timestamp);
   for (const message of messages) {
     if (current.client !== client) throw new Error("Sesión desconectada");
-    if (message.isStatus || existingIds.has(`web:${current.accountId}:${serializedWebMessageId(message)}`)) continue;
+    const waMessageId = `web:${current.accountId}:${serializedWebMessageId(message)}`;
+    if (existingIds.has(waMessageId)) {
+      if (emptyIds.has(waMessageId)) await restoreEmptyWhatsappWebMessageText({
+        organizationId: current.organizationId, waMessageId, text: whatsappWebMessageText(message),
+      });
+      continue;
+    }
     if (message.fromMe) await ingestWebManualMessage(current, message, true);
     else await ingestWebMessage(current, message, 0, true);
   }
@@ -1667,7 +1676,7 @@ async function ingestWebMessage(
       },
       waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
       type,
-      text: message.body || null,
+      text: whatsappWebMessageText(message),
       senderName,
       timestamp: String(message.timestamp),
       media,
@@ -1698,7 +1707,7 @@ async function ingestWebMessage(
     identity: { identity: identity.identity, phone: identity.phone, waUserId: null, profileName },
     waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
     type,
-    text: message.body || null,
+    text: whatsappWebMessageText(message),
     timestamp: String(message.timestamp),
     media,
     replyTo,
@@ -1734,7 +1743,7 @@ async function ingestWebManualMessage(
       },
       waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
       type: mediaKind(message.type) ?? (media?.kind ?? "text"),
-      text: message.body || null,
+      text: whatsappWebMessageText(message),
       timestamp: String(message.timestamp),
       media,
       replyTo,
@@ -1758,7 +1767,7 @@ async function ingestWebManualMessage(
     identity: { identity: identity.identity, phone: identity.phone, waUserId: null, profileName },
     waMessageId: `web:${current.accountId}:${serializedWebMessageId(message)}`,
     type: mediaKind(message.type) ?? (media?.kind ?? "text"),
-    text: message.body || null,
+    text: whatsappWebMessageText(message),
     timestamp: String(message.timestamp),
     media,
     replyTo,
@@ -1779,7 +1788,7 @@ async function whatsappReplySnapshot(
   const type = mediaKind(quoted.type) ?? (quoted.type === "chat" ? "text" : quoted.type);
   return {
     waMessageId: `web:${current.accountId}:${serializedWebMessageId(quoted)}`,
-    text: quoted.body || null,
+    text: whatsappWebMessageText(quoted),
     senderName: quoted.fromMe ? "Tú" : quoted.author ? "Participante" : "Cliente",
     type,
   };

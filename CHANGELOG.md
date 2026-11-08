@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.80 — Contenido interactivo de WhatsApp
+
+- Se recupera el texto de `caption` en mensajes interactivos sin archivo; ya no aparecen como `text` con el hilo vacío.
+- Un texto realmente vacío se descarta antes de crear contactos, no leídos, notificaciones o turnos automáticos. Se conservan adjuntos y citas.
+- Actualizar chat recupera el texto disponible de registros vacíos anteriores sin duplicar mensajes, cambiar no leídos ni responder a entradas antiguas.
+- Los registros aún sin contenido muestran una explicación y una indicación para actualizar el chat.
+
 ## 1.10.79 — Tarifas centralizadas y combos
 
 - Ajustes → Plataformas y precios permite agregar, editar y desactivar tarifas COP y duraciones, con alias y respuesta rápida vinculada.

@@ -103,7 +103,8 @@ export async function listConversations(
 ): Promise<ConversationDto[]> {
   const db = getDb();
   const previewSql = sql<string | null>`(
-    select coalesce(m.text, m.type)
+    select coalesce(nullif(trim(m.text), ''), case when m.type = 'text'
+      then 'Mensaje sin contenido disponible' else m.type end)
     from message m
     where m.organization_id = ${organizationId}
       and m.conversation_id = ${schema.conversation.id}

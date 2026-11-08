@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.79` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.80` y configuración operativa vigente
 **Última actualización:** 2026-11-07
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -18,6 +18,13 @@ Las reglas se evalúan en este orden. Una regla anterior tiene prioridad sobre
 las posteriores.
 
 ### 1. Condiciones generales del CRM
+
+- Desde `1.10.80`, un texto sin contenido, adjunto ni cita se ignora antes de
+  crear un contacto/hilo o activar avisos, ausencia, saludo o despacho al agente.
+  Los mensajes interactivos recuperan primero su texto alternativo (`caption`);
+  no se confunden con una entrada vacía. Actualizar contenido perdido de un
+  mensaje ya guardado solo actualiza las vistas: no vuelve a responder, sumar
+  no leídos ni tratarlo como una edición del cliente.
 
 - El 2026-11-07 el propietario solicita y confirma activar IA en los chats de
   WhatsApp 4. Se retiran su ID y teléfono del modo manual y se activa su
@@ -428,6 +435,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-07 | `1.10.80` | Se extrae primero el texto alternativo de mensajes interactivos. Un texto sin contenido, adjunto ni cita no crea chat ni dispara automatizaciones; recuperar texto antiguo solo actualiza las vistas. |
 | 2026-11-06 | `1.10.77` | La cola de pendientes se organiza por motivo y permite marcar seleccionados entre páginas o cerrar todos los pendientes actuales. La marca queda asociada al mensaje entrante exacto; nuevos mensajes reaparecen. Es una acción manual de organización, no modifica las reglas automáticas del agente. |
 | 2026-11-06 | `1.10.75` | Mejoras aprobadas tras la revisión del día: pagos por llave/giro/depósito con contexto, silencio ante espera, exclusiones de plataformas, reactivaciones manuales, saludo horario y cancelación de preguntas obsoletas. Cola de pendientes paginada y validación estricta de aprendizaje; WhatsApp 4 conserva atención manual. |
 | 2026-11-05 | `1.10.74` (configuración, posterior) | El propietario confirma fin de la restricción y pide volver a vincular WhatsApp 4. Se habilita el QR manual conservando automatizaciones pausadas, auto_connect desactivado y revisión de tareas antiguas. |
