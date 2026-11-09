@@ -1109,7 +1109,7 @@ export function InboxClient({
       {supportCodesTarget && (
         <>
         <div
-          hidden={supportCodesMinimized}
+          style={{ display: supportCodesMinimized ? "none" : "flex" }}
           className="fixed inset-0 z-[110] flex items-center justify-center bg-overlay p-2 backdrop-blur-sm sm:p-5"
           role="presentation"
           onMouseDown={(event) => {

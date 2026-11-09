@@ -1,8 +1,13 @@
 # Cambios de Strbx CRM
 
-## 1.10.85 — Minimizar solicitud de códigos desde la conversación
+## 1.10.86 — Corregir la minimización del panel de códigos
 
-- El panel de códigos puede minimizarse para volver al chat mientras se consulta y envía el código; la operación continúa en segundo plano.
+- Corregido el modal que seguía visible al minimizar: la clase `flex` anulaba el atributo HTML `hidden`.
+- Al minimizar queda solo el aviso flotante y el formulario permanece montado; la consulta/envío continúa, y se puede volver al resultado.
+
+## 1.10.85 — Solicitud de códigos desde la conversación
+
+- Se agregó minimizar la solicitud para volver al chat mientras se consulta y envía el código.
 - El estado minimizado permite regresar al resultado y evita cerrar el panel mientras el envío sigue en curso.
 
 ## 1.10.84 — Reconocer Disney+ en consultas de compra
