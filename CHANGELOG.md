@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.88 — Indicadores compactos y chats ocultos
+
+- La marca de Atención humana aparece como un icono amarillo con nombre accesible al enfocarlo o pasar el cursor.
+- Se pueden ocultar conversaciones para toda la organización sin bloquearlas, archivarlas ni borrar mensajes; la acción se revierte desde Bandeja → Ocultos.
+- Las conversaciones ocultas salen de Bandeja normal, búsqueda de mensajes y Pendientes hasta que se restauren.
+- Migración MariaDB `0021_luxuriant_lila_cheney` añade únicamente `conversation.hidden_at`.
+
 ## 1.10.87 — Atención comercial y retomada de pendientes
 
 - Pagos y aceptaciones naturales, Paramount+/Paramoun y paso de combo a producto individual.

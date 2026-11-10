@@ -170,6 +170,14 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Conversaciones ocultas 1.10.88
+
+En Bandeja, el menú contextual permite ocultar o devolver una conversación a la
+lista. El estado `hidden_at` se comparte con todos los usuarios de la
+organización; ocultar no bloquea en WhatsApp ni elimina el hilo. **Ocultos**
+permite encontrarlo y restaurarlo. Las conversaciones ocultas no aparecen en la
+Bandeja normal, en búsqueda de mensajes ni en Pendientes.
+
 ### Atención comercial 1.10.87
 
 Construir y recrear `app` y `agent`; el arranque aplica la migración aditiva

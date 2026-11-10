@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { replyWindow } from "@/server/inbox/window";
@@ -395,6 +395,7 @@ export async function searchMessages(
   query: string,
   limit = 40,
   receivedOn?: string,
+  hiddenOnly = false,
 ): Promise<{ results: MessageSearchResult[]; hasMore: boolean }> {
   const tokens = [...new Set(query.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 8);
@@ -430,6 +431,7 @@ export async function searchMessages(
     const score = sql<number>`match(${schema.message.text}) against (${ftsQuery} in boolean mode)`;
     rows = await base().where(scoped(schema.message.organizationId, organizationId,
       eq(schema.conversation.isTest, false), sql`${schema.message.text} is not null`,
+      hiddenOnly ? isNotNull(schema.conversation.hiddenAt) : isNull(schema.conversation.hiddenAt),
       receivedOn ? inboundConversationDateCondition(organizationId, receivedOn) : undefined,
       sql`match(${schema.message.text}) against (${ftsQuery} in boolean mode)`
     )).orderBy(desc(score), desc(schema.message.createdAt)).limit(limit + 1) as MessageSearchResult[];
@@ -441,6 +443,7 @@ export async function searchMessages(
     const escaped = query.replace(/[\\%_]/g, "\\$&");
     rows = await base().where(scoped(schema.message.organizationId, organizationId,
       eq(schema.conversation.isTest, false), sql`${schema.message.text} is not null`,
+      hiddenOnly ? isNotNull(schema.conversation.hiddenAt) : isNull(schema.conversation.hiddenAt),
       receivedOn ? inboundConversationDateCondition(organizationId, receivedOn) : undefined,
       like(schema.message.text, `%${escaped}%`)
     )).orderBy(desc(schema.message.createdAt)).limit(limit + 1) as MessageSearchResult[];
@@ -496,6 +499,7 @@ export function serializeConversation(
     aiEnabled: c.aiEnabled,
     handoffAt: isoDateOrNull(c.handoffAt),
     handoffReason: c.handoffReason,
+    hiddenAt: isoDateOrNull(c.hiddenAt),
     lastInboundAt: isoDateOrNull(c.lastInboundAt),
     lastMessageAt: isoDateOrNull(c.lastMessageAt),
     unreadCount: c.unreadCount,

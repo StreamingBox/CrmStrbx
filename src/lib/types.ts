@@ -35,6 +35,8 @@ export type ConversationDto = {
   aiEnabled: boolean;
   handoffAt: string | null;
   handoffReason: string | null;
+  /** Ocultamiento reversible compartido entre usuarios y dispositivos. */
+  hiddenAt?: string | null;
   lastInboundAt: string | null;
   lastMessageAt: string | null;
   unreadCount: number;

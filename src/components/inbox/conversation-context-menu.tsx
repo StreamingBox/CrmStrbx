@@ -9,6 +9,8 @@ import {
   ChevronRight,
   Clock3,
   ContactRound,
+  Eye,
+  EyeOff,
   ListPlus,
   MailOpen,
   MessageSquareOff,
@@ -30,6 +32,7 @@ export type ConversationMenuAction =
   | "unmute"
   | "togglePin"
   | "markUnread"
+  | "toggleHidden"
   | "toggleBlock"
   | "addContact"
   | "clear";
@@ -46,6 +49,7 @@ type State = {
   };
   archived: boolean;
   favorite: boolean;
+  hidden: boolean;
 };
 
 type Props = {
@@ -103,6 +107,7 @@ export function ConversationContextMenu({
   );
   const favorite = state?.favorite ?? conversation.tags.some((tag) => tag.name.toLowerCase() === "favoritos");
   const archived = state?.archived ?? conversation.tags.some((tag) => tag.name.toLowerCase() === "archivado");
+  const hidden = state?.hidden ?? Boolean(conversation.hiddenAt);
   const whatsappUnavailable = state !== null && !state.whatsapp.available;
   const disabledTitle = state?.whatsapp.reason ?? "La sesión de WhatsApp Web no está conectada";
 
@@ -188,6 +193,9 @@ export function ConversationContextMenu({
       onClose();
     } else if (action === "toggleFavorite") {
       setState((current) => current ? { ...current, favorite: !current.favorite } : current);
+    } else if (action === "toggleHidden") {
+      setState((current) => current ? { ...current, hidden: !current.hidden } : current);
+      onClose();
     } else if (action === "togglePin") {
       setState((current) => current ? {
         ...current,
@@ -316,6 +324,13 @@ export function ConversationContextMenu({
           disabled={busy || whatsappUnavailable}
           title={whatsappUnavailable ? disabledTitle : undefined}
           onClick={() => void run("toggleArchive")}
+        />
+        <MenuItem
+          icon={hidden ? Eye : EyeOff}
+          label={hidden ? "Mostrar en la bandeja" : "Ocultar conversación"}
+          hint="del CRM · compartido"
+          disabled={busy}
+          onClick={() => void run("toggleHidden")}
         />
         <MenuItem
           icon={state?.whatsapp.muted ? Volume2 : Bell}

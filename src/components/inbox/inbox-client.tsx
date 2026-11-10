@@ -763,6 +763,9 @@ export function InboxClient({
       if (!response.ok) return payload?.error?.message ?? "No se pudo completar la acción";
 
       if (payload?.warning) setInboxNotice(payload.warning);
+      if (action === "toggleHidden" && selectedIdRef.current === id) {
+        returnToConversationList();
+      }
       if (action === "clear") {
         setHilo((current) => current.conversationId === id
           ? { conversationId: id, messages: [], loading: false, error: false }
@@ -770,12 +773,12 @@ export function InboxClient({
         if (selectedIdRef.current === id) void refetchMessages(id, true);
       }
       void refetchConversations();
-      if (selectedIdRef.current === id && action !== "clear") {
+      if (selectedIdRef.current === id && action !== "clear" && action !== "toggleHidden") {
         setDetailRev((revision) => revision + 1);
       }
       return null;
     },
-    [refetchConversations, refetchMessages]
+    [refetchConversations, refetchMessages, returnToConversationList]
   );
 
   /** 026 — Deletes a CRM thread, optionally mirroring delete in WhatsApp Web. */

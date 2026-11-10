@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { apiError, parseBody, withAuth } from "@/lib/api";
+import { getDb, schema } from "@/lib/db";
 import { normalizeConversationTagName } from "@/lib/conversation-tags";
 import { publish } from "@/server/events/bus";
 import {
@@ -24,6 +26,7 @@ const actionSchema = z.object({
     "unmute",
     "togglePin",
     "markUnread",
+    "toggleHidden",
     "toggleBlock",
     "addContact",
     "clear",
@@ -80,6 +83,7 @@ export const GET = withAuth(async (session, _req: Request, context: Params) => {
     whatsapp,
     archived: markerIsSet(row.tags, "Archivado"),
     favorite: markerIsSet(row.tags, "Favoritos"),
+    hidden: row.conversation.hiddenAt !== null,
   });
 });
 
@@ -113,6 +117,16 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
 
   try {
     switch (action) {
+      case "toggleHidden": {
+        const hiddenAt = row.conversation.hiddenAt ? null : new Date();
+        await getDb().update(schema.conversation)
+          .set({ hiddenAt, updatedAt: new Date() })
+          .where(and(
+            eq(schema.conversation.organizationId, session.organizationId),
+            eq(schema.conversation.id, id),
+          ));
+        break;
+      }
       case "toggleFavorite": {
         await setConversationSystemMarker(
           session.organizationId,
@@ -164,9 +178,11 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
     }
   } catch (error) {
     return apiError(
-      502,
-      "whatsapp_action_failed",
-      error instanceof Error ? error.message : "No se pudo completar la acción en WhatsApp Web"
+      action === "toggleHidden" ? 500 : 502,
+      action === "toggleHidden" ? "visibility_update_failed" : "whatsapp_action_failed",
+      action === "toggleHidden"
+        ? "No se pudo cambiar la visibilidad de la conversación"
+        : error instanceof Error ? error.message : "No se pudo completar la acción en WhatsApp Web"
     );
   }
 
@@ -177,6 +193,7 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
     ...(whatsapp ? { whatsapp } : {}),
     archived: updated ? markerIsSet(updated.tags, "Archivado") : false,
     favorite: updated ? markerIsSet(updated.tags, "Favoritos") : false,
+    hidden: updated ? updated.conversation.hiddenAt !== null : false,
     ...(warning ? { warning } : {}),
   });
 });

@@ -7,6 +7,8 @@ import {
   Check,
   CheckCheck,
   CalendarDays,
+  Eye,
+  EyeOff,
   Inbox,
   Megaphone,
   Search,
@@ -156,6 +158,7 @@ export function ConversationList({
     hasMore: boolean;
   } | null>(null);
   const [filter, setFilter] = useState<InboxFilter>("all");
+  const [showHidden, setShowHidden] = useState(false);
   const [kindFilter, setKindFilter] = useState<"all" | "chats" | "groups">("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [dateMode, setDateMode] = useState<"all" | "today" | "date">("all");
@@ -331,6 +334,7 @@ export function ConversationList({
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ q: searchText });
       if (receivedOn) params.set("receivedOn", receivedOn);
+      if (showHidden) params.set("hidden", "1");
       void fetch(`/api/conversations/search?${params}`, {
         signal: controller.signal,
         cache: "no-store",
@@ -350,7 +354,7 @@ export function ConversationList({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, receivedOn]);
+  }, [query, receivedOn, showHidden]);
 
   const allConversations = conversationsProp ?? [];
   const loading = conversationsProp === null || Boolean(receivedOn && (dateMatches?.date !== receivedOn || dateMatches.loading));
@@ -376,10 +380,14 @@ export function ConversationList({
   // dentro de ella, no sobre la suma de los dos canales.
   const inInbox =
     inbox === "all" ? searched : searched.filter((c) => c.channel === inbox);
+  const hiddenInbox = inInbox.filter((c) => Boolean(c.hiddenAt));
+  const displayInbox = showHidden
+    ? hiddenInbox
+    : inInbox.filter((c) => !c.hiddenAt);
   const inboxCount = (ch: Channel) =>
-    searched.filter((c) => c.channel === ch).length;
-  const normalInbox = inInbox.filter((c) => !isArchived(c));
-  const archivedInbox = inInbox.filter(isArchived);
+    searched.filter((c) => c.channel === ch && !c.hiddenAt).length;
+  const normalInbox = displayInbox.filter((c) => !isArchived(c));
+  const archivedInbox = displayInbox.filter(isArchived);
   const favoriteInbox = normalInbox.filter(isFavorite);
   const unreadCount = normalInbox.filter((c) => c.unreadCount > 0).length;
   const chats = filterConversationsByKind(normalInbox, "chats");
@@ -404,7 +412,7 @@ export function ConversationList({
   useEffect(() => {
     setRenderLimit(CONVERSATIONS_BATCH_SIZE);
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [query, filter, kindFilter, unreadOnly, stage, inbox, selectedTagIds, receivedOn]);
+  }, [query, filter, kindFilter, unreadOnly, stage, inbox, selectedTagIds, receivedOn, showHidden]);
 
   useEffect(() => {
     const marker = nextBatchRef.current;
@@ -625,7 +633,33 @@ export function ConversationList({
             )}
           </div>
         </div>
-        <div className="mb-2"><PendingAttention onSelect={onSelect} /></div>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <PendingAttention onSelect={onSelect} />
+          <button
+            type="button"
+            onClick={() => {
+              setShowHidden((current) => !current);
+              setFilter("all");
+              setKindFilter("all");
+              setUnreadOnly(false);
+              setSelectedTagIds([]);
+            }}
+            aria-pressed={showHidden}
+            aria-label={showHidden ? "Volver a la bandeja y ocultar conversaciones ocultas" : `Ver ${hiddenInbox.length} conversaciones ocultas`}
+            title={showHidden ? "Volver a la bandeja normal" : "Ver conversaciones ocultas para todos"}
+            className={cn(
+              "mt-2 flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors",
+              FOCO_SEPARADO,
+              showHidden
+                ? "border-brand bg-brand-veil text-foreground"
+                : "border-border-strong text-text-2 hover:bg-accent"
+            )}
+          >
+            {showHidden ? <Eye className="h-3.5 w-3.5" aria-hidden /> : <EyeOff className="h-3.5 w-3.5" aria-hidden />}
+            {showHidden ? "Bandeja" : "Ocultos"}
+            <span className="rounded-full bg-secondary px-1.5 text-[11px] text-text-3">{hiddenInbox.length}</span>
+          </button>
+        </div>
         <div className="flex items-center gap-2 rounded-full border border-border-strong bg-chip px-3.5 py-[7px] shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
           <Search className="h-4 w-4 shrink-0 text-text-3" strokeWidth={1.7} />
           <input
@@ -914,6 +948,8 @@ export function ConversationList({
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
             {receivedOn
               ? "No hay chats que te hayan escrito en esa fecha con los filtros elegidos."
+              : showHidden && hiddenInbox.length === 0
+                ? "No hay conversaciones ocultas."
               : kindFilter === "groups" && groups.length === 0 && filter === "all"
               ? "No hay grupos sincronizados. Conecta o recarga la sesión QR para actualizar la lista."
               : kindFilter === "chats" && chats.length === 0 && filter === "all"
@@ -1038,9 +1074,17 @@ export function ConversationList({
                           </span>
                         )}
                         {c.handoffAt && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-warning-soft bg-warning-tint px-2 py-0.5 text-[11px] text-warning-text">
-                            <UserRound className="h-3 w-3" strokeWidth={1.7} />
-                            Atención humana
+                          <span
+                            aria-label="Atención humana"
+                            title="Atención humana"
+                            className="inline-flex h-[21px] w-[21px] items-center justify-center rounded-full border border-warning-soft bg-warning-tint text-warning-text"
+                          >
+                            <UserRound className="h-3.5 w-3.5" strokeWidth={1.9} />
+                          </span>
+                        )}
+                        {c.hiddenAt && (
+                          <span aria-label="Conversación oculta" title="Conversación oculta para todos" className="inline-flex h-[21px] w-[21px] items-center justify-center rounded-full border border-border-strong bg-chip text-text-3">
+                            <EyeOff className="h-3.5 w-3.5" strokeWidth={1.8} />
                           </span>
                         )}
                         {c.anuncio && (

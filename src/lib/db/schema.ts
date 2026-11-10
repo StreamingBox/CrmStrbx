@@ -538,6 +538,8 @@ export const conversation = mysqlTable(
     }),
     /** Último mensaje entrante que el operador marcó atendido en la cola. */
     attentionReviewedMessageId: varchar("attention_reviewed_message_id", { length: 191 }),
+    /** Ocultamiento compartido en la Bandeja; no archiva ni elimina el hilo. */
+    hiddenAt: timestamp("hidden_at"),
     lastInboundAt: timestamp("last_inbound_at"),
     lastMessageAt: timestamp("last_message_at"),
     realConversationKey: varchar("real_conversation_key", { length: 191 })

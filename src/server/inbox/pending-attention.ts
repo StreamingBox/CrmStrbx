@@ -37,6 +37,7 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
       ORDER BY COALESCE(mi.wa_timestamp,mi.created_at) DESC,mi.created_at DESC,mi.id DESC LIMIT 1)
     WHERE c.organization_id=(SELECT organization_id FROM request_scope) AND c.channel='whatsapp' AND c.is_test=0
       AND ct.is_group=0 AND ct.is_system=0 AND ct.is_reseller=0 AND ct.exclude_from_google_sync=0
+      AND c.hidden_at IS NULL
       AND c.last_inbound_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY
       AND COALESCE(m.wa_timestamp,m.created_at) >= UTC_TIMESTAMP() - INTERVAL 30 DAY
       AND (c.attention_reviewed_message_id IS NULL OR c.attention_reviewed_message_id<>m.id)
