@@ -11,4 +11,4 @@
 - [x] Compactar el indicador de Atención humana.
 - [x] Actualizar changelog y guía operativa.
 - [x] Validar lint, tipos, compilación y formato del diff.
-- [ ] Publicar en Git y desplegar a producción.
+- [x] Publicar en Git y desplegar a producción; `/api/health` confirma `1.10.88`.
