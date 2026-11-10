@@ -139,6 +139,7 @@ export async function listConversations(
         schema.conversation.organizationId,
         organizationId,
         eq(schema.conversation.isTest, false),
+        eq(schema.contact.isSystem, false),
         ids?.length ? inArray(schema.conversation.id, ids) : undefined,
         since && !ids?.length ? or(gt(schema.conversation.updatedAt, since), gt(schema.contact.updatedAt, since)) : undefined
       )
@@ -516,6 +517,7 @@ export async function updateConversation(
   patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
+    resumePending?: boolean;
     handoff?: boolean;
     markRead?: boolean;
     markUnread?: boolean;
@@ -535,6 +537,8 @@ export async function updateConversation(
     .limit(1);
   const isGroup = rows[0]?.isGroup ?? false;
   const set: Record<string, unknown> = { updatedAt: new Date() };
+  if (patch.aiEnabled !== undefined || patch.reactivate || patch.handoff) set.aiControlVersion = sql`${schema.conversation.aiControlVersion}+1`;
+  if (patch.resumePending) set.aiResumedAt = new Date();
   if (isGroup) {
     set.aiEnabled = false;
   } else if (patch.aiEnabled !== undefined) {

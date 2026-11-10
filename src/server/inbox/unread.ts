@@ -10,7 +10,8 @@ export async function getUnreadCount(organizationId: string): Promise<number> {
     .where(scoped(
       schema.conversation.organizationId,
       organizationId,
-      eq(schema.conversation.isTest, false)
+      eq(schema.conversation.isTest, false),
+      sql`NOT EXISTS(SELECT 1 FROM contact ct WHERE ct.organization_id=${organizationId} AND ct.id=${schema.conversation.contactId} AND ct.is_system=1)`
     ));
   return Number(row?.total ?? 0);
 }

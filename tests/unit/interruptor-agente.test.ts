@@ -14,20 +14,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const LLAVE = "k".repeat(32);
 const awayBlocked = vi.hoisted(() => vi.fn(async () => false));
-vi.mock("@/server/away/settings", () => ({ awayBlocksCommercial: awayBlocked }));
+vi.mock("@/server/away/settings", () => ({ awayBlocksCommercial: awayBlocked, getAwaySettings: async () => ({ enabled: await awayBlocked(), resumedAt: null }) }));
 
 // Base falsa: cada `select` devuelve la siguiente respuesta de la cola.
 const cola = vi.hoisted(() => [] as unknown[][]);
 const updates = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/lib/db", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/db")>();
-  const consulta = () => {
+  const consulta = (fields?: Record<string, unknown>) => {
     const q = {
       from: () => q,
       innerJoin: () => q,
       where: () => q,
       limit: () => q,
-      then: (ok: (v: unknown[]) => unknown) => Promise.resolve(cola.shift() ?? []).then(ok),
+      then: (ok: (v: unknown[]) => unknown) => Promise.resolve((cola.shift() ?? []).map((row) => fields?.conversation ? { conversation: row, contact: row } : row)).then(ok),
     };
     return q;
   };
@@ -86,6 +86,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("el despacho respeta el interruptor", () => {
+  beforeEach(() => { vi.stubEnv("BRAIN_DISPATCH_URL", "http://nea:8000/vocero/dispatch"); vi.stubEnv("BOT_API_KEY", LLAVE); });
   it("No disponible no despacha aunque el agente esté encendido", async () => {
     awayBlocked.mockResolvedValue(true);
     cola.push([CONV_ABIERTA], [{ enabled: true }]);

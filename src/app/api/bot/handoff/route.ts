@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { auditAutomation, automationToken } from "@/server/dispatch/audit";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
@@ -15,6 +16,7 @@ const bodySchema = z.object({
    * (ver `server/bot/handoff`). Un motivo raro no puede costar el handoff.
    */
   reason: z.string().optional(),
+  contextToken: z.string().max(120).optional(),
 });
 
 /**
@@ -53,17 +55,20 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = rows[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
+  if (body.data.contextToken && body.data.contextToken !== await automationToken(organizationId, conv.id)) return apiError(409, "reply_superseded", "El turno cambió; no se aplicó el escalado anterior.");
 
   if (!conv.handoffAt) {
     await db
       .update(schema.conversation)
       .set({
         aiEnabled: false,
+        aiControlVersion: sql`${schema.conversation.aiControlVersion}+1`,
         handoffAt: new Date(),
         handoffReason: toHandoffReason(body.data.reason),
         updatedAt: new Date(),
       })
       .where(eq(schema.conversation.id, conv.id));
+    await auditAutomation(organizationId, "model_handoff", conv.id);
     publish(organizationId, {
       type: "conversation.updated",
       data: { conversation: { id: conv.id } },

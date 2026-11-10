@@ -7,6 +7,7 @@ vi.mock("@/server/away/settings", () => ({ getAwaySettings: availability }));
 vi.mock("@/server/whatsapp-web/client", () => ({ sendWhatsappWebText: state.send }));
 vi.mock("@/server/inbox/ingest", () => ({ serializeMessage: (message: unknown) => message }));
 vi.mock("@/server/events/bus", () => ({ publish: vi.fn() }));
+vi.mock("@/server/dispatch/audit", () => ({ auditAutomation: vi.fn(), takeHumanControl: vi.fn(), automationState: async () => ({ reason: null }), automationToken: async () => "0:0" }));
 vi.mock("@/lib/db", async (original) => {
   const actual = await original<typeof import("@/lib/db")>();
   const chain = () => {

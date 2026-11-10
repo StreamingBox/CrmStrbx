@@ -699,7 +699,7 @@ export function InboxClient({
   }, [refetchConversations]);
 
   const patchConversation = useCallback(
-    async (patch: { aiEnabled?: boolean; reactivate?: boolean }) => {
+    async (patch: { aiEnabled?: boolean; reactivate?: boolean; resumePending?: boolean }) => {
       if (!selectedIdRef.current) return {};
       const response = await fetch(`/api/conversations/${encodeURIComponent(selectedIdRef.current)}`, {
         method: "PATCH",

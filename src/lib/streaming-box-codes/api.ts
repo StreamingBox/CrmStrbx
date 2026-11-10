@@ -5,6 +5,21 @@ import {
 
 export type StreamingBoxCodeAction = "code" | "approve" | "temporary";
 
+const activeCodeRequests = new Set<string>();
+/** Incluye consulta y entrega. Web Locks coordina también otras pestañas. */
+export async function withStreamingBoxCodeLock<T>(platform: string, subscription: string, work: () => Promise<T>): Promise<T> {
+  const key = `strbx-code:${platform}:${Number(subscription)}`;
+  if (activeCodeRequests.has(key)) throw new StreamingBoxApiError("Ya hay una solicitud de código en curso para esta cuenta. Espera su resultado.");
+  activeCodeRequests.add(key);
+  try {
+    if (typeof navigator !== "undefined" && navigator.locks) return await navigator.locks.request(key, { ifAvailable: true }, (lock) => {
+      if (!lock) throw new StreamingBoxApiError("Esta cuenta ya tiene una consulta en otra pestaña. Espera su resultado.");
+      return work();
+    });
+    return await work();
+  } finally { activeCodeRequests.delete(key); }
+}
+
 export type StreamingBoxCodeResult = {
   ok?: boolean;
   status?: string;

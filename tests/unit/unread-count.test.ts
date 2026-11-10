@@ -24,6 +24,7 @@ describe("contador liviano del menú", () => {
     const query = new MySqlDialect().sqlToQuery(state.where!);
     expect(query.sql).toContain("organization_id");
     expect(query.sql).toContain("is_test");
-    expect(query.params).toEqual(["org_privada", false]);
+    expect(query.sql).toContain("is_system=1");
+    expect(query.params).toEqual(["org_privada", false, "org_privada"]);
   });
 });

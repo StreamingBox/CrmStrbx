@@ -40,6 +40,7 @@ const prefixes = {
   aiCredentials: "aicred",
   // 021 — despacho al cerebro
   dispatch: "dsp",
+  automationEvent: "aevt",
   // 026 — el aviso de que una conversación se eliminó
   olvido: "olv",
   // Sesiones persistentes de WhatsApp Web

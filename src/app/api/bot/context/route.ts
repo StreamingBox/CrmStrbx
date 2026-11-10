@@ -1,4 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { automationState, automationToken } from "@/server/dispatch/audit";
+import { redactConversationText } from "@/lib/conversation-redaction";
+import { AWAY_MESSAGE } from "@/lib/away-mode";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
@@ -19,8 +22,9 @@ export const dynamic = "force-dynamic";
  * contrato publicado: hay cerebros externos en produccion que dependen de el.
  * No tiene fecha de retiro.
  *
- * NO devuelve el historial de mensajes: el bot lleva su propia memoria de la
- * conversación. Lo que aquí sale es lo que solo el CRM sabe — quién es la
+ * Incluye hasta 30 mensajes recientes sin entregas/códigos para incorporar
+ * intervenciones humanas a la decisión comercial y un token de vigencia.
+ * Lo que aquí sale es lo que solo el CRM sabe — quién es la
  * persona, si un humano tomó el control y si la ventana de 24 h sigue abierta
  * (y, con la agenda encendida, qué citas tiene: `booking`).
  *
@@ -95,6 +99,11 @@ export async function GET(req: Request) {
   if (!contact || !conversation) {
     return apiError(404, "not_found", "Conversación no encontrada");
   }
+  const controlToken = await automationToken(organizationId, conversation.id);
+  const state = conversation.isTest ? null : await automationState(organizationId, conversation.id);
+  const recent = await db.select({ direction: schema.message.direction, text: schema.message.text, type: schema.message.type, ai: schema.message.aiGenerated })
+    .from(schema.message).where(and(eq(schema.message.organizationId, organizationId), eq(schema.message.conversationId, conversation.id), ne(schema.message.status, "failed")))
+    .orderBy(desc(schema.message.createdAt), desc(schema.message.id)).limit(30);
 
   const [leadRows, booking, anuncio] = await Promise.all([
     db
@@ -121,6 +130,13 @@ export async function GET(req: Request) {
   );
 
   return Response.json({
+    // Contexto acotado y sin entregas/códigos: incorpora las intervenciones humanas.
+    recentMessages: recent.reverse().filter((m) => !(m.ai && m.text === AWAY_MESSAGE)).map((m) => {
+      const text = m.text ?? "";
+      const redacted = redactConversationText(text, 2000);
+      const secret = redacted.startsWith("[mensaje con datos de acceso") || /^[\dA-Z_-]{4,64}$/.test(text.trim());
+      return { role: m.direction === "in" ? "user" : "assistant", content: secret ? "[entrega o código oculto]" : text.slice(0, 2000) };
+    }),
     contact: {
       id: contact.id,
       name: contact.name,
@@ -136,12 +152,13 @@ export async function GET(req: Request) {
     },
     conversation: {
       id: conversation.id,
+      controlToken,
       // Una sola verdad para el bot: si hay handoff, la IA está apagada
       // aunque el flag siga en true.
       // También frena al bot cuando el contacto está marcado como revendedor,
       // aunque el interruptor general o el de la conversación sigan activos.
       aiEnabled:
-        conversation.aiEnabled && !conversation.handoffAt && !contact.isReseller,
+        conversation.aiEnabled && !conversation.handoffAt && !contact.isReseller && (conversation.isTest || !state?.reason),
       handoffAt: conversation.handoffAt?.toISOString() ?? null,
       windowOpen: window.open,
       windowRemainingMs: window.remainingMs,

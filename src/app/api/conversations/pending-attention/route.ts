@@ -8,12 +8,13 @@ const markBody = z.discriminatedUnion("scope", [
   })).min(1).max(5000) }),
 ]);
 export const GET = withAuth(async (session, request: Request) => {
+  const afterAway = new URL(request.url).searchParams.get("afterAway") === "1";
   if (new URL(request.url).searchParams.get("snapshot") === "1") {
-    return Response.json(await pendingAttentionSnapshot(session.organizationId), { headers: { "Cache-Control": "no-store" } });
+    return Response.json(await pendingAttentionSnapshot(session.organizationId, afterAway), { headers: { "Cache-Control": "no-store" } });
   }
   const value = new URL(request.url).searchParams.get("page") ?? "1";
   if (!/^[1-9]\d{0,4}$/.test(value)) return apiError(422, "invalid_query", "Página inválida");
-  return Response.json(await pendingAttention(session.organizationId, Number(value)), { headers: { "Cache-Control": "no-store" } });
+  return Response.json(await pendingAttention(session.organizationId, Number(value), afterAway), { headers: { "Cache-Control": "no-store" } });
 });
 
 export const POST = withAuth(async (session, request: Request) => {

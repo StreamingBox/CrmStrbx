@@ -13,6 +13,7 @@ vi.mock("@/server/away/settings", () => ({ awayBlocksCommercial: async () => fal
 vi.mock("@/server/bot/support-intent", () => ({ pausarPorSoporteDeCuenta: async () => false }));
 vi.mock("@/server/dispatch/phone-allowlist", () => ({ destinoPermitidoParaAutoRespuesta: () => true }));
 vi.mock("@/server/inbox/send", () => ({ sendText: state.send, SendError: class extends Error {} }));
+vi.mock("@/server/dispatch/audit", () => ({ auditAutomation: vi.fn(), automationToken: async () => "0:3" }));
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-06T23:00:00Z"));
   vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", ""); vi.stubEnv("WHATSAPP_WEB_SUSPENDED_ACCOUNTS", "");
@@ -23,6 +24,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 const request = (text: string) => new Request("http://localhost/api/bot/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: "cv", text }) });
 describe("409 de saludo obsoleto sin entrega ficticia", () => {
+  it("descarta una respuesta si el contexto cambió mientras se preparaba", async () => {
+    const response = await POST(new Request("http://localhost/api/bot/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: "cv", text: "Oferta", contextToken: "0:2" }) }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("reply_superseded");
+    expect(state.send).not.toHaveBeenCalled();
+  });
   it("cancela la pregunta si otro entrante ya nombra la plataforma", async () => {
     const response = await POST(request("Hola ¿En qué plataforma tienes interés?"));
     expect(response.status).toBe(409); expect((await response.json()).error.code).toBe("reply_superseded");

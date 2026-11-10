@@ -40,7 +40,11 @@ import { cacheWhatsappProfilePicture } from "./profile-pictures";
 import { knownWhatsappWebMessages, prioritizeWhatsappChats } from "./history";
 import { reconcileWhatsappEcho } from "./echo";
 import { ensureAssetAvailable } from "@/server/whatsapp/media";
-import { isWhatsappSystemNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
+import { isWhatsappSystemNotice as systemNotice, type WhatsappHistoryState } from "@/lib/whatsapp-history";
+
+function isWhatsappSystemNotice(message: Parameters<typeof systemNotice>[0]) {
+  return systemNotice(message, (process.env.WHATSAPP_WEB_SYSTEM_SENDERS ?? "").split(",").map((sender) => sender.trim()).filter(Boolean));
+}
 import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 import { applyStatusUpdate } from "@/server/inbox/status";

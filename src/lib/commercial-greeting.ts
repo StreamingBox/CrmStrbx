@@ -1,5 +1,11 @@
 const COLOMBIA_TIME_ZONE = "America/Bogota";
 
+export function inicioDiaComercial(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: COLOMBIA_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const part = (key: string) => parts.find((p) => p.type === key)!.value;
+  return new Date(`${part("year")}-${part("month")}-${part("day")}T05:00:00Z`);
+}
+
 /** Una pregunta de plataforma queda obsoleta si la persona ya la indicó. */
 export function saludoDesactualizado(outgoing: string, inbound: Array<string | null>): boolean {
   const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

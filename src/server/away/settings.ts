@@ -10,8 +10,8 @@ export async function getAwaySettings(organizationId: string): Promise<AwaySetti
   return row ?? { ...DEFAULT_AWAY_SETTINGS };
 }
 
-export async function awayBlocksCommercial(organizationId: string, inboundAt: Date | null): Promise<boolean> {
-  return commercialBlockedByAway(await getAwaySettings(organizationId), inboundAt);
+export async function awayBlocksCommercial(organizationId: string, inboundAt: Date | null, explicitlyResumedAt?: Date | null): Promise<boolean> {
+  return commercialBlockedByAway(await getAwaySettings(organizationId), inboundAt, explicitlyResumedAt);
 }
 
 export async function setAwaySettings(organizationId: string, enabled: boolean): Promise<AwaySettings> {

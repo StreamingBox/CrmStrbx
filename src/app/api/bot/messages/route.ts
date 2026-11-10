@@ -2,7 +2,9 @@ import {
   MAX_TEXT_CHARS_ANY_CHANNEL,
   TEXT_TOO_LONG_ANY_CHANNEL,
 } from "@/server/channels/capabilities";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
+import { AWAY_MESSAGE } from "@/lib/away-mode";
+import { auditAutomation, automationToken } from "@/server/dispatch/audit";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
@@ -11,7 +13,7 @@ import { SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
-import { anteponerSaludoComercial, saludoDesactualizado } from "@/lib/commercial-greeting";
+import { anteponerSaludoComercial, saludoDesactualizado, inicioDiaComercial } from "@/lib/commercial-greeting";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
 
@@ -22,6 +24,7 @@ const bodySchema = z.object({
   // 022: el tope de aquí es el del canal que más admite; el de cada canal
   // lo comprueba el envío y sale como el mismo 422 `invalid_body` de siempre.
   text: z.string().min(1).max(MAX_TEXT_CHARS_ANY_CHANNEL, TEXT_TOO_LONG_ANY_CHANNEL),
+  contextToken: z.string().max(120).optional(),
 });
 
 /**
@@ -57,6 +60,7 @@ export async function POST(req: Request) {
   const convs = await db
     .select({
       aiEnabled: schema.conversation.aiEnabled,
+      aiResumedAt: schema.conversation.aiResumedAt,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
       channel: schema.conversation.channel,
@@ -77,7 +81,7 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = convs[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
-  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(organizationId, conv.lastInboundAt)) {
+  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(organizationId, conv.lastInboundAt, conv.aiResumedAt)) {
     return apiError(409, "ai_paused", "El negocio está no disponible; la atención comercial volverá con mensajes nuevos al regresar");
   }
   if (!conv.isTest && isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) {
@@ -97,6 +101,10 @@ export async function POST(req: Request) {
   }
   if (!conv.aiEnabled || conv.handoffAt) {
     return apiError(409, "ai_paused", "La IA está en pausa en esta conversación");
+  }
+  if (body.data.contextToken && body.data.contextToken !== await automationToken(organizationId, body.data.conversationId)) {
+    await auditAutomation(organizationId, "stale_turn", body.data.conversationId);
+    return apiError(409, "reply_superseded", "La conversación cambió mientras se preparaba la respuesta.");
   }
   if (conv.isTest) {
     const guardada = await guardarRespuestaDePrueba({
@@ -125,6 +133,9 @@ export async function POST(req: Request) {
             eq(schema.message.organizationId, organizationId),
             eq(schema.message.conversationId, body.data.conversationId),
             eq(schema.message.direction, "out"),
+            gte(schema.message.createdAt, inicioDiaComercial()),
+            ne(schema.message.status, "failed"),
+            sql`NOT (${schema.message.aiGenerated}=1 AND coalesce(${schema.message.text},'')=${AWAY_MESSAGE})`,
           ))
           .limit(1),
       ]);
@@ -144,8 +155,11 @@ export async function POST(req: Request) {
       organizationId,
       text: responseText,
       aiGenerated: true,
+      contextToken: body.data.contextToken,
     });
-    return Response.json({ messageId: result.messageId });
+    await auditAutomation(organizationId, "sent", body.data.conversationId, undefined, result.messageId);
+    const tokenParts = body.data.contextToken?.split(":");
+    return Response.json({ messageId: result.messageId, ...(tokenParts?.length === 2 ? { contextToken: `${tokenParts[0]}:${Number(tokenParts[1])+1}` } : {}) });
   } catch (err) {
     if (err instanceof SendError) {
       if (err.code === "window_closed") {

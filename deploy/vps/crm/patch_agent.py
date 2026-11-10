@@ -108,9 +108,23 @@ start = text.index(begin)
 finish = text.index(end, start)
 original = text[start:finish]
 guard = '''    from app.commercial_guard import procedural_only_reply
-    policy_reply = procedural_only_reply(profile, user_text, image_uris, conv.greeted, history)
+    policy_history = context.get("recentMessages") or history
+    policy_text = user_text
+    if context.get("recentMessages") is not None:
+        pending_texts = []
+        for entry in reversed(context["recentMessages"]):
+            if entry.get("role") == "assistant":
+                break
+            if entry.get("content"):
+                pending_texts.append(entry["content"])
+        policy_text = "\\n".join(reversed(pending_texts)) or user_text
+    policy_reply = procedural_only_reply(profile, policy_text, image_uris, conv.greeted, policy_history)
     if policy_reply is not None:
         final_text, must_handoff = policy_reply
+        try:
+            await ctx.crm.record_decision(str(crm_conv_id), "policy_handoff" if must_handoff else "policy_reply" if final_text else "policy_silent")
+        except Exception:
+            logger.warning("No se pudo registrar la decisión comercial")
         if final_text is None and not must_handoff:
             return
         if must_handoff:
@@ -122,5 +136,40 @@ check = "    motivo = _respuesta_invalida(final_text, previos)"
 if text.count(check) != 1:
     raise SystemExit("La comprobación de respuestas de Nea cambió; revisar el control")
 text = text.replace(check, "    motivo = None if policy_reply is not None else _respuesta_invalida(final_text, previos)", 1)
+handoff_anchor = "    # El handoff se ejecuta DESPUÉS"
+if text.count(handoff_anchor) != 1:
+    raise SystemExit("Cambió el punto de envío/handoff del agente")
+text = text.replace(handoff_anchor, "    if policy_reply is not None and final_text and not sent:\n        return  # Un turno obsoleto no debe pausar al que lo reemplazó.\n\n" + handoff_anchor, 1)
 compile(text, str(turn), "exec")
 turn.write_text(text, encoding="utf-8")
+
+# El token vive en el contexto async de cada turno, sin mezclar chats concurrentes.
+crm = Path("/app/app/crm.py")
+text = crm.read_text(encoding="utf-8")
+text = text.replace('import logging\n', 'import logging\nfrom contextvars import ContextVar\n_commercial_token = ContextVar("commercial_token", default=None)\n', 1)
+anchor = '        data: dict[str, Any] = resp.json()\n        return data\n\n    async def get_profile'
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el contrato de contexto del CRM")
+text = text.replace(anchor, '        data: dict[str, Any] = resp.json()\n        info = data.get("conversation") or {}\n        _commercial_token.set((info.get("id"), info.get("controlToken")))\n        return data\n\n    async def get_profile', 1)
+anchor = '    async def get_profile(self)'
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el cliente del CRM")
+text = text.replace(anchor, '''    async def record_decision(self, conversation_id: str, action: str):
+        token = _commercial_token.get()
+        await self._request("POST", "/api/bot/decision", json={"conversationId": conversation_id, "action": action, **({"contextToken": token[1]} if token and token[0] == conversation_id and token[1] else {})})
+
+''' + anchor, 1)
+anchor = 'json={"conversationId": conversation_id, "text": text},'
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el contrato de envío del CRM")
+text = text.replace(anchor, 'json={"conversationId": conversation_id, "text": text, **({"contextToken": _commercial_token.get()[1]} if _commercial_token.get() and _commercial_token.get()[0] == conversation_id and _commercial_token.get()[1] else {})},', 1)
+anchor = '        data: dict[str, Any] = resp.json()\n        return data\n\n    async def put_ficha'
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la respuesta de envío del CRM")
+text = text.replace(anchor, '        data: dict[str, Any] = resp.json()\n        if data.get("contextToken"):\n            _commercial_token.set((conversation_id, data["contextToken"]))\n        return data\n\n    async def put_ficha', 1)
+anchor = '"reason": canonical_handoff_reason(reason),'
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el contrato de escalado del CRM")
+text = text.replace(anchor, anchor+'\n                **({"contextToken": _commercial_token.get()[1]} if _commercial_token.get() and _commercial_token.get()[0] == conversation_id and _commercial_token.get()[1] else {}),', 1)
+compile(text, str(crm), "exec")
+crm.write_text(text, encoding="utf-8")

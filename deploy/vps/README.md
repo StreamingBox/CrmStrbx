@@ -170,6 +170,31 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Atención comercial 1.10.87
+
+Construir y recrear `app` y `agent`; el arranque aplica la migración aditiva
+`0020_mejoras_atencion` (bitácora, versión de control y origen de sistema).
+La migración 0019 ya existente conserva su SQL; se completa su snapshot para
+que Drizzle no vuelva a crear el catálogo de tarifas.
+
+`WHATSAPP_WEB_SYSTEM_SENDERS` contiene solo identidades exactas auditadas de
+avisos internos de WhatsApp. Se comprueba el origen, no el cuerpo de un mensaje
+real. La configuración aprobada del 9 de noviembre se aplica una sola vez con
+el script de esa fecha: Spotify a 10.000 COP/30 días y plantillas de confianza
+y revisión de disponibilidad. El script es idempotente y por defecto solo
+previsualiza; `--apply` limita los cambios a la organización del propietario.
+
+En Bandeja → Pendientes, **Con aviso de ausencia** filtra los casos que lo
+recibieron en el episodio pendiente. **Retomar con IA** reenvía solo la ráfaga
+pendiente del chat seleccionado, si el negocio está disponible y se cumplen las
+exclusiones. No se reproduce la cola al volver a Disponible. Los detalles del
+chat muestran estado actual y actividad futura del control; no inventan una
+bitácora de días anteriores. Una intervención humana invalida turnos anteriores.
+
+El panel Códigos consulta las suscripciones registradas de esa conversación.
+Cuando hay varias, se confirma el ID; consulta y entrega se coordinan entre
+pestañas con Web Locks, con bloqueo local como alternativa del navegador.
+
 ### Tarifas comerciales y combos (1.10.79)
 
 Configura las tarifas de venta en **Ajustes → Plataformas y precios**. La tarifa

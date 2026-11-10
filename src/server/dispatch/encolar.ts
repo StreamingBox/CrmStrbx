@@ -1,10 +1,6 @@
-import { and, eq } from "drizzle-orm";
-import { getDb, schema } from "@/lib/db";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
-import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
-import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
-import { awayBlocksCommercial } from "@/server/away/settings";
+import { auditAutomation, automationState } from "./audit";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -25,46 +21,12 @@ export async function despacharAlCerebro(
   messageId: string
 ): Promise<void> {
   try {
-    const [conv] = await getDb()
-      .select({
-        aiEnabled: schema.conversation.aiEnabled,
-        handoffAt: schema.conversation.handoffAt,
-        isTest: schema.conversation.isTest,
-        channel: schema.conversation.channel,
-        lastInboundAt: schema.conversation.lastInboundAt,
-        phone: schema.contact.phone,
-        waIdentity: schema.contact.waIdentity,
-        isGroup: schema.contact.isGroup,
-        whatsappWebAccountId: schema.conversation.whatsappWebAccountId,
-      })
-      .from(schema.conversation)
-      .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
-      .where(
-        and(
-          eq(schema.conversation.id, conversationId),
-          eq(schema.conversation.organizationId, organizationId)
-        )
-      )
-      .limit(1);
-    if (!conv) return;
-    if (isWhatsappWebAutomationPaused(conv.whatsappWebAccountId)) return;
-
-    // Pausada por una persona o traspasada por el agente: no se despacha. Es
-    // la misma bandera que respeta `/api/bot/messages`, y aquí la respeta
-    // cualquier cerebro sin tener que acordarse. El Laboratorio no pasa por la
-    // ingesta, pero una conversación de prueba no sale del CRM por ningún
-    // camino.
-    if (!conv.aiEnabled || conv.handoffAt || conv.isTest) return;
-    if (conv.channel === "whatsapp" && await awayBlocksCommercial(organizationId, conv.lastInboundAt)) return;
-    if (!destinoPermitidoParaAutoRespuesta(conv)) return;
-
-    const [perfil] = await getDb()
-      .select({ enabled: schema.agentProfile.enabled })
-      .from(schema.agentProfile)
-      .where(eq(schema.agentProfile.organizationId, organizationId))
-      .limit(1);
-    if (!perfil?.enabled) return;
-
+    const state = await automationState(organizationId, conversationId);
+    if (!state) return;
+    if (state.reason) {
+      if (!["group", "excluded"].includes(state.reason)) await auditAutomation(organizationId, state.reason, conversationId, undefined, messageId);
+      return;
+    }
     // 025 — El despacho anota qué entrante lo provoca: es lo que le debe al
     // cerebro, aunque después la conversación tenga una respuesta.
     const { notBefore } = await encolarDespacho({
@@ -73,6 +35,7 @@ export async function despacharAlCerebro(
       messageIds: [messageId],
     });
     iniciarWorker();
+    await auditAutomation(organizationId, "queued", conversationId, undefined, messageId);
     // Que despierte justo cuando la ventana venza, no en su siguiente barrido.
     programarTanda(notBefore);
   } catch (err) {

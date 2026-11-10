@@ -3,14 +3,15 @@ export const AWAY_MAX_AGE_MS = 15 * 60_000;
 export type AwaySettings = { enabled: boolean; activationId: string | null; activatedAt: Date | null; resumedAt: Date | null };
 export const DEFAULT_AWAY_SETTINGS: AwaySettings = { enabled: false, activationId: null, activatedAt: null, resumedAt: null };
 
-export function commercialBlockedByAway(settings: AwaySettings, inboundAt: Date | null): boolean {
-  return settings.enabled || Boolean(settings.resumedAt && (!inboundAt || inboundAt <= settings.resumedAt));
+export function commercialBlockedByAway(settings: AwaySettings, inboundAt: Date | null, explicitlyResumedAt?: Date | null): boolean {
+  return settings.enabled || Boolean(settings.resumedAt && (!inboundAt || inboundAt <= settings.resumedAt)
+    && (!explicitlyResumedAt || explicitlyResumedAt <= settings.resumedAt));
 }
 
 /** El aviso solo puede saltar la pausa con la activación interna que sigue vigente. */
-export function awayAllowsReply(settings: AwaySettings, inboundAt: Date | null, activationId?: string): boolean {
+export function awayAllowsReply(settings: AwaySettings, inboundAt: Date | null, activationId?: string, explicitlyResumedAt?: Date | null): boolean {
   if (activationId) return settings.enabled && settings.activationId === activationId;
-  return !commercialBlockedByAway(settings, inboundAt);
+  return !commercialBlockedByAway(settings, inboundAt, explicitlyResumedAt);
 }
 
 export type AwayContext = {

@@ -23,6 +23,7 @@ import {
 } from "@/lib/streaming-box-sales/api";
 import {
   requestStreamingBoxCode,
+  withStreamingBoxCodeLock,
   type StreamingBoxCodeAction,
   type StreamingBoxCodeResult,
 } from "@/lib/streaming-box-codes/api";
@@ -96,6 +97,20 @@ export function StreamingBoxCodesClient({
   const [deliveryError, setDeliveryError] = useState("");
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [subscriptions, setSubscriptions] = useState<Array<{ id: number; platform: string; expiresOn: string }>>([]);
+  const [subscriptionConfirmed, setSubscriptionConfirmed] = useState(false);
+  useEffect(() => {
+    if (!conversationId) return;
+    const controller = new AbortController();
+    void fetch(`/api/conversations/${encodeURIComponent(conversationId)}/subscriptions`, { cache: "no-store", signal: controller.signal })
+      .then(async (r) => r.ok ? r.json() : null).then((data) => {
+        if (!Array.isArray(data?.subscriptions) || controller.signal.aborted) return;
+        setSubscriptions(data.subscriptions);
+        if (data.subscriptions.length === 1 && !initialSubscriptionId) setSubscriptionId(String(data.subscriptions[0].id));
+      }).catch(() => undefined);
+    return () => controller.abort();
+  }, [conversationId, initialSubscriptionId]);
+  const needsSubscriptionChoice = subscriptions.length > 1 && !subscriptionConfirmed;
 
   const selected = useMemo(
     () => CODE_PLATFORMS.find((platform) => platform.slug === selectedPlatform) ?? null,
@@ -174,7 +189,7 @@ export function StreamingBoxCodesClient({
   }
 
   async function handleRequest(action: StreamingBoxCodeAction = "code") {
-    if (!selected || requestInFlight.current) return;
+    if (!selected || requestInFlight.current || needsSubscriptionChoice) return;
     requestInFlight.current = true;
     setRequestBusy(true);
     onRequestBusyChange?.(true);
@@ -184,6 +199,7 @@ export function StreamingBoxCodesClient({
     setResult(null);
     setCopied(false);
     try {
+      await withStreamingBoxCodeLock(selected.slug, subscriptionId, async () => {
       const response = await requestStreamingBoxCode(selected.slug, subscriptionId, action);
       if (response.ok === false) {
         setRequestError(response.message || "No se pudo obtener el código.");
@@ -221,6 +237,7 @@ export function StreamingBoxCodesClient({
           }
         }
       }
+      });
     } catch (error) {
       if (error instanceof StreamingBoxApiError && error.status === 401) {
         setEmail((current) => current || accountEmail);
@@ -299,6 +316,14 @@ export function StreamingBoxCodesClient({
           <Card className="min-w-0 overflow-hidden">
             <CardHeader><CardTitle>Solicitar código</CardTitle></CardHeader>
             <CardContent className="space-y-5">
+              {!!subscriptions.length && <label className="block space-y-1.5 text-sm font-medium">Cuentas de esta conversación
+                <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={requestBusy}
+                  value={subscriptionConfirmed ? subscriptionId : ""} onChange={(event) => { setSubscriptionId(event.target.value); setSubscriptionConfirmed(Boolean(event.target.value)); }}>
+                  <option value="">Elige la cuenta que requiere el código</option>
+                  {subscriptions.map((item) => <option key={item.id} value={item.id}>{item.platform} · ID {item.id} · vence {item.expiresOn}</option>)}
+                </select>
+                {needsSubscriptionChoice && <span className="block text-xs text-warning-text">Hay varias cuentas: elige una o escribe expresamente su ID antes de solicitar el código.</span>}
+              </label>}
               <label className="block space-y-1.5 text-sm font-medium">
                 ID de suscripción
                 <Input
@@ -306,10 +331,11 @@ export function StreamingBoxCodesClient({
                   autoComplete="off"
                   placeholder="Ej. 8147"
                   value={subscriptionId}
-                  onChange={(event) => setSubscriptionId(event.target.value.replace(/\D/g, ""))}
+                  disabled={requestBusy}
+                  onChange={(event) => { setSubscriptionId(event.target.value.replace(/\D/g, "")); setSubscriptionConfirmed(true); }}
                   onKeyDown={(event) => { if (event.key === "Enter" && selected && selected.slug !== "netflix") { event.preventDefault(); void handleRequest(); } }}
                 />
-                <span className="block text-xs font-normal text-muted-foreground">Usa el número que aparece junto a “ID” en la entrega. No ingreses el código ORD-…</span>
+                <span className="block text-xs font-normal text-muted-foreground">Usa el ID de suscripción de la entrega. Es distinto del código que muestra el TV y del número ORD-…</span>
               </label>
 
               <div>
@@ -321,6 +347,7 @@ export function StreamingBoxCodesClient({
                       <button
                         key={platform.slug}
                         type="button"
+                        disabled={requestBusy}
                         aria-pressed={active}
                         onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setDeliveryState("idle"); setDeliveryError(""); }}
                         className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
@@ -342,14 +369,14 @@ export function StreamingBoxCodesClient({
                       ["approve", "Aprobar"],
                       ["temporary", "Temporal"],
                     ] as const).map(([action, label]) => (
-                      <Button key={action} type="button" disabled={!subscriptionId.trim() || requestBusy} variant="outline" onClick={() => void handleRequest(action)}>
+                      <Button key={action} type="button" disabled={!subscriptionId.trim() || requestBusy || needsSubscriptionChoice} variant="outline" onClick={() => void handleRequest(action)}>
                         {requestBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}{label}
                       </Button>
                     ))}
                   </div>
                 </div>
               ) : (
-                <Button type="button" className="w-full" disabled={!subscriptionId.trim() || requestBusy} onClick={() => void handleRequest()}>
+                <Button type="button" className="w-full" disabled={!subscriptionId.trim() || requestBusy || needsSubscriptionChoice} onClick={() => void handleRequest()}>
                   {requestBusy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Consultando…</> : <><KeyRound className="mr-2 h-4 w-4" aria-hidden /> Pedir código</>}
                 </Button>
               ))}

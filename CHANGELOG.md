@@ -1,5 +1,15 @@
 # Cambios de Strbx CRM
 
+## 1.10.87 — Atención comercial y retomada de pendientes
+
+- Pagos y aceptaciones naturales, Paramount+/Paramoun y paso de combo a producto individual.
+- Contexto reciente del CRM para el agente; los cambios de control o mensajes nuevos invalidan respuestas y escalados anteriores.
+- Bitácora de control/decisiones visible en el chat, motivos de no despacho y retomada explícita de pendientes, incluidos los anteriores al regreso.
+- Spotify aprobado a 10.000 COP por 30 días; plantillas de confianza y revisión de disponibilidad sin promesas no verificadas.
+- Saludo horario en el primer saliente comercial del día; avisos de sistema excluidos por metadatos/identidad de origen configurada.
+- Suscripciones del chat en Códigos y bloqueo de operaciones simultáneas en las pestañas del navegador. Los soportes continúan en atención humana.
+- Agente `2.0.2-strbx-commercial.11` y migración MariaDB `0020_mejoras_atencion`.
+
 ## 1.10.86 — Corregir la minimización del panel de códigos
 
 - Corregido el modal que seguía visible al minimizar: la clase `flex` anulaba el atributo HTML `hidden`.

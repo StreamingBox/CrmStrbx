@@ -9,10 +9,11 @@
   "servers": [{ "url": "https://tu-crm.example.com" }],
   "security": [{ "botKey": [] }],
   "paths": {
+    "/api/bot/decision": {"post":{"summary":"Registrar una decisión del agente sin contenido del chat","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["conversationId","action"],"properties":{"conversationId":{"type":"string"},"action":{"type":"string","enum":["policy_silent","policy_reply","policy_handoff"]},"contextToken":{"type":"string","maxLength":120}},"additionalProperties":false}}}},"responses":{"200":{"description":"Decisión registrada"},"401":{"description":"Sin autorización"},"404":{"description":"Conversación no encontrada"},"409":{"description":"Organización ausente o turno sustituido"},"422":{"description":"Entrada inválida"}}}},
     "/api/bot/context": {
       "get": {
         "summary": "Contexto de una conversación",
-        "description": "Lo que solo el CRM sabe: quién es la persona, su etapa, si una persona tomó la conversación, si la ventana sigue abierta, de qué anuncio llegó y (con la agenda encendida) sus citas. No trae el historial: el cerebro lleva su propia memoria. Por `conversationId` (recomendado: es el que trae el despacho) o por `identity`.",
+        "description": "Lo que solo el CRM sabe: quién es la persona, su etapa, si una persona tomó la conversación, si la ventana sigue abierta, de qué anuncio llegó y (con la agenda encendida) sus citas. Incluye hasta 30 mensajes recientes del CRM sin entregas ni códigos y un controlToken para invalidar respuestas de un turno sustituido. Por `conversationId` (recomendado: es el que trae el despacho) o por `identity`.",
         "parameters": [
           { "name": "conversationId", "in": "query", "schema": { "type": "string" } },
           { "name": "identity", "in": "query", "description": "Teléfono normalizado, `bsuid:<id>`, `ig:<id>`, `fb:<id>` o `tt:<id>`.", "schema": { "type": "string" } },
@@ -30,7 +31,7 @@
       "post": {
         "summary": "Contestarle al cliente",
         "description": "Sale por el mismo camino que la bandeja y queda marcado como IA. El CRM adapta el texto al canal (en Instagram, Messenger y TikTok le quita el formato). En una conversación de prueba del Laboratorio (`conversation.test` del despacho) la respuesta se GUARDA en el hilo y no se envía.",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "text"], "properties": { "conversationId": { "type": "string" }, "text": { "type": "string", "minLength": 1 } } } } } },
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "text"], "properties": { "conversationId": { "type": "string" }, "text": { "type": "string", "minLength": 1 }, "contextToken": { "type": "string", "maxLength": 120 } } } } } },
         "responses": {
           "200": { "description": "Enviado (o guardado, en una de prueba)", "content": { "application/json": { "schema": { "type": "object", "properties": { "messageId": { "type": "string" }, "status": { "type": "string", "enum": ["sent"] } }, "required": ["messageId"] } } } },
           "404": { "$ref": "#/components/responses/NoEncontrada" },
@@ -232,8 +233,9 @@
       "Contexto": {
         "type": "object",
         "properties": {
+          "recentMessages": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "role": { "type": "string", "enum": ["user", "assistant"] }, "content": { "type": "string" } } } },
           "contact": { "type": "object", "properties": { "id": { "type": "string" }, "name": { "type": ["string", "null"] }, "identity": { "type": "string" }, "waIdentity": { "type": "string" }, "channel": { "$ref": "#/components/schemas/Canal" }, "phone": { "type": ["string", "null"] }, "ficha": { "type": "object", "additionalProperties": true } } },
-          "conversation": { "type": "object", "properties": { "id": { "type": "string" }, "aiEnabled": { "type": "boolean" }, "handoffAt": { "type": ["string", "null"] }, "windowOpen": { "type": "boolean" }, "windowRemainingMs": { "type": ["integer", "null"] } } },
+          "conversation": { "type": "object", "properties": { "id": { "type": "string" }, "controlToken": { "type": ["string", "null"] }, "aiEnabled": { "type": "boolean" }, "handoffAt": { "type": ["string", "null"] }, "windowOpen": { "type": "boolean" }, "windowRemainingMs": { "type": ["integer", "null"] } } },
           "lead": { "type": ["object", "null"], "properties": { "id": { "type": "string" }, "stageName": { "type": "string" } } },
           "adOrigen": { "type": ["object", "null"], "description": "031 — De qué anuncio llegó la persona.", "properties": { "headline": { "type": ["string", "null"] }, "body": { "type": ["string", "null"] }, "sourceType": { "type": ["string", "null"] }, "sourceUrl": { "type": ["string", "null"] }, "hasCtwaClid": { "type": "boolean" }, "capturedAt": { "type": "string" } } },
           "booking": { "type": "object", "description": "Solo con la agenda encendida.", "additionalProperties": true }

@@ -4,6 +4,26 @@ from commercial_guard import START, END, procedural_only_reply
 
 
 class CommercialGuardTest(unittest.TestCase):
+    def test_november_9_acceptances_payment_and_support_priority(self):
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
+        for text in ["Deme una", "Si me reagalas 1 porfa", "Si la quiero", "Listo me vendes una"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Proceso de compra.", False), text)
+        for text in ["A este número", "Donde te mando", "Vale a qué número envío", "Número!", "A q #", "X fa el #", "A donde hago el pago?"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
+        for text in ["No puedo entrar a Netflix, a este número?", "Ya hize el pago", "No quiero comprar, donde te mando"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
+
+    def test_paramount_suffix_and_switch_from_combo_to_single(self):
+        self.profile.quick_replies.extend([{"shortcut": "paramount", "body": "Paramount 12.000 por 30 días."}, {"shortcut": "prime", "body": "Prime 9.000 por 30 días."}])
+        self.profile.platform_prices = [{"key": k, "name": name, "aliases": [k], "priceCop": price, "durationDays": 30} for k,name,price in [("netflix","Netflix",15000),("prime","Prime Video",9000)]]
+        for text in ["En la Paramount+", "Paramoun", "Paramount + por favor"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), ("Paramount 12.000 por 30 días.", False), text)
+        history = [{"role": "assistant", "content": "Netflix + Prime Video: $24.000 COP por 30 días."}]
+        self.assertEqual(procedural_only_reply(self.profile, "Y solo Amazon\nPor el momento", [], True, history), ("Prime 9.000 por 30 días.", False))
+        self.assertEqual(procedural_only_reply(self.profile, "Netflix y Prime", [], True, history), (None, False))
+        self.assertEqual(procedural_only_reply(self.profile, "Paramount+ servicio desconocido", [], True, []), (None, True))
+
     def setUp(self):
         self.profile = SimpleNamespace(
             role="asistente_comercial",

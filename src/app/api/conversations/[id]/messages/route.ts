@@ -121,6 +121,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
             conversationId: id,
             organizationId: session.organizationId,
             text: data.text,
+            actorId: session.userId,
             replyToMessageId: data.replyToMessageId,
           })
         : data.type === "location"

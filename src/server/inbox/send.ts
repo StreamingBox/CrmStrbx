@@ -50,6 +50,7 @@ import { isChannelEnabled } from "@/server/channels/enabled";
 import { serializeMessage } from "@/server/inbox/ingest";
 import { getAwaySettings } from "@/server/away/settings";
 import { awayAllowsReply } from "@/lib/away-mode";
+import { auditAutomation, automationState, automationToken, takeHumanControl } from "@/server/dispatch/audit";
 import {
   singleReadyWhatsappWebAccount,
   sendWhatsappWebLocation,
@@ -462,6 +463,7 @@ async function persistOutbound(input: {
   } | null;
 }): Promise<string> {
   const db = getDb();
+  if (input.origin === "operator" && input.type !== "text" && input.status !== "failed") await takeHumanControl(input.organizationId, input.conversationId);
   const messageId = newId("message");
   await db
     .insert(schema.message)
@@ -521,12 +523,15 @@ export async function sendText(input: {
   expectedWhatsappWebAccountId?: string;
   /** Permiso interno exclusivo del aviso de ausencia para la activación vigente. */
   awayActivationId?: string;
+  contextToken?: string;
+  actorId?: string;
 }): Promise<SendResult> {
   const target = await prepareSend(
     input.conversationId,
     input.organizationId,
     !!(input.aiGenerated || input.automated || input.origin === "template")
   );
+  if (!input.aiGenerated && !input.automated && !input.origin && !input.awayActivationId) await takeHumanControl(input.organizationId, input.conversationId, input.actorId);
   const { credentials } = target;
   const canal = target.conversation.channel;
   if (input.expectedWhatsappWebAccountId && target.whatsappWebAccountId !== input.expectedWhatsappWebAccountId) {
@@ -595,8 +600,15 @@ export async function sendText(input: {
   let waMessageId: string;
   if (canal === "whatsapp" && (input.aiGenerated || input.origin === "template" || input.awayActivationId)) {
     const availability = await getAwaySettings(input.organizationId);
-    if (!awayAllowsReply(availability, target.conversation.lastInboundAt, input.awayActivationId)) {
+    if (!awayAllowsReply(availability, target.conversation.lastInboundAt, input.awayActivationId, target.conversation.aiResumedAt)) {
       throw new SendError("message_limit", "El negocio está no disponible o este turno es anterior al regreso");
+    }
+  }
+  if (input.aiGenerated && !input.awayActivationId) {
+    const state = await automationState(input.organizationId, input.conversationId);
+    if (state?.reason || (input.contextToken && input.contextToken !== await automationToken(input.organizationId, input.conversationId))) {
+      await auditAutomation(input.organizationId, "stale_turn", input.conversationId);
+      throw new SendError("message_limit", "El turno cambió o un humano tomó el control; se descartó la respuesta anterior.");
     }
   }
   try {

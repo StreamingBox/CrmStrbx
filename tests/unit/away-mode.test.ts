@@ -6,6 +6,14 @@ const active: AwaySettings = { enabled: true, activationId: "away_test", activat
 const context: AwayContext = { channel: "whatsapp", isGroup: false, isTest: false, isReseller: false, personal: false, aiPaused: false,
   lineId: "wa_original", inboundId: "msg_live", direction: "in", timestamp: now };
 describe("modo No disponible", () => {
+  it("permite retomar un pendiente solo después del regreso y por decisión explícita", () => {
+    const returned = { ...active, enabled: false, resumedAt: now };
+    const old = new Date(now.getTime() - 3600_000);
+    expect(commercialBlockedByAway(returned, old)).toBe(true);
+    expect(commercialBlockedByAway(returned, old, new Date(now.getTime() + 1000))).toBe(false);
+    expect(commercialBlockedByAway(active, old, new Date(now.getTime() + 1000))).toBe(true);
+    expect(commercialBlockedByAway(returned, old, old)).toBe(true);
+  });
   it("usa el texto pedido y no inventa horas de atención", () => {
     expect(AWAY_MESSAGE).toBe("En este momento no estamos disponibles. Revisa nuestro horario de atención; una vez estemos conectados te responderemos.");
   });

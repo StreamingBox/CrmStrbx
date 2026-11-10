@@ -170,6 +170,7 @@ async function procesar(fila: FilaDespacho): Promise<void> {
   const [conv] = await getDb()
     .select({
       aiEnabled: schema.conversation.aiEnabled,
+      aiResumedAt: schema.conversation.aiResumedAt,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
       lastInboundAt: schema.conversation.lastInboundAt,
@@ -188,7 +189,7 @@ async function procesar(fila: FilaDespacho): Promise<void> {
     await descartarDespacho(fila, "la conversación ya no existe");
     return;
   }
-  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(fila.organizationId, conv.lastInboundAt)) {
+  if (!conv.isTest && conv.channel === "whatsapp" && await awayBlocksCommercial(fila.organizationId, conv.lastInboundAt, conv.aiResumedAt)) {
     await descartarDespacho(fila, "El negocio está no disponible o este turno es anterior al regreso");
     return;
   }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCheck, Clock3, Headset, KeyRound, LoaderCircle, MessageSquareText, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pendingWaitLabel, type PendingAttentionItem } from "@/lib/pending-attention";
+import { AUTOMATION_REASON_LABELS } from "@/lib/automation-status";
 
 type Page = { items: PendingAttentionItem[]; total: number; page: number; pages: number };
 type MarkScope = "selected" | "snapshot";
@@ -16,6 +17,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Page | null>(null);
   const [page, setPage] = useState(1);
+  const [afterAway, setAfterAway] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -37,7 +39,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setFailed(false);
     const timeout = window.setTimeout(() => { controller.abort(); setFailed(true); setLoading(false); }, 10_000);
-    void fetch(`/api/conversations/pending-attention?page=${page}`, { cache: "no-store", signal: controller.signal })
+    void fetch(`/api/conversations/pending-attention?page=${page}&afterAway=${afterAway ? 1 : 0}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Error al consultar pendientes");
         const next = await response.json() as Page;
@@ -46,7 +48,20 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); })
       .finally(() => { window.clearTimeout(timeout); if (!controller.signal.aborted) setLoading(false); });
     return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [page, revision]);
+  }, [page, revision, afterAway]);
+
+  async function resumeWithAi(item: PendingAttentionItem) {
+    setMarking(true); setActionError(null); setActionMessage(null);
+    try {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(item.conversationId)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ reactivate: true, aiEnabled: true, resumePending: true }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message ?? "No se pudo retomar el chat.");
+      const status = result.reactivation?.status;
+      if (status !== "queued" && status !== "no_pending") throw new Error(AUTOMATION_REASON_LABELS[status] ?? "No se pudo poner el turno en cola.");
+      setActionMessage(status === "queued" ? "Turno retomado con IA. Puedes seguir usando el chat." : "El chat ya no tiene mensajes pendientes."); refresh();
+    } catch (error) { setActionError(error instanceof Error ? error.message : "No se pudo retomar."); }
+    finally { setMarking(false); }
+  }
 
   const visibleIds = data?.items.map((item) => item.conversationId) ?? [];
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
@@ -70,7 +85,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
     try {
       let snapshots: Array<{ conversationId: string; latestInboundMessageId: string }>;
       if (scope === "snapshot") {
-        const snapshotResponse = await fetch("/api/conversations/pending-attention?snapshot=1", { cache: "no-store" });
+        const snapshotResponse = await fetch(`/api/conversations/pending-attention?snapshot=1&afterAway=${afterAway ? 1 : 0}`, { cache: "no-store" });
         if (!snapshotResponse.ok) throw new Error("No se pudo preparar la lista actual de pendientes.");
         const snapshot = await snapshotResponse.json() as { total?: number; items?: Array<{ conversationId: string; latestInboundMessageId: string }> };
         if (!Array.isArray(snapshot.items) || !Number.isFinite(snapshot.total)) throw new Error("La lista de pendientes recibida no es válida.");
@@ -120,6 +135,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
         <Button size="sm" variant="ghost" aria-label="Cerrar pendientes" onClick={() => setOpen(false)}><X className="h-4 w-4" /></Button>
       </header>
       <p className="mb-3 text-xs text-text-3">Últimos 30 días · códigos y soportes primero, luego conversaciones por responder. El aviso de ausencia no cuenta como atención.</p>
+      <label className="mb-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={afterAway} onChange={(event) => { setAfterAway(event.target.checked); setPage(1); setSelected(new Map()); }} /> Con aviso de ausencia</label>
       {failed ? <div role="alert" className="rounded-lg border p-3 text-sm">No se pudieron cargar los pendientes. <Button size="sm" variant="outline" onClick={refresh}>Reintentar</Button></div>
         : loading && !data ? <p role="status" className="flex items-center gap-2 py-4 text-sm"><LoaderCircle className="h-4 w-4 animate-spin" /> Consultando pendientes…</p>
         : !data?.items.length ? <p className="py-6 text-sm text-text-2">No hay conversaciones pendientes de atención.</p>
@@ -165,7 +181,9 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
                     <p className="mt-1 text-xs text-text-3">{item.line ?? "WhatsApp"} · {new Date(item.receivedAt).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" })}</p>
                     <p className="mt-1 break-words text-xs text-text-2">{item.preview}</p>
                     {item.afterAway && <p className="mt-1 text-xs text-warning-text">Recibió aviso de ausencia</p>}
+                    {item.automationReason && <p className="mt-1 text-[11px] text-text-3">Último estado: {AUTOMATION_REASON_LABELS[item.automationReason] ?? item.automationReason}</p>}
                   </button>
+                  {item.reason === "venta" && <Button size="sm" variant="outline" disabled={marking} onClick={() => void resumeWithAi(item)}>Retomar con IA</Button>}
                 </li>)}</ul>
               </section>;
             })}

@@ -28,6 +28,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { auditAutomation } from "@/server/dispatch/audit";
 import { handleAwayInbound } from "@/server/away/service";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
@@ -529,6 +530,7 @@ export async function ingestManualOutboundMessage(input: {
         aiEnabled: false,
         handoffAt: new Date(),
         handoffReason: "manual_reply",
+        aiControlVersion: sql`${schema.conversation.aiControlVersion}+1`,
         updatedAt: new Date(),
       })
       .where(
@@ -538,6 +540,7 @@ export async function ingestManualOutboundMessage(input: {
         )
       );
     if (openConversation[0]) {
+      await auditAutomation(input.organizationId, "human_reply", conversation.id);
       console.log(
         `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
       );

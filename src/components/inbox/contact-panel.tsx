@@ -37,6 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { ConversationTags } from "./conversation-tags";
+import { AutomationStatus } from "./automation-status";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -61,6 +62,7 @@ export function ContactPanel({
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
+    resumePending?: boolean;
   }) => Promise<void | { reactivation?: ConversationReactivationDto }>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
@@ -91,7 +93,7 @@ export function ContactPanel({
     setAiError(null);
     setAiFeedback(null);
     try {
-      const result = (await onPatchConversation(patch)) ?? {};
+      const result = (await onPatchConversation({ ...patch, ...(patch.aiEnabled ? { reactivate: true, resumePending: true } : {}) })) ?? {};
       if (patch.reactivate || patch.aiEnabled === true) {
         const status = result.reactivation?.status ?? "no_pending";
         const count = result.reactivation?.pendingMessages ?? 0;
@@ -304,7 +306,7 @@ export function ContactPanel({
                     : !conversation.aiEnabled
                       ? "En pausa"
                       : externalActive
-                        ? "Respondiendo"
+                        ? "Lista para responder"
                         : "Activada"}
                 </p>
               </div>
@@ -333,6 +335,7 @@ export function ContactPanel({
             </p>}
             {aiError && <p role="alert" className="mt-2 text-xs text-danger-text">{aiError}</p>}
             {aiFeedback && <p role="status" className="mt-2 text-xs text-success-text">{aiFeedback}</p>}
+            <AutomationStatus conversationId={conversation.id} revision={refreshKey} />
 
             {brain && externalActive ? (
               <p className="mt-2 flex items-center gap-1.5 text-[11px] text-text-3">

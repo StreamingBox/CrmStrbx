@@ -236,3 +236,17 @@ Orden recomendado para la siguiente implementación:
 
 Este cambio publica únicamente el análisis. No modifica reglas, tarifas,
 estados de clientes, mensajes ni configuración operativa.
+
+## Seguimiento autorizado — versión 1.10.87
+
+Tras este informe, el propietario solicita implementar todo y confirma Spotify
+a **10.000 COP por 30 días**. La implementación incorpora las siete condiciones
+reproducidas, confianza/disponibilidad con plantillas, contexto reciente vigente,
+bitácora visible, retomada explícita de pendientes y ayuda de suscripciones/códigos.
+Los cambios y excepciones se registran en el árbol canónico. La configuración
+aprobada se aplica con `scripts/configure-attention-2026-11-09.ts --apply`.
+
+Se verifican 1.635 pruebas del CRM, TypeScript y ESLint, más 44 comprobaciones de
+la imagen del agente. Las consultas y entregas reales de códigos no se ejecutan
+para probar el despliegue; el bloqueo entre pestañas no sustituye la autorización
+ni los límites que aplica la API de Streaming Box entre dispositivos diferentes.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sql } from "drizzle-orm";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
@@ -14,6 +15,7 @@ import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
 import { numerosPermitidosParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { marketplaceGreetingStatus } from "@/server/marketplace-greeting/settings";
+import { auditAutomation } from "@/server/dispatch/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +94,8 @@ export const PUT = withAuth(async (session, req: Request) => {
     .where(scoped(schema.agentProfile.organizationId, session.organizationId))
     .limit(1);
   if (!updated[0]) return apiError(404, "not_found", "Perfil no encontrado");
+  if (body.data.enabled !== undefined) await db.update(schema.conversation).set({ aiControlVersion: sql`${schema.conversation.aiControlVersion}+1` }).where(scoped(schema.conversation.organizationId, session.organizationId));
+  if (body.data.enabled !== undefined) await auditAutomation(session.organizationId, body.data.enabled ? "agent_on" : "agent_off", undefined, session.userId);
   return Response.json({ ok: true });
 });
 

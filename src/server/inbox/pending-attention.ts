@@ -3,16 +3,31 @@ import { AWAY_MESSAGE } from "@/lib/away-mode";
 import { isClosingAcknowledgement, type PendingAttentionItem } from "@/lib/pending-attention";
 import { redactConversationText } from "@/lib/conversation-redaction";
 import { esSolicitudSoporteCuenta } from "@/server/bot/support-intent";
-type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; text: string | null; handoff_reason: string | null; after_away: number };
+type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; text: string | null; handoff_reason: string | null; after_away: number; automation_reason: string | null };
 type PendingCandidate = PendingAttentionItem & { latestInboundMessageId: string };
 
 export async function pendingAttentionCandidates(organizationId: string): Promise<PendingCandidate[]> {
   const [rows] = await getSql().query(`
+    WITH request_scope AS (SELECT ? AS organization_id, ? AS away_message)
     SELECT c.id, m.id AS inbound_message_id, ct.name, wa.label AS line,
-      COALESCE(m.wa_timestamp,m.created_at) AS at,
+      COALESCE((SELECT MIN(COALESCE(mi.wa_timestamp,mi.created_at)) FROM message mi
+        WHERE mi.organization_id=c.organization_id AND mi.conversation_id=c.id AND mi.direction='in'
+          AND COALESCE(mi.wa_timestamp,mi.created_at)>=UTC_TIMESTAMP()-INTERVAL 30 DAY
+          AND COALESCE(mi.wa_timestamp,mi.created_at)>COALESCE((SELECT MAX(COALESCE(mo.wa_timestamp,mo.created_at)) FROM message mo
+            WHERE mo.organization_id=c.organization_id AND mo.conversation_id=c.id AND mo.direction='out' AND mo.status<>'failed'
+              AND NOT(mo.ai_generated=1 AND COALESCE(mo.text,'')=(SELECT away_message FROM request_scope))), '2000-01-01')
+          AND COALESCE(mi.wa_timestamp,mi.created_at)>COALESCE((SELECT COALESCE(mr.wa_timestamp,mr.created_at) FROM message mr
+            WHERE mr.organization_id=c.organization_id AND mr.id=c.attention_reviewed_message_id), '2000-01-01')),
+        COALESCE(m.wa_timestamp,m.created_at)) AS at,
       LEFT(m.text,500) AS text, c.handoff_reason,
+      (SELECT ae.reason FROM automation_event ae WHERE ae.organization_id=c.organization_id AND ae.conversation_id=c.id ORDER BY ae.created_at DESC,ae.id DESC LIMIT 1) AS automation_reason,
       EXISTS(SELECT 1 FROM away_reply ar WHERE ar.organization_id=c.organization_id
-        AND ar.conversation_id=c.id AND ar.status='sent') AS after_away
+        AND ar.conversation_id=c.id AND ar.status='sent'
+        AND ar.created_at>COALESCE((SELECT MAX(mo.created_at) FROM message mo WHERE mo.organization_id=c.organization_id
+          AND mo.conversation_id=c.id AND mo.direction='out' AND mo.status<>'failed'
+          AND NOT EXISTS(SELECT 1 FROM away_reply ar2 WHERE ar2.organization_id=c.organization_id AND ar2.outgoing_message_id=mo.id)), '2000-01-01')
+        AND ar.created_at>=COALESCE((SELECT mr.created_at FROM message mr WHERE mr.organization_id=c.organization_id
+          AND mr.id=c.attention_reviewed_message_id), '2000-01-01')) AS after_away
     FROM conversation c
     JOIN contact ct ON ct.organization_id=c.organization_id AND ct.id=c.contact_id
     LEFT JOIN whatsapp_web_account wa ON wa.organization_id=c.organization_id AND wa.id=c.whatsapp_web_account_id
@@ -20,15 +35,15 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
       SELECT mi.id FROM message mi WHERE mi.organization_id=c.organization_id
         AND mi.conversation_id=c.id AND mi.direction='in'
       ORDER BY COALESCE(mi.wa_timestamp,mi.created_at) DESC,mi.created_at DESC,mi.id DESC LIMIT 1)
-    WHERE c.organization_id=? AND c.channel='whatsapp' AND c.is_test=0
-      AND ct.is_group=0 AND ct.is_reseller=0 AND ct.exclude_from_google_sync=0
+    WHERE c.organization_id=(SELECT organization_id FROM request_scope) AND c.channel='whatsapp' AND c.is_test=0
+      AND ct.is_group=0 AND ct.is_system=0 AND ct.is_reseller=0 AND ct.exclude_from_google_sync=0
       AND c.last_inbound_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY
       AND COALESCE(m.wa_timestamp,m.created_at) >= UTC_TIMESTAMP() - INTERVAL 30 DAY
       AND (c.attention_reviewed_message_id IS NULL OR c.attention_reviewed_message_id<>m.id)
       AND NOT EXISTS(SELECT 1 FROM message mo WHERE mo.organization_id=c.organization_id
         AND mo.conversation_id=c.id AND mo.direction='out' AND mo.status<>'failed'
         AND COALESCE(mo.wa_timestamp,mo.created_at)>=COALESCE(m.wa_timestamp,m.created_at)
-        AND NOT (mo.ai_generated=1 AND COALESCE(mo.text,'')=?))
+        AND NOT (mo.ai_generated=1 AND COALESCE(mo.text,'')=(SELECT away_message FROM request_scope)))
     ORDER BY at ASC,c.id ASC`, [organizationId, AWAY_MESSAGE]);
   const items: PendingCandidate[] = (rows as PendingRow[]).filter((row) => !isClosingAcknowledgement(row.text)).map((row) => ({
     conversationId: row.id, name: row.name, line: row.line, receivedAt: row.at.toISOString(),
@@ -36,21 +51,22 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
     reason: /\bc[oó]digo\b|\botp\b/i.test(row.text ?? "") ? "codigo"
       : row.handoff_reason === "soporte" || esSolicitudSoporteCuenta(row.text) ? "soporte" : "venta",
     preview: redactConversationText(row.text ?? "Mensaje multimedia pendiente", 120), afterAway: Boolean(row.after_away),
+    automationReason: row.automation_reason,
   }));
   const priority = { codigo: 0, soporte: 1, venta: 2 };
   items.sort((a, b) => priority[a.reason] - priority[b.reason] || a.receivedAt.localeCompare(b.receivedAt) || a.conversationId.localeCompare(b.conversationId));
   return items;
 }
 
-export async function pendingAttention(organizationId: string, page = 1) {
-  const items = await pendingAttentionCandidates(organizationId);
+export async function pendingAttention(organizationId: string, page = 1, afterAway = false) {
+  const items = (await pendingAttentionCandidates(organizationId)).filter((item) => !afterAway || item.afterAway);
   const pages = Math.max(1, Math.ceil(items.length / 20));
   const current = Math.min(page, pages);
   return { items: items.slice((current - 1) * 20, current * 20), total: items.length, page: current, pages };
 }
 
-export async function pendingAttentionSnapshot(organizationId: string) {
-  const items = await pendingAttentionCandidates(organizationId);
+export async function pendingAttentionSnapshot(organizationId: string, afterAway = false) {
+  const items = (await pendingAttentionCandidates(organizationId)).filter((item) => !afterAway || item.afterAway);
   return {
     total: items.length,
     items: items.map(({ conversationId, latestInboundMessageId }) => ({ conversationId, latestInboundMessageId })),

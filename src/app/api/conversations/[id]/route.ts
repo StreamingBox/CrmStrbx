@@ -3,14 +3,16 @@ import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { AWAY_MESSAGE } from "@/lib/away-mode";
 import { construirEventoOlvido } from "@/server/brains/contract";
 import { avisarOlvido, rafagaDe, type ResultadoOlvido } from "@/server/brains/deliver";
 import { leerConfigDespacho } from "@/server/brains/config";
 import { destinoPermitidoParaAutoRespuesta } from "@/server/dispatch/phone-allowlist";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
-import { awayBlocksCommercial } from "@/server/away/settings";
+import { awayBlocksCommercial, getAwaySettings } from "@/server/away/settings";
+import { auditAutomation } from "@/server/dispatch/audit";
 import { publish } from "@/server/events/bus";
 import { eliminarConversacion } from "@/server/inbox/eliminar";
 import { serializeConversation, getConversation, updateConversation } from "@/server/inbox/queries";
@@ -22,6 +24,7 @@ export const dynamic = "force-dynamic";
 const patchSchema = z.object({
   aiEnabled: z.boolean().optional(),
   reactivate: z.boolean().optional(),
+  resumePending: z.boolean().optional(),
   handoff: z.boolean().optional(),
   markRead: z.boolean().optional(),
   markUnread: z.boolean().optional(),
@@ -40,7 +43,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     const row = await getConversation(session.organizationId, id);
     if (!row) return apiError(404, "not_found", "Conversación no encontrada");
     if (row.contact.isGroup) return apiError(409, "ai_excluded", "Los grupos se atienden manualmente.");
-    if (row.contact.isReseller || row.contact.excludeFromGoogleSync || row.contact.aiPaused) {
+    if (row.contact.isSystem || row.contact.isReseller || row.contact.excludeFromGoogleSync || row.contact.aiPaused) {
       return apiError(409, "ai_excluded", "Este contacto está excluido de respuestas automáticas. Revisa su ficha antes de activar la IA.");
     }
     if (isWhatsappWebAutomationPaused(row.conversation.whatsappWebAccountId)) {
@@ -48,9 +51,13 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     }
     conversationBeforeReactivate = row;
   }
+  if (body.data.resumePending && !body.data.reactivate) return apiError(422, "invalid_body", "Retomar pendientes requiere activar la IA explícitamente.");
+  if (body.data.resumePending && (await getAwaySettings(session.organizationId)).enabled) return apiError(409, "away", "Vuelve a disponible antes de retomar este chat.");
 
   const updated = await updateConversation(session.organizationId, id, body.data);
   if (!updated) return apiError(404, "not_found", "Conversación no encontrada");
+  if (body.data.reactivate || body.data.aiEnabled !== undefined || body.data.handoff) await auditAutomation(session.organizationId,
+    body.data.handoff ? "support" : body.data.reactivate || body.data.aiEnabled ? "resumed" : "paused", id, session.userId);
 
   const row = await getConversation(session.organizationId, id);
   if (row) {
@@ -72,11 +79,16 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
       (!conversationBeforeReactivate.conversation.aiEnabled || conversationBeforeReactivate.conversation.handoffAt !== null);
     const explicitResume = body.data.reactivate ||
       (body.data.aiEnabled === true && conversationBeforeReactivate?.conversation.handoffAt === null);
-    if (explicitResume && wasPaused && conversationBeforeReactivate) {
+    if (explicitResume && (wasPaused || body.data.resumePending) && conversationBeforeReactivate) {
       // El turno se delimita por el último saliente: así solo vuelve al agente
       // la ráfaga entrante que quedó sin respuesta, no saludos/precios ya atendidos.
       try {
-        const pending = await rafagaDe(session.organizationId, id);
+        const recent = body.data.resumePending ? await getDb().select({ id: schema.message.id, direction: schema.message.direction, text: schema.message.text, ai: schema.message.aiGenerated, status: schema.message.status })
+          .from(schema.message).where(and(eq(schema.message.organizationId, session.organizationId), eq(schema.message.conversationId, id)))
+          .orderBy(desc(schema.message.createdAt), desc(schema.message.id)).limit(100) : [];
+        const answeredIndex = recent.findIndex((m) => m.direction === "out" && m.status !== "failed" && !(m.ai && m.text === AWAY_MESSAGE));
+        const pending = body.data.resumePending ? recent.slice(0, answeredIndex < 0 ? undefined : answeredIndex).filter((m) => m.direction === "in").reverse()
+          : await rafagaDe(session.organizationId, id);
         reactivation = { status: "no_pending", pendingMessages: pending.length };
         if (pending.length) {
           const [profile] = await getDb()
@@ -88,7 +100,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
             reactivation.status = "agent_disabled";
           } else if (!leerConfigDespacho().active) {
             reactivation.status = "brain_unavailable";
-          } else if (await awayBlocksCommercial(session.organizationId, conversationBeforeReactivate.conversation.lastInboundAt)) {
+          } else if (await awayBlocksCommercial(session.organizationId, row.conversation.lastInboundAt, row.conversation.aiResumedAt)) {
             reactivation.status = "away";
           } else if (!destinoPermitidoParaAutoRespuesta({
             channel: conversationBeforeReactivate.conversation.channel,
@@ -107,6 +119,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
             iniciarWorker();
             programarTanda(notBefore);
             reactivation.status = "queued";
+            await auditAutomation(session.organizationId, "queued", id, session.userId);
           }
         }
       } catch {

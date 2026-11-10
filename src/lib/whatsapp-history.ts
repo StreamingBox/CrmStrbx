@@ -11,8 +11,11 @@ export function whatsappHistoryNotice(messagesChecked: number, historyState?: Wh
 }
 
 /** Los avisos de cifrado y protocolo no son mensajes de la conversación. */
-export function isWhatsappSystemNotice(message: { isNotification?: boolean; type: string }) {
-  return message.isNotification === true || ["notification_template", "e2e_notification", "protocol", "gp2", "notification"].includes(message.type);
+export function isWhatsappSystemNotice(message: { isNotification?: boolean; isPSA?: boolean; from?: string; to?: string; fromMe?: boolean; type: string; rawData?: { isPSA?: boolean } }, systemSenders: readonly string[] = []) {
+  const sender = message.fromMe ? message.to : message.from;
+  return message.isNotification === true || message.isPSA === true || message.rawData?.isPSA === true
+    || Boolean(sender && (sender === "0@c.us" || sender === "status@broadcast" || systemSenders.includes(sender)))
+    || ["notification_template", "e2e_notification", "protocol", "gp2", "notification"].includes(message.type);
 }
 
 export function hasVisibleMessageContent(message: {

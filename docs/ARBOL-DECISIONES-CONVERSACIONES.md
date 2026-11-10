@@ -5,14 +5,56 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.84` y configuración operativa vigente
-**Última actualización:** 2026-11-08
+**Estado:** reglas implementadas, versión `1.10.87` y configuración operativa vigente
+**Última actualización:** 2026-11-09
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Cambios aprobados del 9 de noviembre — 1.10.87
+
+El propietario solicita implementar la revisión del día y confirma **Spotify
+a 10.000 COP por 30 días**. Esta autorización incorpora estas reglas:
+
+- Tras oferta/proceso, «a este número», «dónde te mando», «número», «a q #»
+  y variantes de destino de pago usan `/pago` una vez. Sin contexto comercial,
+  con negación, comprobante o problema de acceso se conserva silencio/handoff.
+- Tras oferta, «deme una», «me regalas/reagalas 1», «la quiero» y «me vendes
+  una» usan `/proceso`. Pedir un momento o un código no es aceptación de compra.
+- Paramount+ admite su sufijo y «Paramoun» como alias. Una segunda plataforma
+  desconocida sigue impidiendo una cotización parcial. Disney+ conserva la excepción.
+- Pasar de combo a producto individual genera la cotización individual. Repetir
+  exactamente la combinación ya ofrecida guarda silencio; tarifas y duración
+  salen del catálogo vigente.
+- «Es seguro»/«puedo confiar» tras oferta/proceso usa `/confianza`: se describe
+  pago, comprobante y validación, sin cifras de clientes ni garantías nuevas.
+  Para productos reconocidos sin tarifa/plantilla, `/disponibilidad` informa que
+  se revisarán tarifa y disponibilidad y entrega el caso al dueño; no afirma stock.
+- El primer saliente comercial del día de Colombia incluye el saludo de la hora.
+  Un aviso de ausencia no cuenta como saludo comercial. No se repite tras un saludo ya enviado.
+- El agente recibe hasta 30 mensajes recientes del CRM, incluidas intervenciones
+  humanas, sin cuerpos de entregas o códigos. Evalúa la ráfaga pendiente con ese
+  contexto; un token de control invalida envío/escalado si cambia el chat.
+  Responder manualmente pausa la IA e invalida turnos en curso. Reactivar exige
+  una acción explícita; se registra quién y cuándo. Las decisiones y motivos de
+  no despacho se muestran en los detalles del chat sin guardar texto o secretos.
+- Desde Pendientes o al reactivar se puede retomar explícitamente el turno de ese
+  chat anterior al regreso, sin contar el aviso de ausencia como respuesta. El
+  negocio debe estar disponible y el agente general habilitado. No se reproduce
+  la cola automáticamente; grupos, personales, revendedores, exclusiones y líneas
+  pausadas conservan prioridad. Soportes/códigos se atienden manualmente.
+- Los avisos de sistema se identifican por metadatos de WhatsApp o por una
+  identidad de origen auditada y configurada; no por el texto de una persona.
+  Se excluyen de bandeja, prospectos y aprendizaje. No se borra su historial.
+- Códigos muestra las suscripciones registradas para el chat y exige confirmación
+  de ID cuando hay varias. Se distingue ID de suscripción de código del TV. Una
+  operación de consulta/entrega por cuenta coordina las pestañas del navegador;
+  los límites y autorizaciones del proveedor continúan vigentes.
+
+Evidencia: [revisión del día](analisis-agente-2026-11-09.md).
 
 Las reglas se evalúan en este orden. Una regla anterior tiene prioridad sobre
 las posteriores.
@@ -489,6 +531,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |
 | 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |
 | 2026-11-07 | `1.10.81` | Validación completa del día 6: variantes de Netflix y pago con contexto, soporte prioritario y evidencia legible por frase. Se descartan dos propuestas inseguras sin repetir consumo de API. A petición posterior del dueño, botón para devolver a la IA el control de un chat y atender mensajes nuevos, conservando exclusiones. |
 | 2026-11-07 | `1.10.80` | Se extrae primero el texto alternativo de mensajes interactivos. Un texto sin contenido, adjunto ni cita no crea chat ni dispara automatizaciones; recuperar texto antiguo solo actualiza las vistas. |

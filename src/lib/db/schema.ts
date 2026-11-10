@@ -237,6 +237,7 @@ export const contact = mysqlTable(
     phone: text("phone"),
     /** 043: chat de grupo de WhatsApp; no es un cliente ni consume consecutivo. */
     isGroup: boolean("is_group").notNull().default(false),
+    isSystem: boolean("is_system").notNull().default(false),
     /** 055: contacto personal; no se sincroniza con Google ni consume consecutivo. */
     excludeFromGoogleSync: boolean("exclude_from_google_sync").notNull().default(false),
     /** Business-Scoped User ID si se conoce (003). */
@@ -518,6 +519,9 @@ export const conversation = mysqlTable(
      */
     channelThreadRef: text("channel_thread_ref"),
     aiEnabled: boolean("ai_enabled").notNull().default(true),
+    aiControlVersion: integer("ai_control_version").notNull().default(0),
+    /** Reanudación explícita por el operador; no reproduce la cola global. */
+    aiResumedAt: timestamp("ai_resumed_at"),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
       // 008: manual_reply = el dueño respondió desde la app del teléfono.
@@ -1743,6 +1747,17 @@ export const dispatch = mysqlTable(
 );
 
 /** 062 — Una única intención de saludo por conversación, incluso tras reinicios. */
+export const automationEvent = mysqlTable("automation_event", {
+  id: varchar("id", { length: 191 }).primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  conversationId: text("conversation_id").references(() => conversation.id, { onDelete: "cascade" }),
+  actorId: text("actor_id"),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  reason: varchar("reason", { length: 80 }).notNull(),
+  messageId: text("message_id"),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("automation_event_org_conv_at_idx").on(t.organizationId, t.conversationId, t.createdAt)]);
+
 export const awaySetting = mysqlTable("away_setting", {
   organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(false),

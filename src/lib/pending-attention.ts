@@ -1,11 +1,12 @@
 export type PendingAttentionItem = {
   conversationId: string; name: string; line: string | null; receivedAt: string;
   latestInboundMessageId: string; reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
+  automationReason?: string | null;
 };
 export function isClosingAcknowledgement(text: string | null): boolean {
   const value = (text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-  return /^(?:gracias|muchas gracias|mil gracias|vale gracias|ok gracias|muchas gracias por todo|listo gracias|vale muchas gracias|listo ya entre|ya entre|entendido)$/.test(value);
+  return /^(?:(?:listo|vale|ok|ya|si) )*(?:gracias|muchas gracias|mil gracias|muchas gracias por todo|ya entre|ya pude|ya deja ver|ya funciona|entendido)(?: (?:gracias|muchas gracias|mil gracias|veci|vecina|vecino|listo)){0,2}$/.test(value);
 }
 export function pendingWaitLabel(receivedAt: string, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - new Date(receivedAt).getTime()) / 60_000));

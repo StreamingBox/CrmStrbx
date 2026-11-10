@@ -7,7 +7,8 @@ beforeEach(() => state.query.mockReset());
 describe("cola de atención pendiente", () => {
   it("oculta cierres pero conserva una confirmación comercial sin responder", () => {
     expect(isClosingAcknowledgement("Muchas gracias 🤗")).toBe(true);
-    expect(isClosingAcknowledgement("Ok listo gracias")).toBe(false);
+    expect(isClosingAcknowledgement("Ok listo gracias")).toBe(true);
+    expect(isClosingAcknowledgement("Ya pude, muchas gracias veci 🤗")).toBe(true);
     expect(isClosingAcknowledgement("Listo")).toBe(false);
     expect(isClosingAcknowledgement("Gracias, me envías Nequi?")).toBe(false);
     expect(isClosingAcknowledgement(null)).toBe(false);
@@ -33,7 +34,7 @@ describe("cola de atención pendiente", () => {
     const [query, params] = state.query.mock.calls[0]!;
     expect(params[0]).toBe("org_one");
     expect(query).toContain("ct.organization_id=c.organization_id");
-    expect(query).toContain("ct.is_group=0 AND ct.is_reseller=0 AND ct.exclude_from_google_sync=0");
+    for (const exclusion of ["ct.is_group=0", "ct.is_system=0", "ct.is_reseller=0", "ct.exclude_from_google_sync=0"]) expect(query).toContain(exclusion);
     expect(query).toContain("mo.status<>'failed'");
     expect(query).toContain("COALESCE(mo.text,'')");
   });

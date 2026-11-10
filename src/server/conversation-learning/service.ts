@@ -223,6 +223,7 @@ export async function analizarDiaAnterior(
         eq(schema.conversation.channel, "whatsapp"),
         eq(schema.contact.channel, "whatsapp"),
         eq(schema.contact.isGroup, false),
+        eq(schema.contact.isSystem, false),
         eq(schema.contact.isReseller, false),
         eq(schema.contact.excludeFromGoogleSync, false),
         mensajesEnFecha(desde, hasta),
