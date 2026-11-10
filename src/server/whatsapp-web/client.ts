@@ -133,13 +133,14 @@ export type WhatsappWebChatAction =
   | "delete";
 
 /**
- * WhatsApp Web retiró el helper que whatsapp-web.js 1.34.7 usa para bloquear
- * contactos. Su módulo ahora expone handleBlock/handleUnblock; conserva el
- * camino anterior como compatibilidad para bundles que aún lo incluyan.
+ * Ejecuta el bloqueo directamente sobre el modelo real del chat. Los handlers
+ * handleBlock/handleUnblock de WhatsApp Web son callbacks de UI: abren un
+ * diálogo y esperan un chat/contacto con una forma distinta a la del CRM.
+ * Conserva el resolver antiguo cuando el bundle aún lo incluya.
  */
 async function setWhatsappWebContactBlocked(
   client: Client,
-  contactId: string,
+  chatId: string,
   blocked: boolean
 ): Promise<void> {
   const page = (client as unknown as {
@@ -155,35 +156,32 @@ async function setWhatsappWebContactBlocked(
 
   await page.evaluate(async (id, nextBlocked) => {
     const scope = globalThis as unknown as { require(name: string): unknown };
+    const collections = scope.require("WAWebCollections") as {
+      Chat: { get: (wid: unknown) => { contact?: unknown } | undefined };
+    };
+    const widFactory = scope.require("WAWebWidFactory") as {
+      createWid: (chatId: string) => unknown;
+    };
+    const chat = collections.Chat.get(widFactory.createWid(id));
+    if (!chat?.contact) throw new Error("WhatsApp no encontró el contacto del chat");
+
     const modules = scope.require("WAWebBlockContactUtils") as {
       getContactToBlockOnlyUseIfNoAssociatedChat?: (contact: unknown, source: string) => unknown;
-      handleBlock?: (contact: unknown) => Promise<unknown>;
-      handleUnblock?: (contact: unknown) => Promise<unknown>;
     };
-    const { Contact } = scope.require("WAWebCollections") as {
-      Contact: { find: (contactId: string) => Promise<unknown> };
-    };
-    const contact = await Contact.find(id);
-    if (!contact) throw new Error("WhatsApp no encontró el contacto para bloquearlo");
-
-    const handler = nextBlocked ? modules.handleBlock : modules.handleUnblock;
-    if (typeof handler === "function") {
-      await handler.call(modules, contact);
-      return;
-    }
-
     const resolver = modules.getContactToBlockOnlyUseIfNoAssociatedChat;
-    if (typeof resolver !== "function") {
-      throw new Error("WhatsApp Web cambió la función para bloquear contactos; vuelve a cargar la página");
-    }
-    const resolved = resolver(contact, "ChatListBlock");
+    const contact = typeof resolver === "function"
+      ? resolver(chat.contact, "ChatListBlock")
+      : chat.contact;
     const actions = scope.require("WAWebBlockContactAction") as {
-      blockContact: (options: { contact: unknown }) => Promise<unknown>;
-      unblockContact: (contact: unknown) => Promise<unknown>;
+      blockContact: (options: { contact: unknown; blockEntryPoint: string }) => Promise<unknown>;
+      unblockContact: (contact: unknown, blockEntryPoint: string) => Promise<unknown>;
     };
-    if (nextBlocked) await actions.blockContact({ contact: resolved });
-    else await actions.unblockContact(resolved);
-  }, contactId, blocked);
+    if (nextBlocked) {
+      await actions.blockContact({ contact, blockEntryPoint: "ChatListBlock" });
+    } else {
+      await actions.unblockContact(contact, "ChatListBlock");
+    }
+  }, chatId, blocked);
 }
 
 const globalForWhatsappWeb = globalThis as unknown as {
@@ -689,7 +687,7 @@ export async function performWhatsappWebChatAction(input: {
       result.blocked = !contact.isBlocked;
       await setWhatsappWebContactBlocked(
         client,
-        contact.id._serialized,
+        chatId,
         result.blocked
       );
       break;

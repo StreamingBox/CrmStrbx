@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.90 — Corregir bloqueo de chats en WhatsApp Web
+
+- La corrección anterior llamaba a handlers de interfaz que abren un diálogo y esperan un objeto Chat; el CRM les enviaba un contacto y podía fallar con `isBusiness`.
+- El CRM ejecuta ahora las acciones directas de bloqueo/desbloqueo sobre el contacto del chat activo, con el punto de entrada `ChatListBlock`.
+- Sin migración de base de datos.
+
 ## 1.10.89 — Compatibilidad al bloquear chats
 
 - Corregido el bloqueo y desbloqueo de contactos: WhatsApp Web retiró el helper que usaba `whatsapp-web.js` 1.34.7.
