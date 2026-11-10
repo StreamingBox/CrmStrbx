@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Bloquear y desbloquear chats 1.10.89
+
+WhatsApp Web retiró `getContactToBlockOnlyUseIfNoAssociatedChat`, que seguía
+usando `whatsapp-web.js` 1.34.7. El CRM ejecuta los manejadores actuales para
+bloquear y desbloquear contactos y conserva compatibilidad con bundles
+anteriores. El cambio no requiere migración; despliega recreando solo `app`.
+
 ### Conversaciones ocultas 1.10.88
 
 En Bandeja, el menú contextual permite ocultar o devolver una conversación a la

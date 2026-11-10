@@ -132,6 +132,60 @@ export type WhatsappWebChatAction =
   | "clear"
   | "delete";
 
+/**
+ * WhatsApp Web retiró el helper que whatsapp-web.js 1.34.7 usa para bloquear
+ * contactos. Su módulo ahora expone handleBlock/handleUnblock; conserva el
+ * camino anterior como compatibilidad para bundles que aún lo incluyan.
+ */
+async function setWhatsappWebContactBlocked(
+  client: Client,
+  contactId: string,
+  blocked: boolean
+): Promise<void> {
+  const page = (client as unknown as {
+    pupPage?: {
+      evaluate<T>(
+        fn: (id: string, nextBlocked: boolean) => Promise<T>,
+        id: string,
+        nextBlocked: boolean
+      ): Promise<T>;
+    };
+  }).pupPage;
+  if (!page) throw new Error("El navegador de WhatsApp no está disponible");
+
+  await page.evaluate(async (id, nextBlocked) => {
+    const scope = globalThis as unknown as { require(name: string): unknown };
+    const modules = scope.require("WAWebBlockContactUtils") as {
+      getContactToBlockOnlyUseIfNoAssociatedChat?: (contact: unknown, source: string) => unknown;
+      handleBlock?: (contact: unknown) => Promise<unknown>;
+      handleUnblock?: (contact: unknown) => Promise<unknown>;
+    };
+    const { Contact } = scope.require("WAWebCollections") as {
+      Contact: { find: (contactId: string) => Promise<unknown> };
+    };
+    const contact = await Contact.find(id);
+    if (!contact) throw new Error("WhatsApp no encontró el contacto para bloquearlo");
+
+    const handler = nextBlocked ? modules.handleBlock : modules.handleUnblock;
+    if (typeof handler === "function") {
+      await handler.call(modules, contact);
+      return;
+    }
+
+    const resolver = modules.getContactToBlockOnlyUseIfNoAssociatedChat;
+    if (typeof resolver !== "function") {
+      throw new Error("WhatsApp Web cambió la función para bloquear contactos; vuelve a cargar la página");
+    }
+    const resolved = resolver(contact, "ChatListBlock");
+    const actions = scope.require("WAWebBlockContactAction") as {
+      blockContact: (options: { contact: unknown }) => Promise<unknown>;
+      unblockContact: (contact: unknown) => Promise<unknown>;
+    };
+    if (nextBlocked) await actions.blockContact({ contact: resolved });
+    else await actions.unblockContact(resolved);
+  }, contactId, blocked);
+}
+
 const globalForWhatsappWeb = globalThis as unknown as {
   __strbxWhatsappWeb?: Map<string, Runtime>;
   __strbxWhatsappWebSyncJobs?: Map<string, WhatsappWebSyncJob>;
@@ -633,8 +687,11 @@ export async function performWhatsappWebChatAction(input: {
     case "toggleBlock":
       if (!contact) throw new Error("No se puede bloquear un grupo");
       result.blocked = !contact.isBlocked;
-      if (result.blocked) await contact.block();
-      else await contact.unblock();
+      await setWhatsappWebContactBlocked(
+        client,
+        contact.id._serialized,
+        result.blocked
+      );
       break;
     case "addContact": {
       if (!contact || input.isGroup) throw new Error("Solo se pueden guardar contactos individuales");

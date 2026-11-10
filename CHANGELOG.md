@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.89 — Compatibilidad al bloquear chats
+
+- Corregido el bloqueo y desbloqueo de contactos: WhatsApp Web retiró el helper que usaba `whatsapp-web.js` 1.34.7.
+- El CRM usa los manejadores actuales de WhatsApp Web y conserva compatibilidad con el helper anterior.
+- No requiere migración de base de datos.
+
 ## 1.10.88 — Indicadores compactos y chats ocultos
 
 - La marca de Atención humana aparece como un icono amarillo con nombre accesible al enfocarlo o pasar el cursor.
