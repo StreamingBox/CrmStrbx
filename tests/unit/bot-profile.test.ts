@@ -85,6 +85,8 @@ describe("034 — role y tools en el perfil", () => {
         { shortcut: "/proceso", body: "Proceso de compra" },
         { shortcut: "/nequi", body: "Medios de pago" },
         { shortcut: "/saludo", body: "Saludo genérico" },
+        { shortcut: "/confianza", body: "Confianza aprobada" },
+        { shortcut: "/disponibilidad", body: "Disponibilidad pendiente de confirmar" },
       ]
     );
     expect(out.profile.role).toBe("asistente_comercial");
@@ -93,6 +95,8 @@ describe("034 — role y tools en el perfil", () => {
       { shortcut: "/Netflix", body: "Precio Netflix" },
       { shortcut: "/proceso", body: "Proceso de compra" },
       { shortcut: "/nequi", body: "Medios de pago" },
+      { shortcut: "/confianza", body: "Confianza aprobada" },
+      { shortcut: "/disponibilidad", body: "Disponibilidad pendiente de confirmar" },
     ]);
   });
 });

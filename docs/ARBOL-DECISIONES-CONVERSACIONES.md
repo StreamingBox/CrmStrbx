@@ -5,14 +5,60 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.87` y configuración operativa vigente
-**Última actualización:** 2026-11-09
+**Estado:** reglas implementadas, versión `1.10.91` y configuración operativa vigente
+**Última actualización:** 2026-11-11
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Cambios aprobados del 11 de noviembre — 1.10.91
+
+El propietario solicita implementar las recomendaciones de la
+[auditoría histórica](analisis-historico-2026-11-11.md). Se aplican estas reglas:
+
+- Un pago realizado o un comprobante se entrega al dueño antes de confianza,
+  catálogo, saludo u oferta, incluso si el mensaje mezcla esas intenciones.
+  «Ya pagué Netflix, ¿es seguro?» no vuelve al flujo comercial. La validación
+  del abono y las entregas siguen siendo acciones del operador.
+- `hbomax` se reconoce como HBO/Max, también dentro de combos; se consulta la
+  tarifa vigente. Una aplicación no reconocida no se omite de un pedido múltiple.
+- «Cuáles tienes y precios», «qué plataformas manejas» y peticiones de catálogo
+  muestran hasta 20 tarifas activas con respuesta aprobada, duración y aviso
+  **Disponibilidad por confirmar**. Si hay más, se pide indicar el producto.
+  No afirma stock. El listado no confirma una compra ni habilita el pago sin
+  seleccionar plataforma. Soporte, reventa, posventa y pagos conservan prioridad.
+- Las cantidades explícitas de **2–10 cuentas independientes de una plataforma**
+  multiplican la tarifa vigente, con desglose unitario/total, duración y stock
+  pendiente de confirmar. Repetir la misma cantidad no repite el mensaje;
+  confirmar interés lleva a `/proceso` y pedir el medio a `/pago`.
+- «Dos pantallas/perfiles» pide distinguir cuentas independientes de usar una
+  cuenta en varios dispositivos. «Cuentas independientes» confirma la pregunta;
+  un «sí» ambiguo o elegir varios dispositivos pasa al dueño. La compatibilidad
+  no se deduce de esta aclaración. Una cantidad fuera de 1–10, fraccionaria,
+  aproximada o repartida ambiguamente entre productos requiere revisión.
+- Una duración explícita distinta de la tarifa configurada no recibe un precio
+  de otra duración: se informa que debe confirmarse y se escala. No se calculan
+  tarifas trimestrales ni anuales a partir de la mensual sin una ficha aprobada.
+- Preguntas de modalidad, anuncios, contenido, compatibilidad o garantía sin
+  información estructurada aprobada quedan al dueño y no reciben un precio como
+  sustituto de la respuesta. Los nombres de modalidades configuradas conservan
+  sus alias. No se automatizan instrucciones de soporte por esta ampliación.
+- Las respuestas aprobadas `/confianza` y `/disponibilidad` llegan al agente;
+  no habilitan respuestas libres ni nuevas promesas. Los saludos pendientes se
+  cancelan ante plataforma, soporte o comprobante específicos ya recibidos.
+- El aprendizaje del día anterior selecciona hasta 12 muestras diversas por
+  tema y resultado, incluyendo observaciones de consultas sin respuesta humana.
+  Estas últimas no acreditan reglas nuevas: una propuesta exige respuesta real
+  del dueño y evidencia legible. Se conserva el presupuesto y la aprobación
+  individual; no se activan en bloque las propuestas pendientes. Se refuerza la
+  depuración de códigos/credenciales y solo viajan fragmentos limitados.
+
+La prioridad de soporte, revendedores, personales, ausencia, líneas pausadas y
+control humano no cambia. Esta versión no responde retrospectivamente al
+histórico ni modifica precios, garantías o modalidades configuradas.
 
 ### Cambios aprobados del 9 de noviembre — 1.10.87
 
@@ -449,9 +495,9 @@ las posteriores.
 - Una respuesta no reconocida permite que el dueño intervenga o que el cliente
   aclare; si el flujo sigue sin poder clasificarse, se deja para atención
   humana.
-- Si pide más de tres plataformas o falta una respuesta aprobada para alguna,
+- Si pide más de diez plataformas o falta una respuesta aprobada para alguna,
   el agente no elige una por el cliente: guarda silencio y escala. Las ofertas
-  concretas de hasta tres plataformas conservan la regla de la sección 8.
+  concretas de hasta diez plataformas conservan la regla de la sección 8.
 - Cualquier caso que no encaje de forma segura en las reglas anteriores termina
   sin respuesta automática y queda para el dueño.
 

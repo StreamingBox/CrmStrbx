@@ -29,7 +29,7 @@ PLATFORM_CATALOG = {
     ),
     "spotify": (("spotify",), ("spotify", "respuesta spotify", "precio spotify", "info spotify")),
     "max": (
-        ("hbo max", "hbo", "max"),
+        ("hbo max", "hbomax", "hbo", "max"),
         ("hbo max", "hbo", "max", "respuesta max", "precio max", "info max"),
     ),
     "paramount": (
@@ -115,6 +115,15 @@ PAID = re.compile(
     r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|ya (?:te )?(?:gire|deposite)|"
     r"ya (?:realice|hice|hize) (?:el pago|la transferencia)|ya (?:te )?cancele|ya te envie (?:el pago|la plata|el dinero|el comprobante))\b"
 )
+PAYMENT_PROOF = re.compile(r"\b(?:pago aprobado|transferencia exitosa|(?:comparto|adjunto|aqui esta|aqui va) (?:el |mi )?(?:comprobante|soporte)|(?:te acabo de enviar|ya te envie|te envie|te mande) (?:el |mi )?(?:soporte|comprobante))\b|^(?:hola )?(?:comprobante|soporte de pago)\b")
+CATALOG_REQUEST = re.compile(r"\b(?:cuales (?:tienes|manejas|vendes)|(?:que|cuales) (?:plataformas|apps|servicios|cuentas) (?:tienes|manejas|vendes|hay)|catalogo|lista(?:do)? (?:de )?precios)\b")
+PRODUCT_DETAILS = re.compile(r"\b(?:dispositivos?|equipos?|televisor|tv|celular|computador|simultane[oa]s?|premium|estandar|anuncios|publicidad|4k|resolucion|garantia|peliculas?|series?|partidos?|futbol|canales|instalar|instalacion)\b")
+NUMBER_WORDS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4,
+                "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+                "once": 11, "doce": 12}
+NUMBER_TERM = r"(?:\d+|" + "|".join(NUMBER_WORDS) + r")"
+DURATION_REQUEST = re.compile(rf"\b({NUMBER_TERM})\s*(dias?|semanas?|mes(?:es)?|anos?)\b|\b(semanal|quincenal|mensual|trimestral|semestral|anual)\b")
+QUANTITY_REQUEST = re.compile(rf"\b({NUMBER_TERM})\s+(cuentas?|pantallas?|perfiles?)\b")
 DAVIPLATA_PAYMENT_INTENT = re.compile(
     r"\b(?:te voy a pagar|voy a pagar|voy a pagarte|te pago|pago|pagar|pagare|voy a hacer el pago)"
     r"\s+(?:por|con|en)\s+daviplata\b"
@@ -271,6 +280,87 @@ def _combo_reply(profile, keys):
     return f"{names}: ${amount} COP{duration}."
 
 
+def _number(value):
+    return (int(value) if len(value) <= 4 else 10001) if value.isdigit() else NUMBER_WORDS.get(value)
+
+
+def _requested_days(text):
+    days = []
+    for match in DURATION_REQUEST.finditer(_normalized(text)):
+        amount, unit, named = match.groups()
+        if named:
+            days.append({"semanal": 7, "quincenal": 15, "mensual": 30, "trimestral": 90, "semestral": 180, "anual": 365}[named])
+        else:
+            days.append(_number(amount) * (30 if unit.startswith("mes") else 365 if unit.startswith("ano") else 7 if unit.startswith("semana") else 1))
+    if re.search(r"\bmedio mes\b", _normalized(text)):
+        days.append(15)
+    return set(days)
+
+
+def _remaining_request(text, profile):
+    remaining = _normalized(text)
+    aliases = {term for key, (names, _) in _catalog(profile).items() for term in (*names, *PLATFORM_TYPOS.get(key, ()))}
+    for alias in sorted(aliases, key=len, reverse=True):
+        remaining = re.sub(rf"\b{re.escape(alias)}\b", " ", remaining)
+    return remaining
+
+
+def _unknown_combo_part(text, profile):
+    # No perder una aplicación desconocida después de dos productos conocidos.
+    text = re.sub(r"\b(disney|paramount)\s*\+", r"\1", text, flags=re.I)
+    parts = re.split(r"\s*(?:\b(?:y|mas|con)\b)\s*", _normalized(text.replace(",", " y ").replace(";", " y ").replace("+", " y ")))
+    filler = {"hola", "buenas", "buenos", "dias", "tardes", "noches", "quiero", "quisiera", "necesito", "un", "una", "de", "la", "el", "cuenta", "cuentas", "pantalla", "pantallas", "combo", "combos", "por", "favor", "porfa", "precio", "precios", "cuanto", "cuesta", "cuestan", "vale", "valen", "total", "seria", "me", "regalas", "gustaria", "tienes", "manejas"}
+    filler.update({"estan", "esta", "disponible", "disponibles", "es", "posible", "se", "puede", "porfavor", "si", "ok", "gracias", "buen", "dia", "veci", "tambien"})
+    return len(parts) > 1 and any(part.strip() and not _platforms_in_text(part, profile)
+        and any(word not in filler for word in DURATION_REQUEST.sub(" ", QUANTITY_REQUEST.sub(" ", part)).split()) for part in parts)
+
+
+def _catalogue_reply(profile):
+    rows = [row for key, row in _prices(profile).items() if _find_reply(profile, key)]
+    rows.sort(key=lambda row: row["name"].casefold())
+    if not rows:
+        return None
+    lines = [f'• {row["name"]}: ${format(row["priceCop"], ",").replace(",", ".")} COP por {row["durationDays"]} días.' for row in rows[:20]]
+    more = "\nHay más opciones configuradas; dime cuál buscas." if len(rows) > 20 else ""
+    return "Estas son las tarifas configuradas:\n" + "\n".join(lines) + more + "\nDisponibilidad por confirmar. ¿Qué plataforma te interesa?"
+
+
+def _quantity_reply(profile, key, amount):
+    price = _prices(profile).get(key)
+    if not price or not _find_reply(profile, key) or not 2 <= amount <= 10:
+        return None
+    unit = format(price["priceCop"], ",").replace(",", ".")
+    total = format(price["priceCop"] * amount, ",").replace(",", ".")
+    return f'{price["name"]}: {amount} cuentas independientes × ${unit} COP = ${total} COP por {price["durationDays"]} días. Disponibilidad por confirmar.'
+
+
+def _quantity_clarification(profile, key, amount):
+    return f'Para {_platform_name(profile, key)}, ¿quieres {amount} cuentas independientes o usar una cuenta en {amount} dispositivos?'
+
+
+def _last_quantity(profile, history, clarification=False):
+    last = _last_assistant(history)
+    if clarification:
+        for key in _prices(profile):
+            for amount in range(2, 11):
+                if _same_message(last, _quantity_clarification(profile, key, amount)):
+                    return key, amount
+        return None
+    for item in reversed(history or []):
+        if _history_value(item, "role") != "assistant":
+            continue
+        content = str(_history_value(item, "content") or "")
+        if _normalized(content).startswith("estas son las tarifas configuradas") or "cuentas independientes o usar una cuenta" in _normalized(content):
+            return None
+        for key in _prices(profile):
+            for amount in range(2, 11):
+                if _same_message(content, _quantity_reply(profile, key, amount)):
+                    return key, amount
+        if _quoted_platforms(profile, content) or any(_same_message(content, _find_reply(profile, kind)) for kind in ("pago", "nequi")):
+            return None
+    return None
+
+
 def _find_reply(profile, kind: str, text: str = ""):
     entries = _quick_replies(profile)
     catalog = _catalog(profile)
@@ -367,6 +457,10 @@ def _last_commercial_step(profile, history):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
+        if _normalized(content).startswith("estas son las tarifas configuradas"):
+            return "catalog"
+        if "cuentas independientes o usar una cuenta" in _normalized(content):
+            return "clarification"
         if any(_same_message(content, reply) for reply in payment_replies):
             # El envío de pago termina el flujo; no reutilizar una oferta anterior.
             return "payment"
@@ -392,6 +486,8 @@ def _last_quoted_platforms(profile, history):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
+        if _normalized(content).startswith("estas son las tarifas configuradas") or "cuentas independientes o usar una cuenta" in _normalized(content):
+            return set()
         if any(
             _same_message(content, reply) for reply in payment_replies
         ):
@@ -410,6 +506,10 @@ def _quoted_platforms(profile, content: str, platform_replies=None):
     replies = platform_replies or {key: _find_reply(profile, key) for key in _catalog(profile)}
     normalized = _normalized(content)
     combo_keys = _platforms_in_text(content, profile)
+    if "cuentas independientes" in normalized:
+        for key in combo_keys:
+            if any(_same_message(content, _quantity_reply(profile, key, amount)) for amount in range(2, 11)):
+                return {key}
     if len(combo_keys) > 1 and _same_message(content, _combo_reply(profile, combo_keys)):
         return set(combo_keys)
     return {
@@ -444,6 +544,14 @@ def _payment_question(text: str) -> bool:
         r"(?:(?:me regalas|regalame|pasame|me pasas) )?(?:(?:a|al) (?:este|ese|mismo|el mismo) numero|"
         r"(?:el )?numero|a (?:que|q) (?:numero|numer))(?: (?:para (?:hacerte )?(?:la transferencia|el pago)|"
         r"(?:te )?(?:envio|consigno|pago)))?", text))
+
+
+def _requests_payment(text, commercial_step):
+    normalized = _normalized(text)
+    return bool(PAYMENT_REQUEST.search(normalized) or DAVIPLATA_PAYMENT_INTENT.search(normalized)
+        or _payment_question(text) or PAYMENT_NUMBER_CONFIRMATION.fullmatch(normalized)
+        or (commercial_step == "process" and PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized))
+        or PAYMENT_TRANSFER_REQUEST.search(normalized))
 
 
 def _unavailable_reply(profile, keys):
@@ -514,6 +622,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     if images:
         return (None, True)
 
+    normalized_text = _normalized(text)
+    if PAID.search(normalized_text) or PAYMENT_PROOF.search(normalized_text):
+        return (None, True)  # Validación del dueño antes de saludo, confianza u oferta.
+
     cleaned = MARKETPLACE.sub(" ", text)
     greeting_only = bool(GREETINGS.fullmatch(_normalized(cleaned)) or GENERAL_INQUIRY.fullmatch(_normalized(cleaned)))
     if greeting_only:
@@ -527,7 +639,6 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (greeting, False)
 
     last = _last_assistant(history)
-    normalized_text = _normalized(text)
     # Una consulta de acceso/funcionamiento nunca se trata como intención de compra.
     if (SUPPORT_ISSUE.search(normalized_text)
             or ACCOUNT_SUPPORT_REQUEST.search(normalized_text)
@@ -538,23 +649,86 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             or DECLINES_PURCHASE.search(normalized_text)):
         return (None, True)
 
+    if ALTERNATIVES.search(normalized_text):
+        return (None, True)
+    # Una petición genérica que quedó sin saliente no debe eclipsar la nueva
+    # selección concreta dentro de la misma ráfaga. Soporte/pago ya se revisaron
+    # sobre el texto íntegro; se mantienen los demás fragmentos del cliente.
+    lines = text.splitlines()
+    if len(lines) > 1 and any(_platforms_in_text(line, profile) for line in lines):
+        text = "\n".join(line for line in lines if not (
+            CATALOG_REQUEST.search(_normalized(line)) and not _platforms_in_text(line, profile)))
+        normalized_text = _normalized(text)
     commercial_step = _last_commercial_step(profile, history)
+    platforms = _platforms_in_text(normalized_text, profile)
+    if re.search(r"(?:[-−]\s*\d+|\b\d+[.,/]\d+)\s+(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)\b", text, re.I):
+        return (None, True)
+    units = r"(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)"
+    if re.search(rf"\b(?:mas de|menos de|al menos|hasta|maximo|minimo)\s+{NUMBER_TERM}\s+{units}\b|\b(?:entre\s+{NUMBER_TERM}\s+(?:y|a)|{NUMBER_TERM}\s+(?:o|a))\s+{NUMBER_TERM}\s+{units}\b", normalized_text):
+        return (None, True)
+    if re.search(r"\b(?:varias|muchas|algunas|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta)\s+(?:cuentas|pantallas|perfiles)\b", normalized_text):
+        return (None, True)
+    clarification = _last_quantity(profile, history, clarification=True)
+    relevant = platforms or ([clarification[0]] if clarification else list(_last_quoted_platforms(profile, history)))
+    requested_days = _requested_days(text)
+    prices = _prices(profile)
+    if requested_days and (len(requested_days) != 1 or not relevant or any(
+            key not in prices or prices[key]["durationDays"] not in requested_days for key in relevant)):
+        return ("Necesito confirmar la tarifa para esa duración. Te atenderá una persona.", True)
+    if PRODUCT_DETAILS.search(_remaining_request(text, profile)):
+        return (None, True)  # No sustituir preguntas de condiciones por una cotización.
+    if re.search(r"\b(?:no (?:son |sean |las quiero )?independientes|compartid[oa]s?|misma cuenta)\b", normalized_text):
+        return (None, True)
+    if len(platforms) > 1 and _unknown_combo_part(text, profile):
+        return (None, True)
+
+    quantity = list(QUANTITY_REQUEST.finditer(normalized_text))
+    previous_quantity = _last_quantity(profile, history)
+    if previous_quantity and not quantity and re.search(r"\b(?:(?:solo )?(?:una|uno|un|1) de|(?:deme|dame|regalame) (?:una|uno|un|1))\b", normalized_text):
+        if len(relevant) != 1 or _unknown_combo_part(text, profile):
+            return (None, True)
+        reply = _find_reply(profile, relevant[0])
+        return (reply, reply is None)
+    if clarification and re.fullmatch(r"(?:si )?(?:quiero )?(?:las )?(?:cuentas )?independientes(?: por favor| porfa)?", normalized_text):
+        key, amount = clarification
+        reply = _quantity_reply(profile, key, amount)
+        return (reply, reply is None)
+    if quantity:
+        amounts = {_number(match.group(1)) for match in quantity}
+        if len(amounts) != 1 or len(relevant) != 1 or any(amount < 1 or amount > 10 for amount in amounts):
+            return (None, True)
+        amount = amounts.pop()
+        key = relevant[0]
+        if amount > 1:
+            if _unknown_combo_part(text, profile):
+                return (None, True)
+            if any(match.group(2).startswith(("pantalla", "perfil")) for match in quantity) and "independientes" not in normalized_text:
+                return (_quantity_clarification(profile, key, amount), False)
+            if previous_quantity == (key, amount):
+                if _requests_payment(text, commercial_step) and not NEGATED_PAYMENT_REQUEST.search(normalized_text) and commercial_step in {"platform", "process"}:
+                    reply = (_find_reply(profile, "nequi") or _find_reply(profile, "pago")) if "nequi" in normalized_text else _find_reply(profile, "pago")
+                    return (reply, True)
+                if _shows_interest(normalized_text) and commercial_step == "platform":
+                    reply = _find_reply(profile, "proceso")
+                    return (reply, reply is None)
+                return (None, False)
+            reply = _quantity_reply(profile, key, amount)
+            return (reply, reply is None)
+        if previous_quantity and previous_quantity[0] == key:
+            if _unknown_combo_part(text, profile):
+                return (None, True)
+            reply = _find_reply(profile, key)
+            return (reply, reply is None)
+    if clarification and not platforms:
+        return (None, True)  # Un «sí» no distingue cuentas frente a dispositivos.
+
+    if CATALOG_REQUEST.search(normalized_text) and not re.search(r"\b(?:pago|pagar|nequi|daviplata|llave)\b", normalized_text):
+        reply = _catalogue_reply(profile)
+        return (None, False) if reply and _same_message(last, reply) else (reply, reply is None)
     if re.search(r"\b(?:es seguro|puedo confiar|si es confiable|es confiable)\b", normalized_text):
         reply = _find_reply(profile, "confianza") if commercial_step in {"platform", "process"} else None
         return (None, False) if reply and _same_message(last, reply) else (reply, reply is None)
-    if ALTERNATIVES.search(normalized_text):
-        return (None, True)  # No cotizar lo excluido ni inventar un catálogo.
-    if PAID.search(normalized_text):
-        # Un pago confirmado lo valida el dueño; no repetir ofertas ni datos.
-        return (None, True)
-    requests_payment = (
-        PAYMENT_REQUEST.search(normalized_text)
-        or DAVIPLATA_PAYMENT_INTENT.search(normalized_text)
-        or _payment_question(text)
-        or PAYMENT_NUMBER_CONFIRMATION.fullmatch(normalized_text)
-        or (commercial_step == "process" and PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized_text))
-        or PAYMENT_TRANSFER_REQUEST.search(normalized_text)
-    )
+    requests_payment = _requests_payment(text, commercial_step)
     if requests_payment and not PAID.search(normalized_text) and not NEGATED_PAYMENT_REQUEST.search(normalized_text):
         if commercial_step in {"platform", "process"}:
             payment_reply = (
@@ -565,7 +739,6 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (payment_reply, True)
         return (None, True)
 
-    platforms = _platforms_in_text(normalized_text, profile)
     new_platform = any(not _last_offer_is_for_platform(profile, history, key) for key in platforms)
     if commercial_step == "platform" and _shows_interest(normalized_text) and not new_platform:
         process_reply = _find_reply(profile, "proceso")

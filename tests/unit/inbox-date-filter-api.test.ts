@@ -31,11 +31,11 @@ describe("filtro de fecha autenticado", () => {
   });
   it("la búsqueda de mensajes conserva la fecha elegida antes de limitar las coincidencias", async () => {
     await searchRoute.GET(new Request("http://localhost/api/conversations/search?q=netflix&receivedOn=2026-11-02"));
-    expect(state.search).toHaveBeenCalledWith("org_1", "netflix", 40, "2026-11-02");
+    expect(state.search).toHaveBeenCalledWith("org_1", "netflix", 40, "2026-11-02", false);
   });
   it("sin fecha la búsqueda sigue disponible para todo el historial", async () => {
     await searchRoute.GET(new Request("http://localhost/api/conversations/search?q=netflix"));
-    expect(state.search).toHaveBeenCalledWith("org_1", "netflix", 40, undefined);
+    expect(state.search).toHaveBeenCalledWith("org_1", "netflix", 40, undefined, false);
   });
   it("rechaza fechas inválidas también en la búsqueda", async () => {
     const response = await searchRoute.GET(new Request("http://localhost/api/conversations/search?q=netflix&receivedOn=2026-02-30"));

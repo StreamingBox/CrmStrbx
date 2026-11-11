@@ -170,6 +170,16 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Intención comercial y aprendizaje 1.10.91
+
+Construir y recrear `app` y `agent` con los tres archivos Compose (principal,
+VPS y `deploy/vps/crm/docker-compose.agent.yml`). No requiere migración.
+El agente publica versión `2.0.2-strbx-commercial.12`. Catálogo y cantidades
+usan únicamente las tarifas ya configuradas; no se importan precios históricos.
+Las nuevas ramas conservan pausas y exclusiones; el aprendizaje no aprueba
+propuestas existentes ni reanaliza el histórico. La comprobación del flujo usa
+CRM y almacenamiento simulados, sin llamar a IA ni enviar a clientes.
+
 ### Bloquear y desbloquear chats 1.10.90
 
 WhatsApp Web retiró `getContactToBlockOnlyUseIfNoAssociatedChat`, que seguía

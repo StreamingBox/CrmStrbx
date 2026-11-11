@@ -117,8 +117,9 @@ export function ConversationLearningClient() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" /> Análisis incremental automático</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <p className="text-text-2">Cada día, desde las 2:00 a. m. de Bogotá, revisa solo los chats individuales de WhatsApp del día anterior donde intervino el dueño. No lee el historial completo, excluye grupos, revendedores y contactos personales, y evita repetir un día ya procesado.</p>
-            <p className="text-text-2">Se envían ejemplos anonimizados a la API configurada en Ajustes → IA. El análisis tiene un máximo de 12 conversaciones y 750 tokens de salida por día. La IA propone reglas; no puede cambiar respuestas hasta que las apruebes aquí.</p>
+            <p className="text-text-2">Cada día, desde las 2:00 a. m. de Bogotá, revisa solo chats individuales de WhatsApp del día anterior. Excluye grupos, contactos del sistema, revendedores y contactos personales, y evita repetir un día ya procesado.</p>
+            <p className="text-text-2">Selecciona hasta 12 ejemplos anonimizados variados por tema y por respuesta humana, automática o pendiente. Las consultas sin respuesta del dueño solo sirven como observaciones; una regla exige evidencia real de su respuesta y tu aprobación. El análisis usa una llamada a la API de Ajustes → IA, con un intento y hasta 750 tokens de salida.</p>
+            <p className="text-xs text-text-2">La muestra considera hasta 120 chats y los últimos 40 mensajes de texto de cada uno, únicamente de ayer. Puede omitir temas de otros chats y respuestas anteriores a ese límite; no representa todo el día.</p>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={data?.aiConfigured ? "success" : "secondary"}>{data?.aiConfigured ? `Proveedor listo${data.model ? ` · ${data.model}` : ""}` : "Configura la API en Ajustes → IA"}</Badge>
               <Badge variant="secondary">Ayer: {data ? fechaBonita(data.nextAnalysisDate) : "…"}</Badge>

@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.10.91 — Intención comercial, catálogo y aprendizaje diverso
+
+- Comprobantes y pagos realizados preceden a confianza y cotización. Los saludos pendientes se descartan si ya hay una solicitud específica.
+- HBO/Max reconoce `hbomax`. Catálogo automático de tarifas activas aprobadas, con disponibilidad pendiente de confirmar.
+- Cuentas independientes de 2 a 10 se calculan con tarifa unitaria; pantallas/perfiles requieren aclaración. Una duración distinta o una consulta de prestaciones sin ficha aprobada pasa a revisión sin cotización incorrecta.
+- Confianza y disponibilidad guardadas llegan al agente. Los pedidos múltiples conservan componentes y los pasos de cantidad mantienen proceso, pago y deduplicación.
+- El aprendizaje del día anterior selecciona temas y resultados diversos, conserva el presupuesto y exige respuesta humana real para proponer reglas. Depuración reforzada antes de enviar muestras.
+- Sin migración de datos. Recrear `app` y `agent`.
+
 ## 1.10.90 — Corregir bloqueo de chats en WhatsApp Web
 
 - La corrección anterior llamaba a handlers de interfaz que abren un diálogo y esperan un objeto Chat; el CRM les enviaba un contacto y podía fallar con `isBusiness`.

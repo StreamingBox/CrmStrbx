@@ -328,3 +328,14 @@ cambios deben actualizar
 junto con la implementación. Ese documento conserva una contradicción antigua
 de máximo tres productos frente a la regla actual de hasta diez; debe aclararse
 en el siguiente cambio del árbol. El proceso diario sigue limitado al día anterior.
+
+### Implementación posterior de la revisión
+
+El propietario aprobó ejecutar los cambios el 11/11/2026. La versión **1.10.91**
+implementa prioridad de pagos, alias, catálogo, cantidades/duración y selección
+diaria diversa según [spec 086](../specs/086-bot-intencion-catalogo/spec.md).
+El [árbol canónico](ARBOL-DECISIONES-CONVERSACIONES.md) describe su alcance exacto.
+Las fichas de prestaciones, horarios, nuevos acuses de soporte y métricas de
+importe cobrado requieren datos o implementación adicional; no se inventan como
+parte de las respuestas nuevas. El contenido anterior conserva el corte de la
+auditoría y no acredita resultados posteriores al despliegue.
