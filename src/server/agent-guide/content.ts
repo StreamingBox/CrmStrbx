@@ -5,7 +5,7 @@ import {
 
 const START = "[FLUJO_COMERCIAL_CRM]";
 const END = "[/FLUJO_COMERCIAL_CRM]";
-const RUNTIME_GUARDS = "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye ID/identificador de cuenta o reporta acceso, código o error de una plataforma, no cotices ni mandes respuestas rápidas comerciales. Ejecuta handoff/escalar y deja el chat para atención humana aunque la plataforma tenga precio configurado. REGLA ANTE DATOS FALTANTES: si no hay una respuesta comercial aprobada que confirme plataforma, modalidad, tarifa y condición, ejecuta handoff/escalar en ese turno; decir 'lo consulto' no sustituye el traspaso. No afirmes garantía, varias pantallas ni disponibilidad sin confirmación.";
+const RUNTIME_GUARDS = "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye ID/identificador de cuenta o reporta acceso, código o error de una plataforma, no cotices ni mandes respuestas rápidas comerciales. Ejecuta handoff/escalar y deja el chat para atención humana aunque la plataforma tenga precio configurado. REGLA ANTE DATOS FALTANTES O SIN STOCK: si no hay stock confirmado, respuesta comercial aprobada, tarifa o condición, no envíes al cliente avisos de revisión, disponibilidad, tarifa por confirmar ni que lo atenderán personalmente. Guarda silencio y ejecuta handoff/escalar en ese turno; el dueño decidirá qué responder. Decir 'lo consulto' no sustituye el traspaso. No afirmes garantía, varias pantallas ni disponibilidad sin confirmación.";
 const APPLICATION = [
   "La guía FLUJO-DE-ATENCION-COMERCIAL.md es la política comercial aprobada: consúltala en el conocimiento antes de responder cada novedad.",
   "En este CRM la atención ocurre en WhatsApp. Cuando la guía habla de avisar/responder desde Telegram, usa el traspaso a una persona del CRM; no afirmes que enviaste avisos a Telegram ni Facebook.",
@@ -31,7 +31,7 @@ export function commercialGuideContent(source: string, profile: { instructions?:
   const instructions = [base, `${START}\n${APPLICATION}\n${RUNTIME_GUARDS}\n${END}`].filter(Boolean).join("\n\n");
   const oldEscalation = withoutManaged(profile.escalationRules);
   const escalation = oldEscalation === ROLES.calificador.reglasDeEscalado ? ROLES.asistente_comercial.reglasDeEscalado : oldEscalation;
-  const escalationRules = [escalation, `${START}\nSi la guía no cubre la novedad, falta precio/stock/condición o el cliente solicita pago, entrega o una persona, ejecuta handoff en ese mismo turno. No confirmes hechos no verificados. Decir que consultarás al dueño sin llamar la herramienta no es un traspaso.\n${END}`].filter(Boolean).join("\n\n");
+  const escalationRules = [escalation, `${START}\nSi la guía no cubre la novedad, falta precio/stock/condición o el cliente solicita pago, entrega o una persona, ejecuta handoff en ese mismo turno y no envíes una explicación al cliente sobre la revisión o el traspaso. Sin stock confirmado, guarda silencio: nunca mandes mensajes que anuncien revisión de disponibilidad/tarifa ni atención personal. No confirmes hechos no verificados. Decir que consultarás al dueño sin llamar la herramienta no es un traspaso.\n${END}`].filter(Boolean).join("\n\n");
   // Estos importes pertenecen a los ejemplos de la guía original, nunca al
   // catálogo. No se ofrecen al modelo como números que pueda copiar o sumar.
   // La copia original se conserva íntegra fuera del contexto del modelo.

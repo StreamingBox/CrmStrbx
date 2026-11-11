@@ -41,6 +41,9 @@ repositorio; no depende de herramientas de asistentes.
 - Cada entrada nueva debe explicar el disparador, la acción automática, cuándo
   guardar silencio o pasar a atención humana y la versión/fecha del cambio.
   Mantén también el historial de cambios del documento.
+- Si falta stock confirmado o información comercial aprobada, no se envía al
+  cliente texto que anuncie una revisión, la falta de disponibilidad o que será
+  atendido personalmente. El agente guarda silencio y escala el chat al dueño.
 - El análisis de aprendizaje diario solo recibe evidencia anonimizada de chats
   individuales del día anterior; nunca grupos ni el historial completo. Las
   reglas propuestas no gobiernan al agente hasta la aprobación del propietario

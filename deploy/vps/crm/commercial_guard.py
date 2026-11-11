@@ -555,11 +555,6 @@ def _requests_payment(text, commercial_step):
         or PAYMENT_TRANSFER_REQUEST.search(normalized))
 
 
-def _unavailable_reply(profile, keys):
-    template = _find_reply(profile, "disponibilidad")
-    return template.replace("{plataforma}", ", ".join(_platform_name(profile, key) for key in keys)) if template else None
-
-
 def _same_message(left: str, right: str | None) -> bool:
     def body(value):
         return re.sub(r"^(?:(?:hola|buenos dias|buenas tardes|buenas noches)\s+)+", "", _normalized(value))
@@ -675,7 +670,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     prices = _prices(profile)
     if requested_days and (len(requested_days) != 1 or not relevant or any(
             key not in prices or prices[key]["durationDays"] not in requested_days for key in relevant)):
-        return ("Necesito confirmar la tarifa para esa duración. Te atenderá una persona.", True)
+        return (None, True)
     if PRODUCT_DETAILS.search(_remaining_request(text, profile)):
         return (None, True)  # No sustituir preguntas de condiciones por una cotización.
     if re.search(r"\b(?:no (?:son |sean |las quiero )?independientes|compartid[oa]s?|misma cuenta)\b", normalized_text):
@@ -767,7 +762,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         if len(platforms) > 1:
             reply = _combo_reply(profile, platforms)
             if reply is None:
-                return (_unavailable_reply(profile, [key for key in platforms if not _find_reply(profile, key)] or platforms), True)
+                return (None, True)
             if _last_quoted_platforms(profile, history) == set(platforms):
                 return (None, False)
             return (reply, False)
@@ -779,7 +774,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (None, False)
         replies = [(key, _find_reply(profile, key)) for key in requested]
         if any(reply is None for _, reply in replies):
-            return (_unavailable_reply(profile, [key for key, reply in replies if reply is None]), True)
+            return (None, True)
         if len(platforms) == 1:
             return (replies[0][1], False)
 

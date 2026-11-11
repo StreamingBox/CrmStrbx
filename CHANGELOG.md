@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.94 — Escalar sin mensajes sobre falta de stock
+
+- Las solicitudes sin stock confirmado se escalan en silencio; no se envía `/disponibilidad` ni avisos de revisión o atención personal.
+- Se bloquean esas frases en la API de respuestas automáticas antes del envío a WhatsApp.
+- El agente escala también en silencio ante tarifas/duraciones no aprobadas.
+- Sin migración de datos. Recrear `app` y `agent`.
+
 ## 1.10.93 — Confirmar envíos Web y reparar el despacho MariaDB
 
 - Los mensajes de texto de WhatsApp Web esperan la aceptación del servidor. Los aceptados se muestran como enviados; los rechazados muestran el error en vez de quedarse con el reloj.

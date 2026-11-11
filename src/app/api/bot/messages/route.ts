@@ -2,7 +2,7 @@ import {
   MAX_TEXT_CHARS_ANY_CHANNEL,
   TEXT_TOO_LONG_ANY_CHANNEL,
 } from "@/server/channels/capabilities";
-import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { AWAY_MESSAGE } from "@/lib/away-mode";
 import { auditAutomation, automationToken } from "@/server/dispatch/audit";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import { pausarPorSoporteDeCuenta } from "@/server/bot/support-intent";
 import { anteponerSaludoComercial, saludoDesactualizado, inicioDiaComercial } from "@/lib/commercial-greeting";
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
+import { publish } from "@/server/events/bus";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,14 @@ const bodySchema = z.object({
   text: z.string().min(1).max(MAX_TEXT_CHARS_ANY_CHANNEL, TEXT_TOO_LONG_ANY_CHANNEL),
   contextToken: z.string().max(120).optional(),
 });
+
+// Última barrera: estas frases revelan al cliente que falta stock o que el CRM
+// está derivando el caso. La regla comercial debe escalar en silencio.
+const INTERNAL_AVAILABILITY_COPY = /(?:\b(?:necesitamos|debemos|vamos a) (?:revisar|confirmar) (?:la )?(?:disponibilidad|stock|existencias)(?: y (?:la )?(?:tarifa|precio))?\b|\b(?:te atenderemos personalmente|te atendera personalmente|te atendera una persona|te atendera el dueno|lo revisara una persona)\b)/;
+
+function normalizedReply(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-CO");
+}
 
 /**
  * Envío del cerebro externo A TRAVÉS del CRM: el token de WhatsApp nunca sale
@@ -113,6 +122,31 @@ export async function POST(req: Request) {
       text: body.data.text,
     });
     return Response.json({ messageId: guardada.messageId, status: "sent" });
+  }
+
+  if (INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text))) {
+    const now = new Date();
+    await db
+      .update(schema.conversation)
+      .set({
+        aiEnabled: false,
+        aiControlVersion: sql`${schema.conversation.aiControlVersion}+1`,
+        handoffAt: now,
+        handoffReason: "modelo",
+        updatedAt: now,
+      })
+      .where(and(
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, body.data.conversationId),
+        eq(schema.conversation.aiEnabled, true),
+        isNull(schema.conversation.handoffAt),
+      ));
+    await auditAutomation(organizationId, "model_handoff", body.data.conversationId);
+    publish(organizationId, {
+      type: "conversation.updated",
+      data: { conversation: { id: body.data.conversationId } },
+    });
+    return apiError(409, "ai_paused", "Respuesta retenida y conversación escalada a atención humana");
   }
 
   try {

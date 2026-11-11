@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.92` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.94` y configuración operativa vigente
 **Última actualización:** 2026-11-11
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -21,14 +21,30 @@ al agente y no cambia su configuración.
   **Stock confirmado** esté habilitada en Ajustes → Plataformas y precios.
 - Si el cliente pregunta por una plataforma sin stock confirmado —incluido el
   estado desconocido— no se envía tarifa ni combo; el chat se escala al dueño
-  para que decida qué ofrecer. El catálogo general omite productos sin stock
-  confirmado; si no queda ninguno, escala la consulta.
+  para que decida qué ofrecer. No se envía ningún texto al cliente anunciando
+  que se revisará disponibilidad o tarifa ni que lo atenderá una persona; el
+  operador ve el caso en el CRM. El catálogo general omite productos sin stock
+  confirmado; si no queda ninguno, escala la consulta en silencio.
 - La confirmación de stock es manual: la API de inventario de Streaming Box usa
   una sesión del navegador y el agente servidor no puede consultar esa sesión.
   El dueño debe comprobar Inventario de ventas, marcar solo lo disponible y
   desmarcarlo cuando se agote. Las plataformas importadas desde respuestas
   rápidas empiezan sin stock confirmado. No se infiere disponibilidad del precio
   ni de conversaciones anteriores.
+
+### Sin avisos de disponibilidad al cliente — 1.10.94
+
+- Se retira el uso de `/disponibilidad` cuando falta stock confirmado, una tarifa
+  válida o una respuesta aprobada. El chat se escala en silencio; el cliente no
+  recibe mensajes como «necesitamos revisar la disponibilidad y la tarifa» ni
+  «te atenderemos personalmente».
+- La misma barrera se aplica a combinaciones sin stock y a duraciones no
+  configuradas. El dueño decide y responde desde el CRM.
+- La API del bot retiene y escala cualquier respuesta automática con esas frases
+  internas antes de llamar al transporte de WhatsApp.
+
+Evidencia: solicitud del propietario del 11 de noviembre de 2026, tras recibir
+el aviso de revisión de disponibilidad de Disney.
 
 ### Cambios aprobados del 11 de noviembre — 1.10.91
 
@@ -60,8 +76,9 @@ El propietario solicita implementar las recomendaciones de la
   información estructurada aprobada quedan al dueño y no reciben un precio como
   sustituto de la respuesta. Los nombres de modalidades configuradas conservan
   sus alias. No se automatizan instrucciones de soporte por esta ampliación.
-- Las respuestas aprobadas `/confianza` y `/disponibilidad` llegan al agente;
-  no habilitan respuestas libres ni nuevas promesas. Los saludos pendientes se
+- Las respuestas aprobadas `/confianza` llegan al agente; no habilitan
+  respuestas libres ni nuevas promesas. `/disponibilidad` deja de enviarse al
+  cliente cuando hay falta de stock/datos (1.10.94). Los saludos pendientes se
   cancelan ante plataforma, soporte o comprobante específicos ya recibidos.
 - El aprendizaje del día anterior selecciona hasta 12 muestras diversas por
   tema y resultado, incluyendo observaciones de consultas sin respuesta humana.
@@ -91,8 +108,8 @@ a 10.000 COP por 30 días**. Esta autorización incorpora estas reglas:
   salen del catálogo vigente.
 - «Es seguro»/«puedo confiar» tras oferta/proceso usa `/confianza`: se describe
   pago, comprobante y validación, sin cifras de clientes ni garantías nuevas.
-  Para productos reconocidos sin tarifa/plantilla, `/disponibilidad` informa que
-  se revisarán tarifa y disponibilidad y entrega el caso al dueño; no afirma stock.
+  Para productos reconocidos sin tarifa/plantilla, se escala al dueño sin enviar
+  al cliente un aviso de revisión (regla actualizada en 1.10.94).
 - El primer saliente comercial del día de Colombia incluye el saludo de la hora.
   Un aviso de ausencia no cuenta como saludo comercial. No se repite tras un saludo ya enviado.
 - El agente recibe hasta 30 mensajes recientes del CRM, incluidas intervenciones
