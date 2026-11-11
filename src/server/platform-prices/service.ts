@@ -16,6 +16,7 @@ export const platformPriceInput = z.object({
   priceCop: z.number().int().min(1).max(100_000_000),
   durationDays: z.number().int().min(1).max(3660),
   enabled: z.boolean(),
+  stockAvailable: z.boolean(),
 }).strict();
 export class PlatformPriceError extends Error {}
 
@@ -53,7 +54,7 @@ export async function savePlatformPrice(organizationId: string, input: z.infer<t
       .where(scoped(schema.quickReply.organizationId, organizationId, eq(schema.quickReply.id, reply.id)));
     else await tx.insert(schema.quickReply).values({ id: newId("quickReply"), organizationId, shortcut: input.shortcut, body: template, createdAt: now, updatedAt: now });
     const platform = { name: input.name, shortcut: input.shortcut, priceCop: input.priceCop,
-      durationDays: input.durationDays, enabled: input.enabled, aliases, updatedAt: now };
+      durationDays: input.durationDays, enabled: input.enabled, stockAvailable: input.stockAvailable, aliases, updatedAt: now };
     const id = current?.id ?? newId("commercialPlatform");
     if (current) await tx.update(schema.commercialPlatform).set(platform)
       .where(scoped(schema.commercialPlatform.organizationId, organizationId, eq(schema.commercialPlatform.id, id)));
@@ -68,7 +69,7 @@ export async function resolveQuickReplyPrices<T extends { shortcut: string; body
     const shortcut = normalizeQuickReplyShortcut(reply.shortcut);
     if (["combo", "combos"].includes(shortcut)) {
       const preferred = ["netflix", "prime", "disney"];
-      const offers = catalog.filter((row) => row.enabled && replies.some((entry) => normalizeQuickReplyShortcut(entry.shortcut) === row.shortcut && validPriceTemplate(priceTemplate(entry.body))))
+      const offers = catalog.filter((row) => row.enabled && row.stockAvailable && replies.some((entry) => normalizeQuickReplyShortcut(entry.shortcut) === row.shortcut && validPriceTemplate(priceTemplate(entry.body))))
         .sort((a, b) => (preferred.indexOf(a.shortcut) < 0 ? 100 : preferred.indexOf(a.shortcut)) - (preferred.indexOf(b.shortcut) < 0 ? 100 : preferred.indexOf(b.shortcut))).slice(0, 3);
       const examples: string[] = [];
       for (let a = 0; a < offers.length; a++) for (let b = a + 1; b < offers.length; b++) {
@@ -123,7 +124,7 @@ export async function importApprovedPlatformPrices(organizationId: string) {
     const amounts = [...reply.body.matchAll(/(?:\$\s*|(?:valor|precio)\s*(?:de|es|:)?\s*\$?\s*)(\d+(?:[.,]\d{3})*)/gi)].map((match) => Number(match[1]?.replace(/[.,]/g, "")));
     const days = [...reply.body.matchAll(/\b(\d{1,3})\s*d[ií]as\b/gi)].map((match) => Number(match[1]));
     if (new Set(amounts).size !== 1 || new Set(days).size !== 1) continue;
-    const input = platformPriceInput.safeParse({ ...known, shortcut, priceCop: amounts[0], durationDays: days[0], enabled: true });
+    const input = platformPriceInput.safeParse({ ...known, shortcut, priceCop: amounts[0], durationDays: days[0], enabled: true, stockAvailable: false });
     if (!input.success) continue;
     if (!validPriceTemplate(priceTemplate(reply.body))) continue;
     try {

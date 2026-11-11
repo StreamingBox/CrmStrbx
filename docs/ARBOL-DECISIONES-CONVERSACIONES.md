@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.91` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.92` y configuración operativa vigente
 **Última actualización:** 2026-11-11
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -13,6 +13,22 @@ El aviso manual «No disponible» es independiente de ese interruptor: no consul
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Stock antes de cotizar — 1.10.92
+
+- El agente solo puede cotizar una plataforma, incluirla en catálogo o calcular
+  un combo/cantidad cuando esté activa, tenga respuesta aprobada y su casilla
+  **Stock confirmado** esté habilitada en Ajustes → Plataformas y precios.
+- Si el cliente pregunta por una plataforma sin stock confirmado —incluido el
+  estado desconocido— no se envía tarifa ni combo; el chat se escala al dueño
+  para que decida qué ofrecer. El catálogo general omite productos sin stock
+  confirmado; si no queda ninguno, escala la consulta.
+- La confirmación de stock es manual: la API de inventario de Streaming Box usa
+  una sesión del navegador y el agente servidor no puede consultar esa sesión.
+  El dueño debe comprobar Inventario de ventas, marcar solo lo disponible y
+  desmarcarlo cuando se agote. Las plataformas importadas desde respuestas
+  rápidas empiezan sin stock confirmado. No se infiere disponibilidad del precio
+  ni de conversaciones anteriores.
 
 ### Cambios aprobados del 11 de noviembre — 1.10.91
 
@@ -25,14 +41,12 @@ El propietario solicita implementar las recomendaciones de la
   del abono y las entregas siguen siendo acciones del operador.
 - `hbomax` se reconoce como HBO/Max, también dentro de combos; se consulta la
   tarifa vigente. Una aplicación no reconocida no se omite de un pedido múltiple.
-- «Cuáles tienes y precios», «qué plataformas manejas» y peticiones de catálogo
-  muestran hasta 20 tarifas activas con respuesta aprobada, duración y aviso
-  **Disponibilidad por confirmar**. Si hay más, se pide indicar el producto.
-  No afirma stock. El listado no confirma una compra ni habilita el pago sin
-  seleccionar plataforma. Soporte, reventa, posventa y pagos conservan prioridad.
+- El listado de precios y la cotización de cuentas independientes quedan
+  condicionados al stock confirmado por la regla 1.10.92. Sin esa confirmación,
+  no se entrega tarifa y el caso se escala.
 - Las cantidades explícitas de **2–10 cuentas independientes de una plataforma**
-  multiplican la tarifa vigente, con desglose unitario/total, duración y stock
-  pendiente de confirmar. Repetir la misma cantidad no repite el mensaje;
+  multiplican la tarifa vigente, con desglose unitario/total y duración, solo
+  para plataformas con stock confirmado. Repetir la misma cantidad no repite el mensaje;
   confirmar interés lleva a `/proceso` y pedir el medio a `/pago`.
 - «Dos pantallas/perfiles» pide distinguir cuentas independientes de usar una
   cuenta en varios dispositivos. «Cuentas independientes» confirma la pregunta;

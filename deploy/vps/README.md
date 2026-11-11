@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Stock confirmado para el agente — 1.10.92
+
+Construye y recrea `app` y `agent` con los tres archivos Compose. Se aplica al
+arrancar la migración MariaDB `0022_normal_cobalt_man`. En Ajustes → Plataformas
+y precios, revisa el inventario de Streaming Box y marca **Stock confirmado**
+solo para plataformas disponibles; desmárcalo al agotarse. Sin confirmación, el
+agente no cotiza esa plataforma y escala la conversación. La API de inventario
+requiere la sesión autenticada del navegador; el agente servidor no la posee,
+por eso la confirmación es manual y no debe presentarse como sincronización en
+tiempo real. La versión del agente es `2.0.2-strbx-commercial.13`.
+
 ### Intención comercial y aprendizaje 1.10.91
 
 Construir y recrear `app` y `agent` con los tres archivos Compose (principal,

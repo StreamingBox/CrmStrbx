@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.92 — Cotización protegida por stock confirmado
+
+- El agente no cotiza plataformas ni combos sin stock confirmado; las solicitudes específicas se escalan al dueño y el catálogo oculta las plataformas no confirmadas.
+- Ajustes → Plataformas y precios permite confirmar/desmarcar el stock tras revisar Inventario de ventas. Las importaciones comienzan desmarcadas.
+- Migración MariaDB `0022_normal_cobalt_man` agrega `commercial_platform.stock_available`, con valor inicial seguro `false`.
+- El estado de inventario se actualiza manualmente: el agente servidor no tiene la cookie de sesión que la API de ventas requiere para consultar inventario.
+
 ## 1.10.91 — Intención comercial, catálogo y aprendizaje diverso
 
 - Comprobantes y pagos realizados preceden a confianza y cotización. Los saludos pendientes se descartan si ya hay una solicitud específica.

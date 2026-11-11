@@ -1,0 +1,1 @@
+ALTER TABLE `commercial_platform` ADD `stock_available` boolean DEFAULT false NOT NULL;

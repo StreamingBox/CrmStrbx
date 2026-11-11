@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCop, type PlatformPrice } from "@/lib/platform-prices";
 
-const empty = { name: "", shortcut: "", aliases: "", priceCop: "", durationDays: "30", enabled: true };
+const empty = { name: "", shortcut: "", aliases: "", priceCop: "", durationDays: "30", enabled: true, stockAvailable: false };
 export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
   const [platforms, setPlatforms] = useState<PlatformPrice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
       }) });
       const data = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(data.error?.message ?? "No se pudo guardar la tarifa");
-      reset(); setNotice("Tarifa guardada. Las respuestas individuales y los combos usarán este valor en el siguiente turno."); await refresh();
+      reset(); setNotice("Plataforma guardada. El stock se actualiza manualmente: comprueba Inventario de ventas y desactiva la casilla cuando se agote."); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar la tarifa"); }
     finally { setBusy(false); }
   }
@@ -54,9 +54,9 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudieron importar las tarifas"); }
     finally { setBusy(false); }
   }
-  const combo = platforms.filter((platform) => platform.enabled && selected.includes(platform.id));
+  const combo = platforms.filter((platform) => platform.enabled && platform.stockAvailable && selected.includes(platform.id));
   return <div className="max-w-5xl space-y-5">
-    <Card><CardHeader><CardTitle>Plataformas y precios</CardTitle><CardDescription>Tarifas de venta al cliente en pesos colombianos. Las respuestas rápidas y los combos consultan estos mismos valores. Los combos suman las tarifas, sin descuentos automáticos.</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle>Plataformas y precios</CardTitle><CardDescription>Las respuestas rápidas y los combos consultan estas tarifas. El agente solo cotiza plataformas con stock confirmado; revisa Inventario de ventas y actualiza aquí su disponibilidad.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {canEdit && <Button variant="outline" size="sm" disabled={busy} onClick={() => void importReplies()}><RefreshCw className="h-4 w-4" />Importar respuestas rápidas</Button>}
@@ -66,8 +66,8 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
         {notice && <p role="status" className="rounded-md border bg-subtle p-3 text-sm">{notice}</p>}
         {loading ? <p className="text-sm text-muted-foreground">Cargando tarifas…</p> : !platforms.length ? <p className="text-sm text-muted-foreground">Agrega una plataforma o importa las tarifas de tus respuestas rápidas aprobadas.</p> :
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{platforms.map((platform) => <div key={platform.id} className="min-w-0 rounded-lg border p-4">
-            <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-semibold">{platform.name}</p><p className="text-xs text-muted-foreground">/{platform.shortcut} · {platform.enabled ? "Activa" : "Desactivada"}</p></div>
-              {canEdit && <Button variant="ghost" size="icon" aria-label={`Editar ${platform.name}`} onClick={() => { setEditingId(platform.id); setForm({ name: platform.name, shortcut: platform.shortcut, aliases: platform.aliases.join(", "), priceCop: String(platform.priceCop), durationDays: String(platform.durationDays), enabled: platform.enabled }); setError(""); setNotice(""); }}><Pencil className="h-4 w-4" /></Button>}
+            <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-semibold">{platform.name}</p><p className="text-xs text-muted-foreground">/{platform.shortcut} · {platform.enabled ? "Activa" : "Desactivada"} · {platform.stockAvailable ? "Stock confirmado" : "Sin stock confirmado"}</p></div>
+              {canEdit && <Button variant="ghost" size="icon" aria-label={`Editar ${platform.name}`} onClick={() => { setEditingId(platform.id); setForm({ name: platform.name, shortcut: platform.shortcut, aliases: platform.aliases.join(", "), priceCop: String(platform.priceCop), durationDays: String(platform.durationDays), enabled: platform.enabled, stockAvailable: platform.stockAvailable }); setError(""); setNotice(""); }}><Pencil className="h-4 w-4" /></Button>}
             </div><p className="mt-3 text-lg font-bold">${formatCop(platform.priceCop)} <span className="text-xs font-normal text-muted-foreground">COP · {platform.durationDays} días</span></p>
           </div>)}</div>}
       </CardContent></Card>
@@ -81,11 +81,12 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
         </div>
         <div className="space-y-1.5"><Label htmlFor="platform-aliases">También se conoce como</Label><Input id="platform-aliases" value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} placeholder="prime, amazon, amazon prime video" /></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />Ofrecer esta plataforma automáticamente</label>
+        <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={form.stockAvailable} onChange={(e) => setForm({ ...form, stockAvailable: e.target.checked })} /><span>Stock confirmado en Inventario de ventas<p className="text-xs text-muted-foreground">Se actualiza manualmente. Sin confirmación, el agente no dará precio y te escalará el chat. Desmárcalo cuando se agote.</p></span></label>
         <div className="flex gap-2"><Button type="submit" disabled={busy}><Plus className="h-4 w-4" />{busy ? "Guardando…" : "Guardar plataforma"}</Button>{editingId && <Button type="button" variant="outline" disabled={busy} onClick={reset}>Cancelar</Button>}</div>
       </form>
     </CardContent></Card>}
-    {!!platforms.filter((platform) => platform.enabled).length && <Card><CardHeader><CardTitle>Simular combo</CardTitle><CardDescription>El agente suma así las plataformas solicitadas por el cliente.</CardDescription></CardHeader><CardContent className="space-y-4">
-      <div className="flex flex-wrap gap-x-5 gap-y-3">{platforms.filter((platform) => platform.enabled).map((platform) => <label key={platform.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(platform.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, platform.id] : selected.filter((id) => id !== platform.id))} />{platform.name}</label>)}</div>
+    {!!platforms.some((platform) => platform.enabled && platform.stockAvailable) && <Card><CardHeader><CardTitle>Simular combo</CardTitle><CardDescription>El agente suma así las plataformas que tienen stock confirmado.</CardDescription></CardHeader><CardContent className="space-y-4">
+      <div className="flex flex-wrap gap-x-5 gap-y-3">{platforms.filter((platform) => platform.enabled && platform.stockAvailable).map((platform) => <label key={platform.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(platform.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, platform.id] : selected.filter((id) => id !== platform.id))} />{platform.name}</label>)}</div>
       {!!combo.length && <p className="rounded-lg border bg-subtle p-4 font-semibold">{combo.map((platform) => platform.name).join(" + ")}: ${formatCop(combo.reduce((sum, platform) => sum + platform.priceCop, 0))} COP <span className="text-sm font-normal">{new Set(combo.map((platform) => platform.durationDays)).size === 1 ? `por ${combo[0]?.durationDays} días` : `· ${combo.map((platform) => `${platform.name}: ${platform.durationDays} días`).join("; ")}`}</span></p>}
     </CardContent></Card>}
   </div>;

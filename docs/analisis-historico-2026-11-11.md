@@ -337,5 +337,7 @@ diaria diversa según [spec 086](../specs/086-bot-intencion-catalogo/spec.md).
 El [árbol canónico](ARBOL-DECISIONES-CONVERSACIONES.md) describe su alcance exacto.
 Las fichas de prestaciones, horarios, nuevos acuses de soporte y métricas de
 importe cobrado requieren datos o implementación adicional; no se inventan como
-parte de las respuestas nuevas. El contenido anterior conserva el corte de la
+parte de las respuestas nuevas. En 1.10.92, las cotizaciones pasan a depender
+de la confirmación manual de stock; el agente no tiene la sesión de navegador
+que la API de inventario exige. El contenido anterior conserva el corte de la
 auditoría y no acredita resultados posteriores al despliegue.

@@ -234,7 +234,8 @@ def validated_prices(value):
     prices = {}
     for row in catalog_entries(value):
         amount, days = row.get("priceCop"), row.get("durationDays")
-        if (row.get("enabled", True) is not True or type(amount) is not int or not 1 <= amount <= 100_000_000
+        if (row.get("enabled", True) is not True or row.get("stockAvailable") is not True
+                or type(amount) is not int or not 1 <= amount <= 100_000_000
                 or type(days) is not int or not 1 <= days <= 3660):
             continue
         prices[row["key"]] = row
@@ -322,7 +323,7 @@ def _catalogue_reply(profile):
         return None
     lines = [f'• {row["name"]}: ${format(row["priceCop"], ",").replace(",", ".")} COP por {row["durationDays"]} días.' for row in rows[:20]]
     more = "\nHay más opciones configuradas; dime cuál buscas." if len(rows) > 20 else ""
-    return "Estas son las tarifas configuradas:\n" + "\n".join(lines) + more + "\nDisponibilidad por confirmar. ¿Qué plataforma te interesa?"
+    return "Estas son las tarifas con stock confirmado:\n" + "\n".join(lines) + more + "\n¿Qué plataforma te interesa?"
 
 
 def _quantity_reply(profile, key, amount):
@@ -331,7 +332,7 @@ def _quantity_reply(profile, key, amount):
         return None
     unit = format(price["priceCop"], ",").replace(",", ".")
     total = format(price["priceCop"] * amount, ",").replace(",", ".")
-    return f'{price["name"]}: {amount} cuentas independientes × ${unit} COP = ${total} COP por {price["durationDays"]} días. Disponibilidad por confirmar.'
+    return f'{price["name"]}: {amount} cuentas independientes × ${unit} COP = ${total} COP por {price["durationDays"]} días. La disponibilidad puede cambiar al confirmar.'
 
 
 def _quantity_clarification(profile, key, amount):
@@ -350,7 +351,7 @@ def _last_quantity(profile, history, clarification=False):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
-        if _normalized(content).startswith("estas son las tarifas configuradas") or "cuentas independientes o usar una cuenta" in _normalized(content):
+        if _normalized(content).startswith("estas son las tarifas") or "cuentas independientes o usar una cuenta" in _normalized(content):
             return None
         for key in _prices(profile):
             for amount in range(2, 11):
@@ -365,7 +366,7 @@ def _find_reply(profile, kind: str, text: str = ""):
     entries = _quick_replies(profile)
     catalog = _catalog(profile)
     if kind in catalog:
-        if any(row["key"] == kind for row in catalog_entries(getattr(profile, "platform_prices", []))) and kind not in _prices(profile):
+        if kind not in _prices(profile):
             return None
         _, aliases = catalog[kind]
         primary = [body for shortcut, body in entries if shortcut == kind]
@@ -457,7 +458,7 @@ def _last_commercial_step(profile, history):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
-        if _normalized(content).startswith("estas son las tarifas configuradas"):
+        if _normalized(content).startswith("estas son las tarifas"):
             return "catalog"
         if "cuentas independientes o usar una cuenta" in _normalized(content):
             return "clarification"
@@ -486,7 +487,7 @@ def _last_quoted_platforms(profile, history):
         if _history_value(item, "role") != "assistant":
             continue
         content = str(_history_value(item, "content") or "")
-        if _normalized(content).startswith("estas son las tarifas configuradas") or "cuentas independientes o usar una cuenta" in _normalized(content):
+        if _normalized(content).startswith("estas son las tarifas") or "cuentas independientes o usar una cuenta" in _normalized(content):
             return set()
         if any(
             _same_message(content, reply) for reply in payment_replies

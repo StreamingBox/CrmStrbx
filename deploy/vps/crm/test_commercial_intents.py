@@ -13,7 +13,7 @@ class CommercialIntentsTest(unittest.TestCase):
                 ("prime", "Prime Video: $9.000 COP por 30 días."), ("confianza", "Proceso validado por el dueño."),
                 ("proceso", "Realiza el pago y comparte el comprobante."), ("pago", "Medios de pago aprobados."),
                 ("combos", "Indica las plataformas que quieres combinar.")]],
-            platform_prices=[{"key": k, "name": n, "aliases": a, "priceCop": p, "durationDays": 30, "enabled": True}
+            platform_prices=[{"key": k, "name": n, "aliases": a, "priceCop": p, "durationDays": 30, "enabled": True, "stockAvailable": True}
                 for k,n,a,p in [("netflix", "Netflix", ["netflix"], 15000), ("max", "HBO/Max", ["hbo", "max"], 9000),
                                 ("prime", "Prime Video", ["prime", "amazon"], 9000)]])
 
@@ -33,12 +33,12 @@ class CommercialIntentsTest(unittest.TestCase):
 
     def test_catalog_uses_only_configured_active_approved_prices(self):
         self.profile.platform_prices.extend([
-            {"key": "inactive", "name": "Inactivo", "aliases": [], "priceCop": 8000, "durationDays": 30, "enabled": False},
-            {"key": "no_reply", "name": "Sin plantilla", "aliases": [], "priceCop": 8000, "durationDays": 30, "enabled": True}])
+            {"key": "inactive", "name": "Inactivo", "aliases": [], "priceCop": 8000, "durationDays": 30, "enabled": False, "stockAvailable": True},
+            {"key": "no_reply", "name": "Sin plantilla", "aliases": [], "priceCop": 8000, "durationDays": 30, "enabled": True, "stockAvailable": True}])
         reply, handoff = self.ask("Cuáles tienes y precios")
         self.assertFalse(handoff)
         self.assertIn("Netflix: $15.000 COP por 30 días.", reply)
-        self.assertIn("Disponibilidad por confirmar", reply)
+        self.assertIn("tarifas con stock confirmado", reply)
         self.assertNotIn("Inactivo", reply)
         self.assertNotIn("Sin plantilla", reply)
         self.profile.platform_prices[0]["priceCop"] = 16000
@@ -65,7 +65,7 @@ class CommercialIntentsTest(unittest.TestCase):
             self.assertEqual(self.ask(text), (None, True), text)
 
     def test_two_accounts_quote_and_acceptance_and_payment(self):
-        expected = "Netflix: 2 cuentas independientes × $15.000 COP = $30.000 COP por 30 días. Disponibilidad por confirmar."
+        expected = "Netflix: 2 cuentas independientes × $15.000 COP = $30.000 COP por 30 días. La disponibilidad puede cambiar al confirmar."
         self.assertEqual(self.ask("Quiero 2 cuentas de Netflix"), (expected, False))
         history = [{"role": "assistant", "content": expected}]
         self.assertEqual(self.ask("Dos cuentas de Netflix", history), (None, False))

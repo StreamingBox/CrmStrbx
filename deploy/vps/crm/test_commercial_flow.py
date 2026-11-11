@@ -36,16 +36,16 @@ CONVERSATION = "cv_flow_test"
 NETFLIX = "Netflix: $15.000 COP por 30 días."
 QUANTITY = (
     "Netflix: 2 cuentas independientes × $15.000 COP = $30.000 COP por 30 días. "
-    "Disponibilidad por confirmar."
+    "La disponibilidad puede cambiar al confirmar."
 )
 PROCESS = "Realiza el pago y comparte el comprobante."
 PAYMENT = "Medios de pago de prueba: solicita al dueño la referencia TEST-PAGO."
 CATALOG = (
-    "Estas son las tarifas configuradas:\n"
+    "Estas son las tarifas con stock confirmado:\n"
     "• HBO/Max: $9.000 COP por 30 días.\n"
     "• Netflix: $15.000 COP por 30 días.\n"
     "• Prime Video: $9.000 COP por 30 días.\n"
-    "Disponibilidad por confirmar. ¿Qué plataforma te interesa?"
+    "¿Qué plataforma te interesa?"
 )
 
 
@@ -73,7 +73,7 @@ def profile_payload():
         ],
         "platformPrices": [
             {"key": key, "name": name, "aliases": aliases, "priceCop": price,
-             "durationDays": 30, "enabled": enabled}
+             "durationDays": 30, "enabled": enabled, "stockAvailable": enabled}
             for key, name, aliases, price, enabled in (
                 ("netflix", "Netflix", ["netflix"], 15000, True),
                 ("max", "HBO/Max", ["hbo", "max"], 9000, True),
@@ -398,7 +398,7 @@ class CommercialFlowTest(unittest.IsolatedAsyncioTestCase):
         await flow.receive("Quiero 2 cuentas de Netflix")
         self.assertEqual(flow.crm.sent[-1],
                          "Netflix: 2 cuentas independientes × $18.000 COP = $36.000 COP por 30 días. "
-                         "Disponibilidad por confirmar.")
+                         "La disponibilidad puede cambiar al confirmar.")
         self.assertEqual(flow.crm.profile_reads, 2)
         flow.crm.profile_fails = True
         await self.assert_handoff_silent(flow, "Cuáles tienes y precios")

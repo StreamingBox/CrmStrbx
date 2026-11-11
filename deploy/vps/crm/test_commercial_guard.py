@@ -16,7 +16,7 @@ class CommercialGuardTest(unittest.TestCase):
 
     def test_paramount_suffix_and_switch_from_combo_to_single(self):
         self.profile.quick_replies.extend([{"shortcut": "paramount", "body": "Paramount 12.000 por 30 días."}, {"shortcut": "prime", "body": "Prime 9.000 por 30 días."}])
-        self.profile.platform_prices = [{"key": k, "name": name, "aliases": [k], "priceCop": price, "durationDays": 30} for k,name,price in [("netflix","Netflix",15000),("prime","Prime Video",9000)]]
+        self.profile.platform_prices = [{"key": k, "name": name, "aliases": [k], "priceCop": price, "durationDays": 30, "enabled": True, "stockAvailable": True} for k,name,price in [("netflix","Netflix",15000),("prime","Prime Video",9000)]]
         for text in ["En la Paramount+", "Paramoun", "Paramount + por favor"]:
             self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), ("Paramount 12.000 por 30 días.", False), text)
         history = [{"role": "assistant", "content": "Netflix + Prime Video: $24.000 COP por 30 días."}]
@@ -36,6 +36,7 @@ class CommercialGuardTest(unittest.TestCase):
                 {"shortcut": "pago", "body": "Medios de pago: ..."},
                 {"shortcut": "nequi", "body": "Nequi: ..."},
             ],
+            platform_prices=[{"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 10800, "durationDays": 30, "enabled": True, "stockAvailable": True}],
         )
 
     def test_marketplace_greeting_once(self):
@@ -188,9 +189,9 @@ class CommercialGuardTest(unittest.TestCase):
 
     def test_multiple_platforms_use_only_approved_templates_and_keep_the_flow(self):
         self.profile.platform_prices = [
-            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30},
-            {"key": "prime", "name": "Prime Video", "aliases": ["amazon", "prime video"], "priceCop": 9000, "durationDays": 30},
-            {"key": "disney", "name": "Disney", "aliases": ["disney"], "priceCop": 12000, "durationDays": 30},
+            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30, "enabled": True, "stockAvailable": True},
+            {"key": "prime", "name": "Prime Video", "aliases": ["amazon", "prime video"], "priceCop": 9000, "durationDays": 30, "enabled": True, "stockAvailable": True},
+            {"key": "disney", "name": "Disney", "aliases": ["disney"], "priceCop": 12000, "durationDays": 30, "enabled": True, "stockAvailable": True},
         ]
         self.profile.quick_replies.extend([
             {"shortcut": "prime", "body": "Prime Video por 30 días: $9.000."},
@@ -217,8 +218,8 @@ class CommercialGuardTest(unittest.TestCase):
 
     def test_combo_uses_current_integer_prices_and_new_platform_aliases(self):
         self.profile.platform_prices = [
-            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30},
-            {"key": "nuevo", "name": "Servicio Nuevo", "aliases": ["servicio nuevo", "novedad"], "priceCop": 9000, "durationDays": 30},
+            {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30, "enabled": True, "stockAvailable": True},
+            {"key": "nuevo", "name": "Servicio Nuevo", "aliases": ["servicio nuevo", "novedad"], "priceCop": 9000, "durationDays": 30, "enabled": True, "stockAvailable": True},
         ]
         self.profile.quick_replies.append({"shortcut": "nuevo", "body": "Servicio Nuevo: $9.000 por 30 días."})
         answer = procedural_only_reply(self.profile, "Netflix + novedad", [], True, [])
@@ -237,12 +238,12 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertEqual(procedural_only_reply(self.profile, "Netflix y Servicio Nuevo", [], True, []), (None, True))
 
     def test_longer_platform_alias_does_not_quote_two_products(self):
-        self.profile.platform_prices = [{"key": "internacional", "name": "Netflix Internacional", "aliases": ["netflix internacional"], "priceCop": 18000, "durationDays": 30}]
+        self.profile.platform_prices = [{"key": "internacional", "name": "Netflix Internacional", "aliases": ["netflix internacional"], "priceCop": 18000, "durationDays": 30, "enabled": True, "stockAvailable": True}]
         self.profile.quick_replies.append({"shortcut": "internacional", "body": "Netflix Internacional por $18.000, 30 días."})
         self.assertEqual(procedural_only_reply(self.profile, "Netflix internacional", [], True, []), ("Netflix Internacional por $18.000, 30 días.", False))
 
     def test_custom_shortcut_for_known_platform_is_not_a_second_product(self):
-        self.profile.platform_prices = [{"key": "amazon_video", "name": "Prime Video", "aliases": ["prime video"], "priceCop": 9000, "durationDays": 30}]
+        self.profile.platform_prices = [{"key": "amazon_video", "name": "Prime Video", "aliases": ["prime video"], "priceCop": 9000, "durationDays": 30, "enabled": True, "stockAvailable": True}]
         self.profile.quick_replies.append({"shortcut": "amazon_video", "body": "Prime Video por $9.000, 30 días."})
         for query in ["Prime Video", "Amazon", "Prime"]:
             self.assertEqual(procedural_only_reply(self.profile, query, [], True, []), ("Prime Video por $9.000, 30 días.", False))

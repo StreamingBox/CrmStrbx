@@ -1021,6 +1021,7 @@ export const commercialPlatform = mysqlTable("commercial_platform", {
   priceCop: integer("price_cop").notNull(),
   durationDays: integer("duration_days").notNull(),
   enabled: boolean("enabled").notNull().default(true),
+  stockAvailable: boolean("stock_available").notNull().default(false),
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [uniqueIndex("commercial_platform_org_shortcut_uq").on(t.organizationId, t.shortcut)]);

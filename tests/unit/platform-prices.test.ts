@@ -29,8 +29,8 @@ describe("tarifas centrales", () => {
   });
   it("resuelve respuestas y ejemplos con la misma tarifa y excluye productos desactivados", async () => {
     const platforms = [
-      { id: "p1", name: "Netflix", shortcut: "netflix", aliases: ["netflix"], priceCop: 15000, durationDays: 30, enabled: true },
-      { id: "p2", name: "Prime Video", shortcut: "prime", aliases: ["prime"], priceCop: 9000, durationDays: 30, enabled: true },
+      { id: "p1", name: "Netflix", shortcut: "netflix", aliases: ["netflix"], priceCop: 15000, durationDays: 30, enabled: true, stockAvailable: true },
+      { id: "p2", name: "Prime Video", shortcut: "prime", aliases: ["prime"], priceCop: 9000, durationDays: 30, enabled: true, stockAvailable: true },
     ];
     const replies = [{ shortcut: "netflix", body: "{{plataforma}} por ${{precio}}, {{dias}} días." }, { shortcut: "prime", body: "{{plataforma}} por ${{precio}}, {{dias}} días." }, { shortcut: "combos", body: "Puedes mezclar las apps. {{combos}}" }];
     const first = await resolveQuickReplyPrices("org", replies, platforms);

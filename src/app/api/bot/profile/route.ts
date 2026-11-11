@@ -60,6 +60,7 @@ export async function GET(req: Request) {
   const platformPrices = platforms.map((platform) => ({
     key: platform.shortcut, name: platform.name, aliases: platform.aliases,
     priceCop: platform.priceCop, durationDays: platform.durationDays, enabled: platform.enabled,
+    stockAvailable: platform.stockAvailable,
   }));
   return Response.json(serializeBotProfile(profile, kb, llm,
     await resolveQuickReplyPrices(organizationId, quickReplies, platforms), learningRules, platformPrices), { headers: { "cache-control": "no-store" } });

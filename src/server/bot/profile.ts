@@ -32,7 +32,7 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  */
 export type BotLlm = { path: string; model: string } | null;
 export type BotQuickReply = { shortcut: string; body: string };
-export type BotPlatformPrice = { key: string; name: string; aliases: string[]; priceCop: number; durationDays: number; enabled: boolean };
+export type BotPlatformPrice = { key: string; name: string; aliases: string[]; priceCop: number; durationDays: number; enabled: boolean; stockAvailable: boolean };
 export type BotLearningRule = {
   triggerPhrases: string[];
   action: "handoff" | "quick_reply";
