@@ -647,12 +647,13 @@ export async function sendText(input: {
     waMessageId,
     type: "text",
     text,
-    // Un canal sin acuses de entrega confirma al aceptar; uno con acuses
-    // avanza despues por webhook. Sin esta distincion el mensaje se queda
-    // con el reloj puesto para siempre.
-    status: usesWhatsappWeb() || capabilitiesFor(target.conversation.channel).deliveryReceipts
-      ? "pending"
-      : "sent",
+    // WhatsApp Web ya esperó el resultado remoto; canales con acuse de entrega
+    // permanecen pendientes hasta recibir su webhook.
+    status: usesWhatsappWeb() && target.conversation.channel === "whatsapp"
+      ? "sent"
+      : capabilitiesFor(target.conversation.channel).deliveryReceipts
+        ? "pending"
+        : "sent",
     aiGenerated: input.aiGenerated,
     origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
     replyTo,

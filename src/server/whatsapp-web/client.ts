@@ -1125,9 +1125,9 @@ export async function sendWhatsappWebText(
   const client = readyClient(accountId);
   const chatId = await resolveWebChatId(current, client, recipient);
   return sendWebMessage(current, client, chatId, text, {
-    // Return once WhatsApp has queued the outgoing message; its ACK updates the
-    // CRM bubble asynchronously instead of holding the composer open.
-    waitUntilMsgSent: false,
+    // Espera el resultado remoto para no dejar mensajes pendientes cuando
+    // WhatsApp rechaza el envío (por ejemplo, por una sesión/LID inválidos).
+    waitUntilMsgSent: true,
   });
 }
 
@@ -1156,7 +1156,9 @@ export async function sendWhatsappWebReply(input: {
   }
 
   const operation = (async () => {
-    const sent = await quoted.reply(input.text, targetChatId);
+    const sent = await quoted.reply(input.text, targetChatId, {
+      waitUntilMsgSent: true,
+    });
     const serializedId = sentWebMessageId(sent);
     rememberCrmOutboundId(current, serializedId);
     return `web:${current.accountId}:${serializedId}`;

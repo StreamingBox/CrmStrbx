@@ -78,11 +78,16 @@ export async function encolarDespacho(params: {
     ahora.getTime() + (params.inmediato ? 0 : ventanaCoalesceMs())
   );
   const messageIds = [...new Set(params.messageIds ?? [])];
+  const messageIdsSql = messageIds.length
+    ? sql`json_array(${sql.join(messageIds.map((messageId) => sql`${messageId}`), sql`, `)})`
+    : null;
   // Se concatena en SQL y no leyendo-y-escribiendo: dos mensajes que llegan a
   // la vez no pueden pisarse la lista el uno al otro.
   const anotados: { messageIds?: SQL } = messageIds.length
     ? {
-        messageIds: sql`json_merge_preserve(coalesce(${schema.dispatch.messageIds}, json_array()), cast(${JSON.stringify(messageIds)} as json))`,
+        // MariaDB no admite CAST(... AS JSON). JSON_ARRAY recibe los IDs como
+        // parámetros enlazados y evita fallar al encolar el despacho.
+        messageIds: sql`json_merge_preserve(coalesce(${schema.dispatch.messageIds}, json_array()), ${messageIdsSql!})`,
       }
     : {};
 

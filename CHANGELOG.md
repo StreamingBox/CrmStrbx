@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.93 — Confirmar envíos Web y reparar el despacho MariaDB
+
+- Los mensajes de texto de WhatsApp Web esperan la aceptación del servidor. Los aceptados se muestran como enviados; los rechazados muestran el error en vez de quedarse con el reloj.
+- El despacho del agente concatena IDs con `JSON_ARRAY` parametrizado, compatible con MariaDB; se elimina el `CAST(... AS JSON)` que impedía encolar turnos.
+- Sin migración de datos. Recrear solo `app`.
+
 ## 1.10.92 — Cotización protegida por stock confirmado
 
 - El agente no cotiza plataformas ni combos sin stock confirmado; las solicitudes específicas se escalan al dueño y el catálogo oculta las plataformas no confirmadas.
