@@ -1,0 +1,16 @@
+[Unit]
+Description=Verificar inventario de ventas para el agente Strbx CRM
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/strbx/shared/crm-stock-sync.env
+ExecStart=/usr/bin/python3 /opt/strbx/sites/crm/scripts/sync-commercial-stock.py --organization ${CRM_STOCK_ORGANIZATION} --output /srv/strbx/data/crm/app/commercial-stock.json
+TimeoutStartSec=50
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/strbx/data/crm/app

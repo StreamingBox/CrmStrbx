@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, versión `1.10.94` y configuración operativa vigente
+**Estado:** reglas implementadas, versión `1.10.96` y configuración operativa vigente
 **Última actualización:** 2026-11-11
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -14,22 +14,40 @@ al agente y no cambia su configuración.
 
 ## Orden de decisión
 
+### Confirmación automática de inventario — 1.10.96
+
+- En la VPS, el inventario de ventas se verifica cada minuto. El agente consulta
+  esa lectura en cada turno, sin depender del navegador ni de casillas manuales.
+- La lectura reutiliza `getSellableInventory` del backend de ventas desplegado:
+  cuentas disponibles, plataformas activas, vencimientos en Bogotá y equivalencias.
+  Solo transmite producto, modalidad/duración y cantidades; no claves de cuentas.
+- Con `COMMERCIAL_STOCK_PATH` configurado, solo habilita la cotización una lectura
+  de la misma organización, producto y duración, con menos de 150 segundos.
+  Cero unidades, identidad sin correspondencia, archivo inválido o lectura
+  caducada producen silencio y escalado. Nunca se usan casillas manuales antiguas
+  como respaldo de esta fuente.
+- Las tarifas y los textos aprobados siguen saliendo del catálogo del CRM.
+  Disney corresponde a Premium; Spotify a su producto de un mes. No se presta
+  inventario entre modalidades. YouTube queda sin confirmación hasta disponer
+  de una correspondencia inequívoca. El operador ve cantidades y hora verificadas.
+- La sincronización no envía mensajes, no vende y no reactiva en bloque chats
+  intervenidos por el operador, de soporte, revendedores o contactos excluidos.
+
 ### Stock antes de cotizar — 1.10.92
 
 - El agente solo puede cotizar una plataforma, incluirla en catálogo o calcular
   un combo/cantidad cuando esté activa, tenga respuesta aprobada y su casilla
-  **Stock confirmado** esté habilitada en Ajustes → Plataformas y precios.
+  **Stock confirmado** esté habilitada en Ajustes → Plataformas y precios, o la
+  fuente automática de 1.10.96 confirme unidades disponibles para ese producto.
 - Si el cliente pregunta por una plataforma sin stock confirmado —incluido el
   estado desconocido— no se envía tarifa ni combo; el chat se escala al dueño
   para que decida qué ofrecer. No se envía ningún texto al cliente anunciando
   que se revisará disponibilidad o tarifa ni que lo atenderá una persona; el
   operador ve el caso en el CRM. El catálogo general omite productos sin stock
   confirmado; si no queda ninguno, escala la consulta en silencio.
-- La confirmación de stock es manual: la API de inventario de Streaming Box usa
-  una sesión del navegador y el agente servidor no puede consultar esa sesión.
-  El dueño debe comprobar Inventario de ventas, marcar solo lo disponible y
-  desmarcarlo cuando se agote. Las plataformas importadas desde respuestas
-  rápidas empiezan sin stock confirmado. No se infiere disponibilidad del precio
+- En instalaciones sin la fuente automática, la confirmación sigue siendo manual:
+  se comprueba Inventario de ventas y se marca/desmarca su casilla. Las plataformas
+  importadas empiezan sin confirmación. No se infiere disponibilidad del precio
   ni de conversaciones anteriores.
 
 ### Sin avisos de disponibilidad al cliente — 1.10.94
@@ -608,6 +626,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |
 | 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |
 | 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |
 | 2026-11-07 | `1.10.81` | Validación completa del día 6: variantes de Netflix y pago con contexto, soporte prioritario y evidencia legible por frase. Se descartan dos propuestas inseguras sin repetir consumo de API. A petición posterior del dueño, botón para devolver a la IA el control de un chat y atender mensajes nuevos, conservando exclusiones. |

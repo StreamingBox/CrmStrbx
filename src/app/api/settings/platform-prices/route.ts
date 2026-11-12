@@ -1,9 +1,10 @@
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
 import { importApprovedPlatformPrices, listPlatformPrices, platformPriceInput, PlatformPriceError, savePlatformPrice } from "@/server/platform-prices/service";
+import { automaticStockEnabled } from "@/server/platform-prices/inventory-stock";
 
 export const dynamic = "force-dynamic";
-export const GET = withAuth(async (session) => Response.json({ platforms: await listPlatformPrices(session.organizationId) }, { headers: { "cache-control": "no-store" } }));
+export const GET = withAuth(async (session) => Response.json({ platforms: await listPlatformPrices(session.organizationId), automaticStock: automaticStockEnabled() }, { headers: { "cache-control": "no-store" } }));
 export const PUT = withAuth(async (session, req: Request) => {
   if (!canConfigure(session.role)) return apiError(403, "forbidden", "Solo el propietario o administrador puede configurar tarifas");
   const body = await parseBody(req, platformPriceInput);

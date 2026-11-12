@@ -5,6 +5,7 @@ import { scoped } from "@/lib/db/tenant";
 import { newId } from "@/lib/db/ids";
 import { isValidQuickReplyShortcut, normalizeQuickReplyShortcut } from "@/lib/quick-replies";
 import { normalizePlatformAlias, priceTemplate, quotePlatformCombo, renderPlatformReply, validPriceTemplate, type PlatformPrice } from "@/lib/platform-prices";
+import { applyInventoryStock } from "./inventory-stock";
 
 const reserved = new Set(["proceso", "pago", "pagos", "nequi", "combo", "combos", "saludo", "enlace", "hogar", "celular", "cerrarsesion"]);
 export const platformPriceInput = z.object({
@@ -21,9 +22,10 @@ export const platformPriceInput = z.object({
 export class PlatformPriceError extends Error {}
 
 export async function listPlatformPrices(organizationId: string) {
-  return getDb().select().from(schema.commercialPlatform)
+  const platforms = await getDb().select().from(schema.commercialPlatform)
     .where(scoped(schema.commercialPlatform.organizationId, organizationId))
     .orderBy(asc(schema.commercialPlatform.name));
+  return applyInventoryStock(organizationId, platforms);
 }
 
 export async function savePlatformPrice(organizationId: string, input: z.infer<typeof platformPriceInput>) {

@@ -31,6 +31,7 @@ export const envSchema = z.object({
   WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
   /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
   WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
+  COMMERCIAL_STOCK_PATH: z.string().optional(),
   /** IDs de conexiones QR suspendidas por revisión de una restricción. */
   WHATSAPP_WEB_SUSPENDED_ACCOUNTS: z.string().optional(),
   WHATSAPP_WEB_SUSPENDED_UNTIL: z.string().optional(),

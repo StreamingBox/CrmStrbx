@@ -19,12 +19,14 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [automaticStock, setAutomaticStock] = useState(false);
   const refresh = useCallback(async () => {
     try {
       const response = await fetch("/api/settings/platform-prices", { cache: "no-store" });
       if (!response.ok) throw new Error("No se pudieron cargar las tarifas");
-      const data = await response.json() as { platforms: PlatformPrice[] };
+      const data = await response.json() as { platforms: PlatformPrice[]; automaticStock?: boolean };
       setPlatforms(data.platforms);
+      setAutomaticStock(data.automaticStock === true);
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudieron cargar las tarifas"); }
     finally { setLoading(false); }
   }, []);
@@ -40,7 +42,7 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
       }) });
       const data = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(data.error?.message ?? "No se pudo guardar la tarifa");
-      reset(); setNotice("Plataforma guardada. El stock se actualiza manualmente: comprueba Inventario de ventas y desactiva la casilla cuando se agote."); await refresh();
+      reset(); setNotice(automaticStock ? "Plataforma guardada. La disponibilidad se consulta desde el inventario de ventas." : "Plataforma guardada. El stock se actualiza manualmente: comprueba Inventario de ventas y desactiva la casilla cuando se agote."); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar la tarifa"); }
     finally { setBusy(false); }
   }
@@ -56,7 +58,7 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
   }
   const combo = platforms.filter((platform) => platform.enabled && platform.stockAvailable && selected.includes(platform.id));
   return <div className="max-w-5xl space-y-5">
-    <Card><CardHeader><CardTitle>Plataformas y precios</CardTitle><CardDescription>Las respuestas rápidas y los combos consultan estas tarifas. El agente solo cotiza plataformas con stock confirmado; revisa Inventario de ventas y actualiza aquí su disponibilidad.</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle>Plataformas y precios</CardTitle><CardDescription>Las respuestas rápidas y los combos consultan estas tarifas. {automaticStock ? "El stock se sincroniza con Inventario de ventas cada minuto. Las lecturas desactualizadas o sin correspondencia no habilitan cotizaciones." : "El agente solo cotiza plataformas con stock confirmado; revisa Inventario de ventas y actualiza aquí su disponibilidad."}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {canEdit && <Button variant="outline" size="sm" disabled={busy} onClick={() => void importReplies()}><RefreshCw className="h-4 w-4" />Importar respuestas rápidas</Button>}
@@ -66,7 +68,7 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
         {notice && <p role="status" className="rounded-md border bg-subtle p-3 text-sm">{notice}</p>}
         {loading ? <p className="text-sm text-muted-foreground">Cargando tarifas…</p> : !platforms.length ? <p className="text-sm text-muted-foreground">Agrega una plataforma o importa las tarifas de tus respuestas rápidas aprobadas.</p> :
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{platforms.map((platform) => <div key={platform.id} className="min-w-0 rounded-lg border p-4">
-            <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-semibold">{platform.name}</p><p className="text-xs text-muted-foreground">/{platform.shortcut} · {platform.enabled ? "Activa" : "Desactivada"} · {platform.stockAvailable ? "Stock confirmado" : "Sin stock confirmado"}</p></div>
+            <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-semibold">{platform.name}</p><p className="text-xs text-muted-foreground">/{platform.shortcut} · {platform.enabled ? "Activa" : "Desactivada"} · {platform.stockSource === "inventory" ? `${platform.stockCount} disponibles` : platform.stockAvailable ? "Stock confirmado" : "Sin stock confirmado"}</p>{platform.stockVerifiedAt && <p className="text-xs text-muted-foreground">Verificado: {new Date(platform.stockVerifiedAt).toLocaleTimeString("es-CO")}</p>}</div>
               {canEdit && <Button variant="ghost" size="icon" aria-label={`Editar ${platform.name}`} onClick={() => { setEditingId(platform.id); setForm({ name: platform.name, shortcut: platform.shortcut, aliases: platform.aliases.join(", "), priceCop: String(platform.priceCop), durationDays: String(platform.durationDays), enabled: platform.enabled, stockAvailable: platform.stockAvailable }); setError(""); setNotice(""); }}><Pencil className="h-4 w-4" /></Button>}
             </div><p className="mt-3 text-lg font-bold">${formatCop(platform.priceCop)} <span className="text-xs font-normal text-muted-foreground">COP · {platform.durationDays} días</span></p>
           </div>)}</div>}
@@ -81,7 +83,7 @@ export function PlatformPricesClient({ canEdit }: { canEdit: boolean }) {
         </div>
         <div className="space-y-1.5"><Label htmlFor="platform-aliases">También se conoce como</Label><Input id="platform-aliases" value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} placeholder="prime, amazon, amazon prime video" /></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />Ofrecer esta plataforma automáticamente</label>
-        <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={form.stockAvailable} onChange={(e) => setForm({ ...form, stockAvailable: e.target.checked })} /><span>Stock confirmado en Inventario de ventas<p className="text-xs text-muted-foreground">Se actualiza manualmente. Sin confirmación, el agente no dará precio y te escalará el chat. Desmárcalo cuando se agote.</p></span></label>
+        {automaticStock ? <p className="text-sm text-muted-foreground">El stock se obtiene automáticamente del inventario. Editar la tarifa no cambia su disponibilidad.</p> : <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={form.stockAvailable} onChange={(e) => setForm({ ...form, stockAvailable: e.target.checked })} /><span>Stock confirmado en Inventario de ventas<p className="text-xs text-muted-foreground">Se actualiza manualmente. Sin confirmación, el agente no dará precio y te escalará el chat. Desmárcalo cuando se agote.</p></span></label>}
         <div className="flex gap-2"><Button type="submit" disabled={busy}><Plus className="h-4 w-4" />{busy ? "Guardando…" : "Guardar plataforma"}</Button>{editingId && <Button type="button" variant="outline" disabled={busy} onClick={reset}>Cancelar</Button>}</div>
       </form>
     </CardContent></Card>}

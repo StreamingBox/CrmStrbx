@@ -7,6 +7,9 @@ export type PlatformPrice = {
   durationDays: number;
   enabled: boolean;
   stockAvailable: boolean;
+  stockSource?: "inventory" | "unavailable";
+  stockCount?: number | null;
+  stockVerifiedAt?: string | null;
 };
 
 export function formatCop(amount: number): string {

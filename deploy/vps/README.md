@@ -170,6 +170,39 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Inventario para respuestas automáticas — 1.10.96
+
+El incidente del 11 de noviembre dejó todas las plataformas con su confirmación
+manual apagada. Se verificaron las existencias reales antes de recuperar sus
+cotizaciones. La fuente automática elimina esa dependencia operativa.
+
+En esta VPS, `scripts/sync-commercial-stock.py` consulta el lector de inventario
+del contenedor `pagev3-migration-api-1`, usando su lógica de ventas sin modificar
+el backend ni copiar cookies. Los IDs/nombres de producto están verificados en
+el script. Una identidad cambiada se omite y una plataforma inactiva tiene cero
+stock; las demás siguen verificándose. Si falla el lector, el CRM descarta el
+snapshot a los 150 segundos. No se infieren equivalencias por
+similitud de nombre. No se modifica inventario ni se envía WhatsApp.
+
+Configura `CRM_STOCK_ORGANIZATION=<ID org_ del CRM>` en
+`/opt/strbx/shared/crm-stock-sync.env` (modo 0600) e instala las unidades:
+
+```bash
+install -m 0644 deploy/vps/crm/strbx-crm-stock-sync.service /etc/systemd/system/
+install -m 0644 deploy/vps/crm/strbx-crm-stock-sync.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl start strbx-crm-stock-sync.service
+systemctl enable --now strbx-crm-stock-sync.timer
+systemctl status strbx-crm-stock-sync.timer
+```
+
+El snapshot atómico vive en `/srv/strbx/data/crm/app/commercial-stock.json`, sin
+secretos. Agrega `COMMERCIAL_STOCK_PATH=/data/commercial-stock.json` al `.env`
+y recrea solo `app`. Un servicio fallido o una lectura caducada no reutilizan
+confirmaciones manuales. Retirar esta variable vuelve al modo manual.
+Verifica `journalctl -u strbx-crm-stock-sync.service`, dos ejecuciones consecutivas
+del timer y las cantidades de Ajustes → Plataformas y precios.
+
 ### Citas de mensajes guardados tras revincular WhatsApp — 1.10.95
 
 La app ahora acepta mensajes citados que se guardaron antes de volver a vincular

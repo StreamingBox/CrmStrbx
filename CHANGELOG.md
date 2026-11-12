@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.96 — Recuperar cotizaciones con inventario verificado
+
+- La disponibilidad del agente se obtiene del inventario real cada minuto, sin casillas manuales ni sesión abierta del navegador.
+- La fuente reutiliza el lector de ventas desplegado, incluidos vencimientos y equivalencias; solo publica cantidades, nunca credenciales.
+- Las lecturas caducan a los 150 segundos. Un fallo, otra organización o una modalidad/duración sin correspondencia no habilitan precios.
+- Plataformas y precios muestra cantidades y hora de verificación. Las tarifas aprobadas y las pausas humanas se conservan.
+- Sin migración. Instalar el servicio/timer de stock, configurar `COMMERCIAL_STOCK_PATH` y recrear solo `app`.
+
 ## 1.10.95 — Citar mensajes tras volver a vincular WhatsApp
 
 - Las respuestas y stickers citados pueden referenciar mensajes guardados antes de volver a vincular el QR.
