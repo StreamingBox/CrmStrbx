@@ -58,6 +58,7 @@ import {
   sendWhatsappWebContact,
   sendWhatsappWebReply,
   sendWhatsappWebText,
+  parseWhatsappWebMessageId,
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
@@ -531,7 +532,6 @@ export async function sendText(input: {
     input.organizationId,
     !!(input.aiGenerated || input.automated || input.origin === "template")
   );
-  if (!input.aiGenerated && !input.automated && !input.origin && !input.awayActivationId) await takeHumanControl(input.organizationId, input.conversationId, input.actorId);
   const { credentials } = target;
   const canal = target.conversation.channel;
   if (input.expectedWhatsappWebAccountId && target.whatsappWebAccountId !== input.expectedWhatsappWebAccountId) {
@@ -565,8 +565,7 @@ export async function sendText(input: {
         eq(schema.message.conversationId, input.conversationId)
       ))
       .limit(1);
-    const prefix = `web:${target.whatsappWebAccountId}:`;
-    if (!quoted || !quoted.waMessageId?.startsWith(prefix)) {
+    if (!quoted || !quoted.waMessageId || !parseWhatsappWebMessageId(quoted.waMessageId)) {
       throw new SendError(
         "reply_unavailable",
         "El mensaje citado no pertenece a esta conversación o línea de WhatsApp"
@@ -579,6 +578,11 @@ export async function sendText(input: {
       senderName: quoted.senderName,
       type: quoted.type,
     };
+  }
+  // Una cita inválida no debe pausar la IA: solo tomamos control cuando la
+  // referencia ya pasó la validación de organización y conversación.
+  if (!input.aiGenerated && !input.automated && !input.origin && !input.awayActivationId) {
+    await takeHumanControl(input.organizationId, input.conversationId, input.actorId);
   }
 
   // 024: la IA escribe con formato de WhatsApp (y a veces Markdown). En un
@@ -714,8 +718,7 @@ export async function sendMediaMessage(input: {
         eq(schema.message.conversationId, input.conversationId)
       ))
       .limit(1);
-    const prefix = `web:${target.whatsappWebAccountId}:`;
-    if (!quoted || !quoted.waMessageId?.startsWith(prefix)) {
+    if (!quoted || !quoted.waMessageId || !parseWhatsappWebMessageId(quoted.waMessageId)) {
       throw new SendError(
         "reply_unavailable",
         "El mensaje citado no pertenece a esta conversación o línea de WhatsApp"
@@ -779,7 +782,7 @@ export async function sendMediaMessage(input: {
         fileName: input.file.fileName,
         caption: input.caption,
         sendAsSticker: input.sendAsSticker,
-        quotedMessageId: replyTo?.waMessageId.slice(`web:${target.whatsappWebAccountId}:`.length),
+        quotedMessageId: replyTo?.waMessageId,
       });
     } else {
       const waMediaId = await uploadGraphMedia(credentials!, input.file);

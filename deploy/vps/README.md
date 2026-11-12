@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Citas de mensajes guardados tras revincular WhatsApp — 1.10.95
+
+La app ahora acepta mensajes citados que se guardaron antes de volver a vincular
+una sesión QR. Antes de enviar, comprueba el chat real al que pertenece el ID;
+no permite citar mensajes de otra conversación. Recrea únicamente `app`; no
+requiere migración ni reiniciar el agente.
+
 ### Stock confirmado para el agente — 1.10.92
 
 Construye y recrea `app` y `agent` con los tres archivos Compose. Se aplica al

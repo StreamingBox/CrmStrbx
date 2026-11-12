@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.95 — Citar mensajes tras volver a vincular WhatsApp
+
+- Las respuestas y stickers citados pueden referenciar mensajes guardados antes de volver a vincular el QR.
+- La validación sigue comprobando que el mensaje citado pertenece al mismo chat de WhatsApp antes de enviarlo.
+- Un intento de cita inválida ya no pausa la IA de esa conversación.
+- Sin migración de datos. Recrear solo `app`.
+
 ## 1.10.94 — Escalar sin mensajes sobre falta de stock
 
 - Las solicitudes sin stock confirmado se escalan en silencio; no se envía `/disponibilidad` ni avisos de revisión o atención personal.

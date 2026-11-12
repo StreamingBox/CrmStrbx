@@ -1131,7 +1131,13 @@ export async function sendWhatsappWebText(
   });
 }
 
-/** Envía una respuesta citando un mensaje del mismo chat y de la misma sesión QR. */
+/** Extrae el ID de WhatsApp de un mensaje persistido por cualquier sesión QR. */
+export function parseWhatsappWebMessageId(waMessageId: string): string | null {
+  const match = /^web:[^:]+:(.+)$/.exec(waMessageId);
+  return match?.[1] || null;
+}
+
+/** Envía una respuesta citando un mensaje del mismo chat tras una revinculación QR. */
 export async function sendWhatsappWebReply(input: {
   organizationId: string;
   accountId: string;
@@ -1144,11 +1150,9 @@ export async function sendWhatsappWebReply(input: {
     throw new Error("La sesión de WhatsApp no pertenece a esta organización");
   }
   const client = readyClient(input.accountId);
-  const quoted = await whatsappWebMessageForReaction({
-    organizationId: input.organizationId,
-    accountId: input.accountId,
-    waMessageId: input.waMessageId,
-  });
+  const serializedId = parseWhatsappWebMessageId(input.waMessageId);
+  if (!serializedId) throw new Error("Este mensaje no tiene un identificador de WhatsApp Web válido");
+  const quoted = await whatsappWebMessageBySerializedId(client, serializedId);
   const targetChatId = await resolveWebChatId(current, client, input.recipient);
   const quotedChat = await quoted.getChat();
   if (quotedChat.id._serialized !== targetChatId) {
@@ -1272,9 +1276,20 @@ export async function sendWhatsappWebMedia(input: {
     input.data.byteLength
   );
   const chatId = await resolveWebChatId(current, client, input.recipient);
+  let quotedMessageId: string | null = null;
+  if (input.quotedMessageId) {
+    const serializedId = parseWhatsappWebMessageId(input.quotedMessageId);
+    if (!serializedId) throw new Error("Este mensaje no tiene un identificador de WhatsApp Web válido");
+    const quoted = await whatsappWebMessageBySerializedId(client, serializedId);
+    const quotedChat = await quoted.getChat();
+    if (quotedChat.id._serialized !== chatId) {
+      throw new Error("El mensaje citado no pertenece a esta conversación");
+    }
+    quotedMessageId = serializedId;
+  }
   return sendWebMessage(current, client, chatId, media, {
     ...(input.sendAsSticker ? { sendMediaAsSticker: true } : { caption: input.caption }),
-    ...(input.quotedMessageId ? { quotedMessageId: input.quotedMessageId } : {}),
+    ...(quotedMessageId ? { quotedMessageId } : {}),
     // En archivos normales, no bloquear el editor esperando el acuse final:
     // WhatsApp puede tardar varios segundos aunque ya haya encolado el archivo.
     // Los stickers conservan la espera de confirmación actual.
@@ -1437,6 +1452,10 @@ async function whatsappWebMessageForReaction(input: {
   if (!serializedId) throw new Error("El mensaje ya no está disponible en WhatsApp Web");
 
   const client = readyClient(input.accountId);
+  return whatsappWebMessageBySerializedId(client, serializedId);
+}
+
+async function whatsappWebMessageBySerializedId(client: Client, serializedId: string) {
   await installWebCompatibility(client);
   const message = await client.getMessageById(serializedId).catch(() => null);
   if (message) return message;
