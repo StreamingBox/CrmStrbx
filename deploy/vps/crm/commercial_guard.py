@@ -50,6 +50,7 @@ PLATFORM_CATALOG = {
 PLATFORM_TYPOS = {
     # Errores frecuentes al escribir el nombre en el chat de WhatsApp.
     "netflix": ("neflix", "netlix", "netflx", "netfilx", "netflis", "neflitx"),
+    "disney": ("disnet",),
     "spotify": ("spoty",),
     "paramount": ("paramoun",),
     "prime": ("primevideo",),
@@ -73,6 +74,8 @@ MANUAL_COMMERCE = re.compile(
 NEW_PURCHASE = re.compile(r"\b(?:quiero|quisiera|deseo|necesito|me gustaria) (?:comprar|adquirir|otra cuenta|otra pantalla)|\b(?:vendes|venden|vendeme) otra\b")
 RENEWAL = re.compile(r"\b(?:renovar|renovacion|reactivar|reactivacion|activar de nuevo|para cancelar el mes|pagar el mes|se (?:me )?vence|ya vencio)\b")
 ALTERNATIVES = re.compile(r"\b(?:aparte de|a parte de|ademas de esas|ademas de esos|excepto|otras plataformas|otras pantallas|que mas (?:plataformas|pantallas|cuentas))\b")
+DISNEY_STANDARD_REQUEST = re.compile(r"\b(?:disney(?:\s+plus)?\s+(?:estandar|standard|basic[oa]?|sin\s+(?:el\s+)?espn)|(?:estandar|standard|basic[oa]?)\s+(?:de\s+)?disney(?:\s+plus)?|sin\s+(?:el\s+)?espn\s+(?:de\s+)?disney(?:\s+plus)?)\b")
+DISNEY_PREMIUM_REQUEST = re.compile(r"\bdisney(?:\s*\+|\s+plus)?\s+premium\b")
 ACCOUNT_PROBLEM = re.compile(
     r"\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|"
     r"perdi (?:la )?informacion|no (?:tengo|encuentro) (?:el usuario|la contrasena)|"
@@ -109,7 +112,7 @@ PURCHASE_INTENT = re.compile(
 )
 INTEREST = re.compile(
     r"\b(?:me interesa|estoy interesad[oa]|si me interesa|quiero comprar|"
-    r"lo quiero|la quiero|me sirve|de una|hagale)\b"
+    r"lo quiero|la quiero|me sirve|de una|hagale|me la regalas(?: por favor)?)\b"
 )
 PAID = re.compile(
     r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|ya (?:te )?(?:gire|deposite)|"
@@ -411,7 +414,7 @@ def _find_reply(profile, kind: str, text: str = ""):
     return candidates[0].strip() if len(candidates) == 1 else None
 
 
-def _platforms_in_text(text: str, profile=None):
+def _platform_spans(text: str, profile=None):
     normalized = _normalized(text)
     spans = []
     for key, (aliases, _) in _catalog(profile).items():
@@ -422,7 +425,20 @@ def _platforms_in_text(text: str, profile=None):
     # «Netflix Internacional» no significa comprar también Netflix básico.
     matches = [span for span in spans if not any(other[0] <= span[0] and other[1] >= span[1]
                and other[1] - other[0] > span[1] - span[0] for other in spans)]
-    return list(dict.fromkeys(span[2] for span in sorted(matches)))
+    return sorted(matches)
+
+
+def _platforms_in_text(text: str, profile=None):
+    return list(dict.fromkeys(span[2] for span in _platform_spans(text, profile)))
+
+
+def _alternative_platform_choice(text: str, profile=None):
+    normalized = _normalized(text)
+    mentions = _platform_spans(normalized, profile)
+    for left, right in zip(mentions, mentions[1:]):
+        if left[2] != right[2] and re.search(r"\b(?:o|u)\b", normalized[left[1]:right[0]]):
+            return True
+    return False
 
 
 def _unresolved_plus_combo(text: str, platform: str) -> bool:
@@ -645,7 +661,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             or DECLINES_PURCHASE.search(normalized_text)):
         return (None, True)
 
-    if ALTERNATIVES.search(normalized_text):
+    if DISNEY_STANDARD_REQUEST.search(normalized_text):
+        return (None, True)  # Disney Estándar/sin ESPN no se ofrece; escalar sin avisar al cliente.
+    if ALTERNATIVES.search(normalized_text) or _alternative_platform_choice(normalized_text, profile):
         return (None, True)
     # Una petición genérica que quedó sin saliente no debe eclipsar la nueva
     # selección concreta dentro de la misma ráfaga. Soporte/pago ya se revisaron
@@ -671,7 +689,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     if requested_days and (len(requested_days) != 1 or not relevant or any(
             key not in prices or prices[key]["durationDays"] not in requested_days for key in relevant)):
         return (None, True)
-    if PRODUCT_DETAILS.search(_remaining_request(text, profile)):
+    remaining_request = _remaining_request(text, profile)
+    if DISNEY_PREMIUM_REQUEST.search(normalized_text):
+        remaining_request = re.sub(r"\bpremium\b", " ", remaining_request)
+    if PRODUCT_DETAILS.search(remaining_request):
         return (None, True)  # No sustituir preguntas de condiciones por una cotización.
     if re.search(r"\b(?:no (?:son |sean |las quiero )?independientes|compartid[oa]s?|misma cuenta)\b", normalized_text):
         return (None, True)
