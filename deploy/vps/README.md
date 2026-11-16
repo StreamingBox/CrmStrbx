@@ -170,28 +170,29 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Reglas comerciales del agente — 2.0.2-strbx-commercial.15
+### Reglas comerciales y reanudación de turnos — CRM 1.10.98 / agente 2.0.2-strbx-commercial.16
 
 Esta revisión deja en silencio y escala las solicitudes de Disney Estándar o
 sin ESPN, reconoce «disnet», distingue «Disney o Netflix» de un combo y acepta
-«me la regalas» solo después de una cotización vigente. Solo cambia el agente;
-no requiere reiniciar la app, tocar la base de datos ni reconectar WhatsApp.
-Construye y recrea únicamente `agent` con los tres archivos Compose:
+«me la regalas» solo después de una cotización vigente. También permite que un
+combo para una sola pantalla sume ambas tarifas y que «Devolver control a la
+IA» reprocese mensajes pendientes ya vistos sin duplicarlos. Se requiere
+migrar y recrear `app` y `agent` con los tres archivos Compose:
 
 ```bash
 cd /opt/strbx/sites/crm
 docker compose --env-file .env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
-  -f deploy/vps/crm/docker-compose.agent.yml build agent
+  -f deploy/vps/crm/docker-compose.agent.yml build app agent
 docker compose --env-file .env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
-  -f deploy/vps/crm/docker-compose.agent.yml up -d agent
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent
 docker compose --env-file .env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
-  -f deploy/vps/crm/docker-compose.agent.yml ps agent
+  -f deploy/vps/crm/docker-compose.agent.yml ps app agent
 ```
 
 ### Inventario para respuestas automáticas — 1.10.96

@@ -114,6 +114,7 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
               organizationId: session.organizationId,
               conversationId: id,
               messageIds: pending.map((message) => message.id),
+              replay: true,
               inmediato: true,
             });
             iniciarWorker();

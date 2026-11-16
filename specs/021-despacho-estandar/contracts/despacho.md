@@ -79,6 +79,7 @@ manda ninguno todavía; un cuerpo con `type` no es un despacho.
 ```json
 {
   "dispatchId": "dsp_9f2a…",
+  "replay": true,
   "organization": { "id": "org_…", "slug": "mi-negocio" },
   "conversation": {
     "id": "cv_…",
@@ -107,6 +108,16 @@ manda ninguno todavía; un cuerpo con `type` no es un despacho.
 El orden de las claves es el de arriba y es contrato: se firma el JSON tal como
 sale, y `tests/unit/despacho-contrato.test.ts` fija un cuerpo y su firma byte a
 byte. La prueba gemela vive en el repo del cerebro.
+
+`replay: true` solo aparece cuando el operador devuelve manualmente el control
+a la IA. Indica que `messages` son mensajes pendientes que el cerebro puede
+haber leído antes de escalar: debe reevaluarlos usando su contexto existente y
+evitar duplicarlos en el historial. Los despachos ordinarios omiten esta llave.
+
+`replay: true` solo aparece cuando el operador devuelve manualmente el control
+a la IA. Indica que `messages` son mensajes pendientes que el cerebro puede
+haber leído antes de escalar: debe reevaluarlos usando su contexto existente y
+evitar duplicarlos en el historial. Los despachos ordinarios omiten esta llave.
 
 Notas que son contrato:
 

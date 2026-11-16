@@ -173,3 +173,78 @@ if text.count(anchor) != 1:
 text = text.replace(anchor, anchor+'\n                **({"contextToken": _commercial_token.get()[1]} if _commercial_token.get() and _commercial_token.get()[0] == conversation_id and _commercial_token.get()[1] else {}),', 1)
 compile(text, str(crm), "exec")
 crm.write_text(text, encoding="utf-8")
+
+# Una reactivación manual puede traer mensajes que Nea ya leyó antes de
+# escalar. El CRM la marca explícitamente para saltar el dedup de esos IDs;
+# el turno reutiliza el historial persistido y solo vuelve a guardar mensajes
+# que el cerebro aún no había leído.
+dispatch = Path("/app/app/dispatch.py")
+text = dispatch.read_text(encoding="utf-8")
+anchor = "    mensajes = mensajes_del_despacho(payload)\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el inicio del despacho de Nea; revisar replay manual")
+text = text.replace(anchor, "    replay = payload.get(\"replay\") is True\n" + anchor, 1)
+if text.count("    if leidos:\n") != 1:
+    raise SystemExit("Cambió el dedup por mensaje de Nea; revisar replay manual")
+text = text.replace("    if leidos:\n", "    if leidos and not replay:\n", 1)
+anchor = "        propagate_errors=durable,\n    )\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la llamada al turno de Nea; revisar replay manual")
+text = text.replace(anchor, "        propagate_errors=durable, replay=replay,\n    )\n", 1)
+compile(text, str(dispatch), "exec")
+dispatch.write_text(text, encoding="utf-8")
+
+turn = Path("/app/app/turn.py")
+text = turn.read_text(encoding="utf-8")
+anchor = "    crm_conversation_id: str | None = None,\n    *,\n    propagate_errors: bool = False,\n) -> None:\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la firma de handle_flush; revisar replay manual")
+text = text.replace(anchor, "    crm_conversation_id: str | None = None,\n    *,\n    propagate_errors: bool = False,\n    replay: bool = False,\n) -> None:\n", 1)
+anchor = "            await run_turn(ctx, identity, items, turno)\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la llamada run_turn; revisar replay manual")
+text = text.replace(anchor, "            await run_turn(ctx, identity, items, turno, replay=replay)\n", 1)
+anchor = "    turno: _Turno | None = None,\n) -> None:\n    turno = turno if turno is not None else _Turno()\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la firma de run_turn; revisar replay manual")
+text = text.replace(anchor, "    turno: _Turno | None = None,\n    *,\n    replay: bool = False,\n) -> None:\n    turno = turno if turno is not None else _Turno()\n", 1)
+anchor = "    parts: list[str] = []\n    image_uris: list[str] = []\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el procesamiento multimedia; revisar replay manual")
+text = text.replace(anchor, '''    persist_inbound = inbound
+    if replay:
+        org_id = (ctx.organizacion or ("", ""))[0]
+        marcas = [marca_de_leido(org_id, m.wa_message_id) for m in inbound if m.wa_message_id]
+        leidos = await ctx.store.already_processed(marcas)
+        persist_inbound = [
+            m for m in inbound
+            if not m.wa_message_id or marca_de_leido(org_id, m.wa_message_id) not in leidos
+        ]
+    persist_ids = {id(m) for m in persist_inbound}
+    stored_parts: list[str] = []
+    parts: list[str] = []
+    image_uris: list[str] = []
+''', 1)
+anchor = "        if m.text:\n            parts.append(m.text)\n            continue\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la lectura de texto; revisar replay manual")
+text = text.replace(anchor, "        if m.text:\n            parts.append(m.text)\n            if id(m) in persist_ids:\n                stored_parts.append(m.text)\n            continue\n", 1)
+anchor = "        if part.text:\n            parts.append(part.text)\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió la lectura de adjuntos; revisar replay manual")
+text = text.replace(anchor, "        if part.text:\n            parts.append(part.text)\n            if id(m) in persist_ids:\n                stored_parts.append(part.text)\n", 1)
+anchor = '''    await ctx.store.add_message(
+        conv.id, "user", user_text, wa_message_id=inbound[0].wa_message_id
+    )
+    await _anotar_leidos(ctx, inbound)
+'''
+if text.count(anchor) != 1:
+    raise SystemExit("Cambió el guardado del historial; revisar replay manual")
+replacement = '''    if stored_parts:
+        first_id = next((m.wa_message_id for m in persist_inbound if m.wa_message_id), None)
+        await ctx.store.add_message(conv.id, "user", "\\n".join(stored_parts), wa_message_id=first_id)
+    await _anotar_leidos(ctx, inbound)
+'''
+text = text.replace(anchor, replacement, 1)
+compile(text, str(turn), "exec")
+turn.write_text(text, encoding="utf-8")

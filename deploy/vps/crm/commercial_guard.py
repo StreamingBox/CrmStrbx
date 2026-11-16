@@ -712,30 +712,35 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (reply, reply is None)
     if quantity:
         amounts = {_number(match.group(1)) for match in quantity}
-        if len(amounts) != 1 or len(relevant) != 1 or any(amount < 1 or amount > 10 for amount in amounts):
-            return (None, True)
-        amount = amounts.pop()
-        key = relevant[0]
-        if amount > 1:
-            if _unknown_combo_part(text, profile):
+        if len(amounts) == 1 and amounts == {1} and len(relevant) > 1:
+            # Una unidad del combo sigue siendo una cotización conjunta: suma
+            # la tarifa de cada servicio en vez de escalar por ambigüedad.
+            quantity = []
+        else:
+            if len(amounts) != 1 or len(relevant) != 1 or any(amount < 1 or amount > 10 for amount in amounts):
                 return (None, True)
-            if any(match.group(2).startswith(("pantalla", "perfil")) for match in quantity) and "independientes" not in normalized_text:
-                return (_quantity_clarification(profile, key, amount), False)
-            if previous_quantity == (key, amount):
-                if _requests_payment(text, commercial_step) and not NEGATED_PAYMENT_REQUEST.search(normalized_text) and commercial_step in {"platform", "process"}:
-                    reply = (_find_reply(profile, "nequi") or _find_reply(profile, "pago")) if "nequi" in normalized_text else _find_reply(profile, "pago")
-                    return (reply, True)
-                if _shows_interest(normalized_text) and commercial_step == "platform":
-                    reply = _find_reply(profile, "proceso")
-                    return (reply, reply is None)
-                return (None, False)
-            reply = _quantity_reply(profile, key, amount)
-            return (reply, reply is None)
-        if previous_quantity and previous_quantity[0] == key:
-            if _unknown_combo_part(text, profile):
-                return (None, True)
-            reply = _find_reply(profile, key)
-            return (reply, reply is None)
+            amount = amounts.pop()
+            key = relevant[0]
+            if amount > 1:
+                if _unknown_combo_part(text, profile):
+                    return (None, True)
+                if any(match.group(2).startswith(("pantalla", "perfil")) for match in quantity) and "independientes" not in normalized_text:
+                    return (_quantity_clarification(profile, key, amount), False)
+                if previous_quantity == (key, amount):
+                    if _requests_payment(text, commercial_step) and not NEGATED_PAYMENT_REQUEST.search(normalized_text) and commercial_step in {"platform", "process"}:
+                        reply = (_find_reply(profile, "nequi") or _find_reply(profile, "pago")) if "nequi" in normalized_text else _find_reply(profile, "pago")
+                        return (reply, True)
+                    if _shows_interest(normalized_text) and commercial_step == "platform":
+                        reply = _find_reply(profile, "proceso")
+                        return (reply, reply is None)
+                    return (None, False)
+                reply = _quantity_reply(profile, key, amount)
+                return (reply, reply is None)
+            if previous_quantity and previous_quantity[0] == key:
+                if _unknown_combo_part(text, profile):
+                    return (None, True)
+                reply = _find_reply(profile, key)
+                return (reply, reply is None)
     if clarification and not platforms:
         return (None, True)  # Un «sí» no distingue cuentas frente a dispositivos.
 

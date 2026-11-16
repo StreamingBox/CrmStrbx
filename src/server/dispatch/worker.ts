@@ -253,6 +253,7 @@ async function procesar(fila: FilaDespacho): Promise<void> {
         organizationId: fila.organizationId,
         conversationId: fila.conversationId,
         messageIds: pendientes,
+        replay: fila.replay,
       });
       programarTanda(notBefore);
     }

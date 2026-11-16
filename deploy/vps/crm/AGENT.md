@@ -64,12 +64,18 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-El agente `2.0.2-strbx-commercial.15` deja en silencio y escala solicitudes de
+El agente `2.0.2-strbx-commercial.16` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
 «Disney o Netflix» y toma «me la regalas» como aceptación solo cuando responde
 a una cotización vigente.
+
+Cuando el dueño devuelve el control a la IA, el CRM marca el nuevo despacho como
+`replay`; Nea reevalúa esos mensajes con su memoria previa, pero solo añade al
+historial los que todavía no había leído. Para combos, una unidad suma las
+tarifas confirmadas de los productos solicitados; cantidades múltiples quedan
+para revisión.
 
 1. Si el primer mensaje es un saludo o pregunta por disponibilidad con un
    enlace de Facebook Marketplace, responde una vez con el saludo configurado

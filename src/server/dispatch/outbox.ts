@@ -65,6 +65,8 @@ export async function encolarDespacho(params: {
   organizationId: string;
   conversationId: string;
   messageIds?: readonly string[];
+  /** El operador devolvió el turno a la IA; el cerebro debe reevaluar el historial pendiente. */
+  replay?: boolean;
   ahora?: Date;
   /**
    * 033 — Sin ventana de agrupado: lo usa el Laboratorio, que manda una línea
@@ -111,7 +113,7 @@ export async function encolarDespacho(params: {
       // anotado en la fila, y el worker, al entregarla, ve que lo sigue
       // debiendo y encola otro despacho.
       const enVuelo = vivo.status === "en_vuelo";
-      if (enVuelo && !messageIds.length) {
+      if (enVuelo && !messageIds.length && !params.replay) {
         return { id: vivo.id, notBefore: vivo.notBefore };
       }
       /**
@@ -125,8 +127,14 @@ export async function encolarDespacho(params: {
         .update(schema.dispatch)
         .set(
           enVuelo
-            ? anotados
-            : { notBefore, lastMessageAt: ahora, updatedAt: ahora, ...anotados }
+            ? { ...anotados, ...(params.replay ? { replay: true } : {}) }
+            : {
+                notBefore,
+                lastMessageAt: ahora,
+                updatedAt: ahora,
+                ...anotados,
+                ...(params.replay ? { replay: true } : {}),
+              }
         )
         .where(
           and(
@@ -151,6 +159,7 @@ export async function encolarDespacho(params: {
         organizationId: params.organizationId,
         conversationId: params.conversationId,
         status: "pendiente",
+        replay: Boolean(params.replay),
         notBefore,
         firstMessageAt: ahora,
         lastMessageAt: ahora,

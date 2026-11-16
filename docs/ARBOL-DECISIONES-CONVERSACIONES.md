@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.97` y agente `2.0.2-strbx-commercial.15`
-**Última actualización:** 2026-11-15
+**Estado:** reglas implementadas, CRM `1.10.98` y agente `2.0.2-strbx-commercial.16`
+**Última actualización:** 2026-11-16
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
@@ -50,7 +50,7 @@ al agente y no cambia su configuración.
   importadas empiezan sin confirmación. No se infiere disponibilidad del precio
   ni de conversaciones anteriores.
 
-### Disney Estándar no se ofrece — agente 2.0.2-strbx-commercial.15
+### Disney Estándar no se ofrece — agente 2.0.2-strbx-commercial.16
 
 - «Disney Estándar», «Disney sin ESPN» y variantes equivalentes se dejan en
   silencio y pasan a atención humana. No se cotiza esa modalidad, no se propone
@@ -64,6 +64,12 @@ al agente y no cambia su configuración.
 - «Sí, me la regalas, por favor» cuenta como aceptación únicamente después de
   una cotización de plataforma vigente; entonces se usa `/proceso`, sin
   interpretar que el producto se entrega gratis.
+- Una sola pantalla/unidad dentro de un combo se cotiza sumando las tarifas
+  confirmadas de cada plataforma. Cantidades múltiples de combos siguen para
+  revisión hasta que exista una tarifa aprobada por bundle.
+- Al devolver manualmente el control a la IA, el CRM marca el despacho como
+  replay. El agente vuelve a evaluar los mensajes pendientes ya leídos sin
+  duplicarlos en su historial; los mensajes nuevos de ese turno sí se guardan.
 
 Evidencia: aclaración del propietario del 15/11/2026 y casos del análisis
 histórico de ese día. Sin stock o con modalidad ambigua, el escalado sigue
@@ -634,6 +640,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 ## Historial
 
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
+| 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |
 
 Cambios del 2026-11-08, versión `1.10.84`: una consulta de compra que escriba
 «Disney +» ya no se escala por tomar el signo del nombre Disney+ como separador

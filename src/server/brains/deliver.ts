@@ -245,6 +245,7 @@ export async function construirEvento(
 
   return armarEvento({
     dispatchId: fila.id,
+    replay: fila.replay,
     organization: org,
     conversation: {
       id: conv.id,

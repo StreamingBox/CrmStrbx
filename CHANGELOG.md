@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.98 — Reanudar turnos pendientes de IA y cotizar combos de una unidad
+
+- Devolver el control a la IA reenvía los mensajes pendientes con una marca de replay. El cerebro vuelve a evaluarlos sin duplicarlos en su historial.
+- Un combo solicitado para una sola pantalla/unidad suma las tarifas vigentes confirmadas. Las cantidades mayores de combos se siguen escalando para revisión.
+- Migración MariaDB `0023_replay_pending_dispatch` agrega la marca de replay al outbox.
+- Recrear `app` y `agent`; no se toca ni reinicia WhatsApp.
+
 ## 1.10.96 — Recuperar cotizaciones con inventario verificado
 
 - La disponibilidad del agente se obtiene del inventario real cada minuto, sin casillas manuales ni sesión abierta del navegador.

@@ -1697,6 +1697,8 @@ export const dispatch = mysqlTable(
     })
       .notNull()
       .default("pendiente"),
+    /** Reactivación manual: permite al cerebro volver a evaluar mensajes ya leídos. */
+    replay: boolean("replay").notNull().default(false),
     /** Sube al tomar la fila: distingue a dos dueños de un mismo lease. */
     attempts: integer("attempts").notNull().default(0),
     /**
