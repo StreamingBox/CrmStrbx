@@ -92,10 +92,28 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
     (visibleReminderPage - 1) * reminderPageSize,
     visibleReminderPage * reminderPageSize
   );
-  const monthReminders = reminders.filter((reminder) => reminder.remindOn.startsWith(anchor.slice(0, 7)));
+  const monthReminders = useMemo(
+    () => reminders.filter((reminder) => reminder.remindOn.startsWith(anchor.slice(0, 7))),
+    [reminders, anchor]
+  );
   const pendingCount = monthReminders.filter((reminder) => reminder.status === "pending" || reminder.status === "sending").length;
   const sentCount = monthReminders.filter((reminder) => reminder.status === "sent").length;
   const reviewCount = monthReminders.filter((reminder) => reminder.status === "needs_review").length;
+  const platformSummary = useMemo(() => {
+    const grouped = new Map<string, { total: number; pending: number; sent: number; review: number; skipped: number }>();
+    for (const reminder of monthReminders) {
+      const current = grouped.get(reminder.platformName) ?? { total: 0, pending: 0, sent: 0, review: 0, skipped: 0 };
+      current.total++;
+      if (reminder.status === "pending" || reminder.status === "sending") current.pending++;
+      else if (reminder.status === "sent") current.sent++;
+      else if (reminder.status === "needs_review") current.review++;
+      else if (reminder.status === "skipped") current.skipped++;
+      grouped.set(reminder.platformName, current);
+    }
+    return [...grouped.entries()]
+      .map(([platform, counts]) => ({ platform, ...counts }))
+      .sort((a, b) => b.total - a.total || a.platform.localeCompare(b.platform, "es"));
+  }, [monthReminders]);
   const monthTitle = displayDate(`${anchor.slice(0, 7)}-01`, { month: "long", year: "numeric" });
 
   useEvents({
@@ -144,8 +162,8 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4 md:p-7">
-      <div className="mx-auto max-w-6xl space-y-5">
+    <div className="h-full overflow-y-auto p-3 sm:p-4 xl:p-5">
+      <div className="mx-auto max-w-[1720px] space-y-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
@@ -162,24 +180,55 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
           </Button>
         </header>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Card className="flex items-center gap-3 p-4">
-            <Clock3 className="h-5 w-5 text-blue-300" aria-hidden />
-            <div><p className="text-xl font-bold">{pendingCount}</p><p className="text-xs text-muted-foreground">Programados este mes</p></div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Card className="flex items-center gap-3 p-3 sm:p-3.5">
+            <Clock3 className="h-5 w-5 shrink-0 text-blue-300" aria-hidden />
+            <div><p className="text-lg font-bold tabular-nums">{pendingCount}</p><p className="text-xs text-muted-foreground">Programados este mes</p></div>
           </Card>
-          <Card className="flex items-center gap-3 p-4">
-            <CheckCircle2 className="h-5 w-5 text-emerald-300" aria-hidden />
-            <div><p className="text-xl font-bold">{sentCount}</p><p className="text-xs text-muted-foreground">Enviados este mes</p></div>
+          <Card className="flex items-center gap-3 p-3 sm:p-3.5">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" aria-hidden />
+            <div><p className="text-lg font-bold tabular-nums">{sentCount}</p><p className="text-xs text-muted-foreground">Enviados este mes</p></div>
           </Card>
-          <Card className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 text-orange-300" aria-hidden />
-            <div><p className="text-xl font-bold">{reviewCount}</p><p className="text-xs text-muted-foreground">Requieren revisión</p></div>
+          <Card className="flex items-center gap-3 p-3 sm:p-3.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-orange-300" aria-hidden />
+            <div><p className="text-lg font-bold tabular-nums">{reviewCount}</p><p className="text-xs text-muted-foreground">Requieren revisión</p></div>
           </Card>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
+        <section aria-labelledby="platform-summary-heading" className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="platform-summary-heading" className="text-sm font-bold">Resumen por plataforma</h2>
+            <span className="text-xs capitalize text-muted-foreground">{monthTitle} · {monthReminders.length} recordatorios</span>
+          </div>
+          {loading ? (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" aria-label="Cargando resumen por plataforma">
+              {[0, 1, 2, 3, 4].map((item) => <Card key={item} className="h-[76px] animate-pulse bg-muted/30" />)}
+            </div>
+          ) : platformSummary.length === 0 ? (
+            <Card className="px-4 py-3 text-sm text-muted-foreground">No hay recordatorios en este mes.</Card>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+              {platformSummary.map((item) => (
+                <Card key={item.platform} className="min-w-0 px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="truncate text-sm font-semibold" title={item.platform}>{item.platform}</h3>
+                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-bold tabular-nums">{item.total}</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span><b className="font-semibold text-blue-300">{item.pending}</b> programados</span>
+                    <span><b className="font-semibold text-emerald-300">{item.sent}</b> enviados</span>
+                    <span><b className="font-semibold text-orange-300">{item.review}</b> revisión</span>
+                    <span><b className="font-semibold text-muted-foreground">{item.skipped}</b> omitidos</span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(440px,0.95fr)] 2xl:gap-4">
           <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
               <h2 className="text-base font-bold capitalize">{monthTitle}</h2>
               <div className="flex items-center gap-1">
                 <Button size="icon" variant="ghost" aria-label="Mes anterior" onClick={() => changeMonth(-1)}><ChevronLeft className="h-4 w-4" /></Button>
@@ -188,7 +237,7 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
               </div>
             </div>
             <div className="grid grid-cols-7 border-b bg-muted/30">
-              {WEEKDAYS.map((weekday) => <div key={weekday} className="py-2 text-center text-[11px] font-medium text-muted-foreground">{weekday}</div>)}
+              {WEEKDAYS.map((weekday) => <div key={weekday} className="py-1.5 text-center text-[11px] font-medium text-muted-foreground">{weekday}</div>)}
             </div>
             <div className="grid grid-cols-7">
               {days.flat().map((date) => {
@@ -205,7 +254,7 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                       setSelectedDate(date);
                       setReminderPage(1);
                     }}
-                    className={`min-h-[66px] border-b border-r p-1.5 text-left transition-colors sm:min-h-[86px] sm:p-2 ${selected ? "bg-brand-soft ring-1 ring-inset ring-brand" : "hover:bg-accent/60"} ${inMonth ? "" : "text-muted-foreground/50"}`}
+                    className={`min-h-[58px] border-b border-r p-1 text-left transition-colors sm:min-h-[76px] sm:p-1.5 ${selected ? "bg-brand-soft ring-1 ring-inset ring-brand" : "hover:bg-accent/60"} ${inMonth ? "" : "text-muted-foreground/50"}`}
                   >
                     <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${date === initialDate ? "bg-brand text-brand-fg font-bold" : ""}`}>{Number(date.slice(-2))}</span>
                     {onDate.length > 0 && (
@@ -218,18 +267,17 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                 );
               })}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2 border-t px-4 py-3 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 border-t px-3 py-2.5 text-[11px] text-muted-foreground sm:px-4">
               {(["pending", "sent", "needs_review"] as const).map((status) => <span key={status} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATUS[status].dot}`} />{STATUS[status].label}</span>)}
             </div>
           </Card>
 
-          <Card className="min-h-[340px] p-4 sm:p-5">
-            <div className="mb-4">
+          <Card className="flex min-h-[420px] flex-col overflow-hidden p-0">
+            <div className="border-b p-3 sm:p-4">
               <h2 className="font-bold capitalize">{displayDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2>
-              <p className="text-xs text-muted-foreground">{selectedReminders.length} recordatorio(s) programado(s) para esta fecha</p>
-            </div>
-            {selectedReminders.length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{selectedReminders.length} recordatorio(s) para esta fecha</p>
+                {selectedReminders.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   Mostrar
                   <select
@@ -247,27 +295,32 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                   </select>
                   por página
                 </label>
-                <span className="text-xs text-muted-foreground">
+                )}
+              </div>
+              {selectedReminders.length > 0 && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
                   Mostrando {(visibleReminderPage - 1) * reminderPageSize + 1}–
                   {Math.min(visibleReminderPage * reminderPageSize, selectedReminders.length)}
                   {` de ${selectedReminders.length}`}
-                </span>
-              </div>
-            )}
+                </p>
+              )}
+            </div>
             {loading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Cargando calendario…</p>
+              <div className="flex flex-1 flex-col gap-2 p-3" aria-label="Cargando recordatorios">
+                {[0, 1, 2, 3].map((item) => <div key={item} className="h-[68px] animate-pulse rounded-lg bg-muted/30" />)}
+              </div>
             ) : error ? (
-              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
+              <div role="alert" className="m-3 flex flex-1 items-center rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
             ) : selectedReminders.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center">
+              <div className="m-3 flex flex-1 flex-col justify-center rounded-lg border border-dashed p-5 text-center">
                 <MessageCircle className="mx-auto mb-2 h-5 w-5 text-muted-foreground" aria-hidden />
                 <p className="text-sm font-medium">No hay recordatorios para este día</p>
-                <p className="mt-1 text-xs text-muted-foreground">Los recordatorios de las ventas aparecerán aquí automáticamente.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Los próximos envíos aparecerán aquí automáticamente.</p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
                 {paginatedReminders.map((reminder) => (
-                  <article key={reminder.id} className="rounded-lg border p-3.5">
+                  <article key={reminder.id} className="rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-semibold">{reminder.contact.name} · {reminder.platformName}</h3>
@@ -275,14 +328,14 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
                       </div>
                       <Badge variant="outline" className={`shrink-0 ${STATUS[reminder.status].badge}`}>{STATUS[reminder.status].label}</Badge>
                     </div>
-                    <p className="mt-3 text-xs text-muted-foreground">Vence el <strong className="font-medium text-foreground">{displayDate(reminder.expiresOn)}</strong></p>
+                    <p className="mt-2 text-xs text-muted-foreground">Vence el <strong className="font-medium text-foreground">{displayDate(reminder.expiresOn)}</strong></p>
                     {reminder.sentAt && <p className="mt-1 text-xs text-muted-foreground">Enviado: {new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Bogota" }).format(new Date(reminder.sentAt))}</p>}
                     {reminder.lastError && reminder.status !== "sent" && <p className="mt-2 text-xs text-orange-300">{reminder.lastError}</p>}
-                    <details className="mt-3 rounded-md bg-muted/40 p-2.5">
+                    <details className="mt-2 rounded-md bg-muted/40 px-2.5 py-2">
                       <summary className="cursor-pointer text-xs font-medium">{reminder.status === "sent" ? "Ver mensaje enviado" : "Ver mensaje que se enviará"}</summary>
                       <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">{reminder.message}</p>
                     </details>
-                    <Link className="mt-3 inline-flex text-xs font-semibold text-brand-text hover:underline" href={`/inbox?contact=${encodeURIComponent(reminder.contact.id)}`}>
+                    <Link className="mt-2 inline-flex text-xs font-semibold text-brand-text hover:underline" href={`/inbox?contact=${encodeURIComponent(reminder.contact.id)}`}>
                       Abrir chat
                     </Link>
                   </article>
@@ -290,7 +343,7 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
               </div>
             )}
             {!loading && !error && selectedReminders.length > 0 && (
-              <div className="mt-4 flex items-center justify-center gap-2 border-t pt-3">
+              <div className="flex shrink-0 items-center justify-center gap-2 border-t p-2.5">
                 <Button
                   type="button"
                   size="sm"
