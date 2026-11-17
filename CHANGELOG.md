@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.100 — Calendario compacto y resumen por plataforma
+
+- El calendario aprovecha más ancho y reduce espacios y altura en las tarjetas.
+- Se añade un resumen mensual por plataforma con programados, enviados, pendientes de revisión y omitidos.
+- La lista diaria usa desplazamiento interno para mantener a la vista el calendario y sus controles.
+- Sin migración de datos. Recrear solo `app`.
+
 ## 1.10.99 — Excluir recordatorios de YouTube Premium y Paramount
 
 - No se programan ni muestran recordatorios automáticos de vencimiento para YouTube Premium ni Paramount.
