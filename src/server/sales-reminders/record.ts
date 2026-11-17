@@ -6,6 +6,7 @@ import { moveLeadToStage } from "@/server/leads/stage-history";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
 import { publish } from "@/server/events/bus";
 import { saleReminderDates } from "@/server/sales-reminders/dates";
+import { isSaleReminderExcluded } from "@/server/sales-reminders/exclusions";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 
@@ -84,6 +85,7 @@ export async function registerChatSale(
   const scheduled = input.items.map((item) => ({
     ...item,
     ...saleReminderDates(soldAt, item.durationDays),
+    reminderExcluded: isSaleReminderExcluded(item.platformName),
   }));
   const subscriptionIds = scheduled.map((item) => item.subscriptionId);
   const createdAt = new Date();
@@ -137,7 +139,8 @@ export async function registerChatSale(
           soldOn: item.soldOn,
           expiresOn: item.expiresOn,
           remindOn: item.remindOn,
-          status: "pending" as const,
+          status: item.reminderExcluded ? ("skipped" as const) : ("pending" as const),
+          lastError: item.reminderExcluded ? "Recordatorio desactivado para esta plataforma" : null,
           createdAt,
           updatedAt: createdAt,
         }))
@@ -151,6 +154,7 @@ export async function registerChatSale(
         sourceWhatsappWebAccountId: schema.saleReminder.sourceWhatsappWebAccountId,
         sourcePhoneNumberId: schema.saleReminder.sourcePhoneNumberId,
         orderId: schema.saleReminder.orderId,
+        platformName: schema.saleReminder.platformName,
         remindOn: schema.saleReminder.remindOn,
         expiresOn: schema.saleReminder.expiresOn,
       })
@@ -179,11 +183,13 @@ export async function registerChatSale(
     return {
       ok: true as const,
       inserted: scheduled.length - existing.length,
-      reminders: stored.map(({ subscriptionId, remindOn, expiresOn }) => ({
-        subscriptionId,
-        remindOn,
-        expiresOn,
-      })),
+      reminders: stored
+        .filter(({ platformName }) => !isSaleReminderExcluded(platformName))
+        .map(({ subscriptionId, remindOn, expiresOn }) => ({
+          subscriptionId,
+          remindOn,
+          expiresOn,
+        })),
     };
   });
 

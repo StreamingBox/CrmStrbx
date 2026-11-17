@@ -5,6 +5,7 @@ import { getDb, schema } from "@/lib/db";
 import { daysBetween, isIsoDate, MAX_RANGE_DAYS } from "@/lib/time/calendar";
 import { scoped } from "@/lib/db/tenant";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
+import { isSaleReminderExcluded } from "@/server/sales-reminders/exclusions";
 import { streamingBoxSalesEnabled } from "@/server/streaming-box-sales/flag";
 
 export const dynamic = "force-dynamic";
@@ -77,21 +78,23 @@ export const GET = withAuth(async (session, req: Request) => {
     );
 
   return Response.json({
-    reminders: rows.map((row) => ({
-      id: row.id,
-      conversationId: row.conversationId,
-      contact: { id: row.contactId, name: row.contactName, phone: row.phone },
-      orderCode: row.orderCode,
-      platformName: row.platformName,
-      durationDays: row.durationDays,
-      soldOn: row.soldOn,
-      remindOn: row.remindOn,
-      expiresOn: row.expiresOn,
-      status: row.status,
-      attempts: row.attempts,
-      sentAt: row.sentAt?.toISOString() ?? null,
-      lastError: row.lastError,
-      message: saleReminderMessage(row.platformName, row.expiresOn),
-    })),
+    reminders: rows
+      .filter((row) => !isSaleReminderExcluded(row.platformName))
+      .map((row) => ({
+        id: row.id,
+        conversationId: row.conversationId,
+        contact: { id: row.contactId, name: row.contactName, phone: row.phone },
+        orderCode: row.orderCode,
+        platformName: row.platformName,
+        durationDays: row.durationDays,
+        soldOn: row.soldOn,
+        remindOn: row.remindOn,
+        expiresOn: row.expiresOn,
+        status: row.status,
+        attempts: row.attempts,
+        sentAt: row.sentAt?.toISOString() ?? null,
+        lastError: row.lastError,
+        message: saleReminderMessage(row.platformName, row.expiresOn),
+      })),
   });
 });

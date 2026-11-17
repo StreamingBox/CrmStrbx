@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.99 — Excluir recordatorios de YouTube Premium y Paramount
+
+- No se programan ni muestran recordatorios automáticos de vencimiento para YouTube Premium ni Paramount.
+- Se conservan los datos de venta y suscripción; los recordatorios existentes se cancelan sin borrar el historial.
+- Sin migración de datos. Recrear solo `app`.
+
 ## 1.10.98 — Reanudar turnos pendientes de IA y cotizar combos de una unidad
 
 - Devolver el control a la IA reenvía los mensajes pendientes con una marca de replay. El cerebro vuelve a evaluarlos sin duplicarlos en su historial.
