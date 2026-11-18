@@ -93,6 +93,8 @@ export function StreamingBoxCodesClient({
   const requestInFlight = useRef(false);
   const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
   const [requestError, setRequestError] = useState("");
+  const [manualCode, setManualCode] = useState("");
+  const [manualCodeError, setManualCodeError] = useState("");
   const [deliveryState, setDeliveryState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const [deliveryError, setDeliveryError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -186,6 +188,8 @@ export function StreamingBoxCodesClient({
     setAccountEmail("");
     setResult(null);
     setSubscriptionId("");
+    setManualCode("");
+    setManualCodeError("");
   }
 
   async function handleRequest(action: StreamingBoxCodeAction = "code") {
@@ -194,6 +198,8 @@ export function StreamingBoxCodesClient({
     setRequestBusy(true);
     onRequestBusyChange?.(true);
     setRequestError("");
+    setManualCode("");
+    setManualCodeError("");
     setDeliveryState("idle");
     setDeliveryError("");
     setResult(null);
@@ -247,6 +253,62 @@ export function StreamingBoxCodesClient({
         setAuthPhase("signed-out");
       } else {
         setRequestError(apiMessage(error));
+      }
+    } finally {
+      requestInFlight.current = false;
+      setRequestBusy(false);
+      onRequestBusyChange?.(false);
+    }
+  }
+
+  async function handleUseManualDisneyCode() {
+    if (selected?.slug !== "disney" || requestInFlight.current) return;
+    const code = manualCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setManualCodeError("Escribe los 6 dígitos del código recibido por correo.");
+      return;
+    }
+
+    setManualCodeError("");
+    setRequestError("");
+    setDeliveryState("idle");
+    setDeliveryError("");
+    setCopied(false);
+    setResult({
+      ok: true,
+      type: "email_code",
+      platform: "Disney+",
+      orderNumber: Number(subscriptionId),
+      code,
+    });
+
+    // Si el panel no está asociado a un chat, conserva el flujo de mostrar/copiar.
+    if (!conversationId) return;
+
+    requestInFlight.current = true;
+    setRequestBusy(true);
+    setDeliveryState("sending");
+    onRequestBusyChange?.(true);
+    try {
+      const sent = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: `Tu código de acceso de Disney+ es: ${code}` }),
+      }).catch(() => null);
+      if (!sent) {
+        setDeliveryState("failed");
+        setDeliveryError("No se pudo confirmar el envío. Revisa el chat antes de volver a enviarlo.");
+      } else if (!sent.ok) {
+        const payload = await sent.json().catch(() => null) as { error?: { message?: string } } | null;
+        setDeliveryState("failed");
+        setDeliveryError(payload?.error?.message || "No se pudo enviar el código a la conversación.");
+      } else {
+        setDeliveryState("sent");
+        try {
+          await onCodeSent?.();
+        } catch {
+          // El envío ya quedó guardado; no se debe reportar como fallido por un refresco.
+        }
       }
     } finally {
       requestInFlight.current = false;
@@ -318,7 +380,7 @@ export function StreamingBoxCodesClient({
             <CardContent className="space-y-5">
               {!!subscriptions.length && <label className="block space-y-1.5 text-sm font-medium">Cuentas de esta conversación
                 <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={requestBusy}
-                  value={subscriptionConfirmed ? subscriptionId : ""} onChange={(event) => { setSubscriptionId(event.target.value); setSubscriptionConfirmed(Boolean(event.target.value)); }}>
+                  value={subscriptionConfirmed ? subscriptionId : ""} onChange={(event) => { setSubscriptionId(event.target.value); setSubscriptionConfirmed(Boolean(event.target.value)); setManualCode(""); setManualCodeError(""); }}>
                   <option value="">Elige la cuenta que requiere el código</option>
                   {subscriptions.map((item) => <option key={item.id} value={item.id}>{item.platform} · ID {item.id} · vence {item.expiresOn}</option>)}
                 </select>
@@ -332,7 +394,7 @@ export function StreamingBoxCodesClient({
                   placeholder="Ej. 8147"
                   value={subscriptionId}
                   disabled={requestBusy}
-                  onChange={(event) => { setSubscriptionId(event.target.value.replace(/\D/g, "")); setSubscriptionConfirmed(true); }}
+                  onChange={(event) => { setSubscriptionId(event.target.value.replace(/\D/g, "")); setSubscriptionConfirmed(true); setManualCode(""); setManualCodeError(""); }}
                   onKeyDown={(event) => { if (event.key === "Enter" && selected && selected.slug !== "netflix") { event.preventDefault(); void handleRequest(); } }}
                 />
                 <span className="block text-xs font-normal text-muted-foreground">Usa el ID de suscripción de la entrega. Es distinto del código que muestra el TV y del número ORD-…</span>
@@ -349,7 +411,7 @@ export function StreamingBoxCodesClient({
                         type="button"
                         disabled={requestBusy}
                         aria-pressed={active}
-                        onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setDeliveryState("idle"); setDeliveryError(""); }}
+                        onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setManualCode(""); setManualCodeError(""); setDeliveryState("idle"); setDeliveryError(""); }}
                         className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
                       >
                         <span className="text-2xl" aria-hidden>{platform.icon}</span>
@@ -384,6 +446,18 @@ export function StreamingBoxCodesClient({
               {selected?.slug === "disney" && <p className="text-xs text-muted-foreground">Disney permite un código por compra y solo dentro de la ventana autorizada por el servicio.</p>}
               {selected?.slug === "youtube-premium-totp" && <p className="text-xs text-muted-foreground">El código temporal cambia cada 30 segundos. Consulta el ID de suscripción, no el número ORD.</p>}
               {requestError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-soft bg-danger-tint p-3 text-sm text-danger-text"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{requestError}</div>}
+              {selected?.slug === "disney" && requestError && <div className="space-y-3 rounded-lg border border-border bg-subtle p-3">
+                <p className="text-sm">Si el código ya llegó al correo, pégalo aquí. Esto no vuelve a solicitar otro código.</p>
+                <label className="block space-y-1.5 text-sm font-medium">Código recibido por correo
+                  <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={manualCode}
+                    disabled={requestBusy} onChange={(event) => { setManualCode(event.target.value.replace(/\D/g, "").slice(0, 6)); setManualCodeError(""); }} />
+                </label>
+                {manualCodeError && <p role="alert" className="text-xs text-danger-text">{manualCodeError}</p>}
+                <Button type="button" variant="outline" className="w-full" disabled={requestBusy || manualCode.length !== 6}
+                  onClick={() => void handleUseManualDisneyCode()}>
+                  {requestBusy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden />Enviando…</> : conversationId ? "Enviar código recibido al chat" : "Mostrar código recibido"}
+                </Button>
+              </div>}
             </CardContent>
           </Card>
 
@@ -405,7 +479,7 @@ export function StreamingBoxCodesClient({
                     </div>
                   ) : result.code ? (
                     <div className="rounded-xl border border-border bg-subtle p-4">
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{result.type === "totp" ? "Código temporal" : "Código de acceso"}</p>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{result.type === "totp" ? "Código temporal" : result.type === "email_code" ? "Código recuperado del correo" : "Código de acceso"}</p>
                       <div className="flex items-center justify-between gap-3">
                         <code className="break-all text-2xl font-bold tracking-widest">{result.code}</code>
                         <Button type="button" size="icon" variant="outline" aria-label="Copiar código" onClick={() => void copyValue(result.code!)}>{copied ? <Check className="h-4 w-4" aria-hidden /> : <Clipboard className="h-4 w-4" aria-hidden />}</Button>

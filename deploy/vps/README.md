@@ -170,6 +170,24 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Recuperar códigos Disney tras timeout — 1.10.102
+
+Si la búsqueda externa del correo vence, el panel Códigos permite pegar el OTP
+recibido y enviarlo al chat con confirmación explícita. No hace una segunda
+solicitud a Disney. La corrección del tiempo de búsqueda del proveedor requiere
+cambios en su API, que es externa a este despliegue. Sin migración; recrea solo
+`app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps app
+```
+
 ### Reglas comerciales y reanudación de turnos — CRM 1.10.98 / agente 2.0.2-strbx-commercial.16
 
 Esta revisión deja en silencio y escala las solicitudes de Disney Estándar o

@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.102 — Recuperar código Disney después de un timeout
+
+- Si la consulta de Disney falla pero el código sí llegó al correo, el operador puede pegarlo en el panel de Códigos.
+- El código se envía al chat asociado solo después de pulsar el botón; no se vuelve a pedir al proveedor.
+- La entrada acepta seis dígitos y no se almacena aparte; al enviarlo, queda como mensaje normal en el chat.
+- Sin migración. Recrear solo `app`.
+
 ## 1.10.101 — Fondo ilustrado para las conversaciones
 
 - El fondo del chat usa un patrón original de doodles de bajo contraste, inspirado en el papel tapiz de WhatsApp.

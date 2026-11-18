@@ -1,6 +1,6 @@
 {
   "name": "strbx-crm",
-  "version": "1.10.101",
+  "version": "1.10.102",
   "description": "Strbx CRM de WhatsApp self-hosted con bandeja, pipeline y sesiones WhatsApp Web",
   "license": "MIT",
   "type": "module",
