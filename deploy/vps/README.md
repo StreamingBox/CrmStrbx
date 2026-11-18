@@ -170,6 +170,22 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Recuperación disponible tras recargar — 1.10.103
+
+El ingreso manual del código Disney permanece visible aunque se recargue el
+panel o se cierre el aviso del timeout. Pegarlo y enviarlo no realiza otra
+solicitud al proveedor. Sin migración; recrea solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps app
+```
+
 ### Recuperar códigos Disney tras timeout — 1.10.102
 
 Si la búsqueda externa del correo vence, el panel Códigos permite pegar el OTP

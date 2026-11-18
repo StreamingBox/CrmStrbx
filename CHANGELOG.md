@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.103 — Acceso permanente a la recuperación de código Disney
+
+- El campo para pegar un código recibido por correo queda visible al seleccionar Disney, aunque se recargue el CRM o el mensaje de timeout ya no esté en pantalla.
+- Enviar sigue requiriendo una confirmación explícita y no genera otra solicitud de código.
+- Sin migración. Recrear solo `app`.
+
 ## 1.10.102 — Recuperar código Disney después de un timeout
 
 - Si la consulta de Disney falla pero el código sí llegó al correo, el operador puede pegarlo en el panel de Códigos.

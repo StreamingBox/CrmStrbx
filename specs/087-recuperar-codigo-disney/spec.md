@@ -8,8 +8,8 @@ invalidar el código vigente.
 
 ## Comportamiento
 
-- Cuando una consulta de Disney falla, el panel ofrece al operador ingresar el
-  código que recibió por correo.
+- Al seleccionar Disney, el panel ofrece ingresar el código recibido por correo,
+  incluso tras cerrar el error o recargar la página.
 - El formulario acepta exactamente seis dígitos y deja claro que no solicita
   otro código.
 - En un panel asociado a una conversación, el operador confirma explícitamente

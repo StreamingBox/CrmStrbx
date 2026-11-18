@@ -446,8 +446,8 @@ export function StreamingBoxCodesClient({
               {selected?.slug === "disney" && <p className="text-xs text-muted-foreground">Disney permite un código por compra y solo dentro de la ventana autorizada por el servicio.</p>}
               {selected?.slug === "youtube-premium-totp" && <p className="text-xs text-muted-foreground">El código temporal cambia cada 30 segundos. Consulta el ID de suscripción, no el número ORD.</p>}
               {requestError && <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-soft bg-danger-tint p-3 text-sm text-danger-text"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{requestError}</div>}
-              {selected?.slug === "disney" && requestError && <div className="space-y-3 rounded-lg border border-border bg-subtle p-3">
-                <p className="text-sm">Si el código ya llegó al correo, pégalo aquí. Esto no vuelve a solicitar otro código.</p>
+              {selected?.slug === "disney" && <div className="space-y-3 rounded-lg border border-border bg-subtle p-3">
+                <p className="text-sm">¿Ya llegó el código al correo? Pégalo aquí. Esto no vuelve a solicitar otro código.</p>
                 <label className="block space-y-1.5 text-sm font-medium">Código recibido por correo
                   <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={manualCode}
                     disabled={requestBusy} onChange={(event) => { setManualCode(event.target.value.replace(/\D/g, "").slice(0, 6)); setManualCodeError(""); }} />
