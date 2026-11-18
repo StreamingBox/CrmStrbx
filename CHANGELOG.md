@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.101 — Fondo ilustrado para las conversaciones
+
+- El fondo del chat usa un patrón original de doodles de bajo contraste, inspirado en el papel tapiz de WhatsApp.
+- Mantiene los colores y el contraste de las burbujas en los temas claro y oscuro.
+- Sin migración de datos. Recrear solo `app`.
+
 ## 1.10.100 — Calendario compacto y resumen por plataforma
 
 - El calendario aprovecha más ancho y reduce espacios y altura en las tarjetas.

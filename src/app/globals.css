@@ -315,15 +315,20 @@
     animation: support-code-close 5s linear forwards;
   }
 
-  /* Fondo del hilo: un leve resplandor del acento en la esquina, como en el
-     mockup de la landing. Si el navegador no sabe color-mix, queda el plano. */
+  /* Fondo del hilo: patrón original de doodles, muy tenue para mantener el
+     contraste de las burbujas y los mensajes en ambos temas. */
   .thread-bg {
     background-color: var(--chat-bg);
-    background-image: radial-gradient(
-      circle at 82% 0%,
-      color-mix(in srgb, var(--accent) 7%, transparent),
-      transparent 55%
-    );
+    background-image:
+      radial-gradient(
+        circle at 82% 0%,
+        color-mix(in srgb, var(--accent) 7%, transparent),
+        transparent 55%
+      ),
+      url("/chat-wallpaper.svg");
+    background-repeat: no-repeat, repeat;
+    background-position: center, 0 0;
+    background-size: 100% 100%, 360px 360px;
   }
   /* Un viewport por hilo: recortar también las capas de imágenes al cambiar
      de conversación. El anclaje lo controla el hilo, no el navegador. */
@@ -336,11 +341,13 @@
   }
   /* En oscuro el 7% no se percibe y el hilo vacío se ve como un hueco. */
   :root[data-theme="dark"] .thread-bg {
-    background-image: radial-gradient(
-      circle at 82% 0%,
-      color-mix(in srgb, var(--accent) 16%, transparent),
-      transparent 60%
-    );
+    background-image:
+      radial-gradient(
+        circle at 82% 0%,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        transparent 60%
+      ),
+      url("/chat-wallpaper.svg");
   }
 
   /* 215 — Rejilla del calendario de Citas: una línea por hora. El alto de la
