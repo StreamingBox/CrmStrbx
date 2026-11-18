@@ -6,6 +6,8 @@ import { serializeBotProfile, type BotLlm } from "@/server/bot/profile";
 import { resolveAiProvider } from "@/lib/ai/provider";
 import { approvedConversationLearningRules } from "@/server/conversation-learning/service";
 import { listPlatformPrices, resolveQuickReplyPrices } from "@/server/platform-prices/service";
+import { getStreamingBoxCodeAutomation } from "@/server/streaming-box-codes/automation";
+import type { ClaveHerramienta } from "@/lib/agent-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +64,17 @@ export async function GET(req: Request) {
     priceCop: platform.priceCop, durationDays: platform.durationDays, enabled: platform.enabled,
     stockAvailable: platform.stockAvailable,
   }));
-  return Response.json(serializeBotProfile(profile, kb, llm,
-    await resolveQuickReplyPrices(organizationId, quickReplies, platforms), learningRules, platformPrices), { headers: { "cache-control": "no-store" } });
+  const serialized = serializeBotProfile(profile, kb, llm,
+    await resolveQuickReplyPrices(organizationId, quickReplies, platforms), learningRules, platformPrices);
+  const codeAutomation = await getStreamingBoxCodeAutomation(organizationId);
+  if (profile.role === "asistente_comercial" && codeAutomation.enabled) {
+    const tools = new Set<ClaveHerramienta>(serialized.profile.tools);
+    tools.add("codigos");
+    serialized.profile.tools = [...tools];
+    serialized.profile.instructions = [
+      serialized.profile.instructions,
+      "CÓDIGO NETFLIX: cuando el último mensaje del cliente sea exactamente la palabra CÓDIGO (se permite puntuación al final), como respuesta a la instrucción de este chat, solicita el código inmediatamente y no escribas otro mensaje. El CRM valida que exista una única suscripción Netflix vigente vinculada a ESTA conversación y envía el resultado directamente por este mismo chat; el código no se muestra a la IA. No lo solicites por un «sí», «dale», «ya» ni por una frase que solo mencione códigos. Si la herramienta no está disponible o falla, guarda silencio y pasa el chat a atención humana. No solicites códigos de otras plataformas con esta acción.",
+    ].filter(Boolean).join("\n");
+  }
+  return Response.json(serialized, { headers: { "cache-control": "no-store" } });
 }

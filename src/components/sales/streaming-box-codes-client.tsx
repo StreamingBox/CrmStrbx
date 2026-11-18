@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StreamingBoxCodeAutomationSettings } from "@/components/sales/streaming-box-code-automation-settings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -356,6 +357,8 @@ export function StreamingBoxCodesClient({
           </div>
         )}
       </div>}
+
+      {!embedded && <StreamingBoxCodeAutomationSettings />}
 
       {authPhase === "checking" ? (
         <Card><CardContent className="flex items-center gap-3 py-8 text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> Verificando la sesión de Streaming Box…</CardContent></Card>

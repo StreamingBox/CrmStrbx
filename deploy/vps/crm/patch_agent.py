@@ -118,7 +118,27 @@ guard = '''    from app.commercial_guard import procedural_only_reply
             if entry.get("content"):
                 pending_texts.append(entry["content"])
         policy_text = "\\n".join(reversed(pending_texts)) or user_text
-    policy_reply = procedural_only_reply(profile, policy_text, image_uris, conv.greeted, policy_history)
+    latest_inbound = inbound[-1].text or "" if inbound else ""
+    code_requested = (
+        profile.role == "asistente_comercial"
+        and not profile.cloud
+        and profile.permite("codigos")
+        and re.fullmatch(r"\\s*c[oó]digo[.!¡¿?]*\\s*", latest_inbound, re.IGNORECASE)
+    )
+    if code_requested:
+        try:
+            result = await ctx.crm.request_netflix_code(str(crm_conv_id))
+            if result.get("sent") is not True:
+                raise RuntimeError("el CRM no confirmó el envío")
+            await ctx.store.add_message(
+                conv.id, "assistant", "[El CRM envió el código Netflix directamente en este chat.]"
+            )
+            return  # El OTP salió por el CRM; nunca se muestra al modelo.
+        except Exception:
+            logger.warning("El CRM no pudo entregar el código Netflix; queda para atención humana")
+            policy_reply = (None, True)
+    else:
+        policy_reply = procedural_only_reply(profile, policy_text, image_uris, conv.greeted, policy_history)
     if policy_reply is not None:
         final_text, must_handoff = policy_reply
         try:
@@ -154,6 +174,22 @@ text = text.replace(anchor, '        data: dict[str, Any] = resp.json()\n       
 anchor = '    async def get_profile(self)'
 if text.count(anchor) != 1:
     raise SystemExit("Cambió el cliente del CRM")
+text = text.replace(anchor, '''    async def request_netflix_code(self, conversation_id: str) -> dict[str, Any]:
+        """Pide al CRM el OTP sin recibirlo; el propio CRM lo envía al chat."""
+        resp = await self._request(
+            "POST",
+            "/api/bot/codes",
+            json={"conversationId": conversation_id, "platform": "netflix"},
+        )
+        if resp.status_code in (409, 422):
+            raise CrmConflict(_conflict_code(resp), _payload(resp))
+        if es_caida(resp.status_code):
+            raise CrmUnreachable(f"codes devolvió {resp.status_code}")
+        if resp.status_code != 200:
+            raise CrmError(f"codes devolvió {resp.status_code}")
+        return resp.json()
+
+''' + anchor, 1)
 text = text.replace(anchor, '''    async def record_decision(self, conversation_id: str, action: str):
         token = _commercial_token.get()
         await self._request("POST", "/api/bot/decision", json={"conversationId": conversation_id, "action": action, **({"contextToken": token[1]} if token and token[0] == conversation_id and token[1] else {})})

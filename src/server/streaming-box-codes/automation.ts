@@ -1,0 +1,194 @@
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { getDb, schema } from "@/lib/db";
+import { newId } from "@/lib/db/ids";
+import { scoped } from "@/lib/db/tenant";
+
+const API_BASE = "https://strbx.com.co/api";
+const CRM_ORIGIN = "https://crm.strbx.com.co";
+
+export type StreamingBoxCodeAutomationPublic = {
+  configured: boolean;
+  enabled: boolean;
+  email: string | null;
+};
+
+export class StreamingBoxCodeAutomationError extends Error {
+  constructor(readonly code: "not_configured" | "invalid_admin" | "provider_unavailable" | "code_unavailable") {
+    super(code);
+    this.name = "StreamingBoxCodeAutomationError";
+  }
+}
+
+type CredentialRow = typeof schema.streamingBoxCodeAutomation.$inferSelect;
+
+async function credentialRow(organizationId: string): Promise<CredentialRow | null> {
+  const rows = await getDb()
+    .select()
+    .from(schema.streamingBoxCodeAutomation)
+    .where(scoped(schema.streamingBoxCodeAutomation.organizationId, organizationId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getStreamingBoxCodeAutomation(
+  organizationId: string
+): Promise<StreamingBoxCodeAutomationPublic> {
+  const row = await credentialRow(organizationId);
+  return {
+    configured: Boolean(row),
+    enabled: Boolean(row?.enabled),
+    email: row?.email ?? null,
+  };
+}
+
+function sessionCookies(headers: Headers): string {
+  const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const values = typeof getSetCookie === "function"
+    ? getSetCookie.call(headers)
+    : (headers.get("set-cookie") ?? "").split(/,\s*(?=[^;,=\s]+=)/g);
+  const pairs = values
+    .map((value) => value.split(";", 1)[0]?.trim() ?? "")
+    .filter((value) => /^[^=;\s]+=/.test(value));
+  return pairs.join("; ");
+}
+
+async function loginAsAdmin(email: string, password: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/auth/login`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: CRM_ORIGIN,
+        referer: `${CRM_ORIGIN}/codes`,
+      },
+      body: JSON.stringify({ email, password }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new StreamingBoxCodeAutomationError("provider_unavailable");
+  }
+  const body = await response.json().catch(() => null) as {
+    ok?: boolean;
+    user?: { role?: string };
+  } | null;
+  const cookie = sessionCookies(response.headers);
+  if (!response.ok || body?.ok !== true || body.user?.role?.trim().toLowerCase() !== "admin" || !cookie) {
+    if (cookie) await logoutSession(cookie);
+    throw new StreamingBoxCodeAutomationError("invalid_admin");
+  }
+  return cookie;
+}
+
+async function logoutSession(cookie: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/auth/logout`, {
+      method: "POST",
+      headers: { cookie, origin: CRM_ORIGIN, referer: `${CRM_ORIGIN}/codes` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
+    });
+  } catch {
+    // La cookie no se guarda; si el proveedor no responde, su sesión expirará.
+  }
+}
+
+export async function saveStreamingBoxCodeAutomation(input: {
+  organizationId: string;
+  email?: string;
+  password?: string;
+  enabled: boolean;
+}): Promise<StreamingBoxCodeAutomationPublic> {
+  const existing = await credentialRow(input.organizationId);
+  const email = input.email?.trim().toLowerCase();
+  const password = input.password;
+  const targetEmail = email ?? existing?.email;
+  let encrypted: ReturnType<typeof encryptSecret> | null = null;
+
+  if (existing && email && email !== existing.email && !password) {
+    throw new StreamingBoxCodeAutomationError("invalid_admin");
+  }
+
+  if (password) {
+    if (!targetEmail) throw new StreamingBoxCodeAutomationError("invalid_admin");
+    const cookie = await loginAsAdmin(targetEmail, password);
+    try {
+      encrypted = encryptSecret(password);
+    } finally {
+      // No guardamos la sesión externa; validamos la clave y cerramos la cookie.
+      await logoutSession(cookie);
+    }
+  } else if (!existing) {
+    throw new StreamingBoxCodeAutomationError("not_configured");
+  }
+
+  const db = getDb();
+  const now = new Date();
+  if (encrypted) {
+    const values = {
+      email: targetEmail!,
+      passwordCipher: encrypted.cipher,
+      passwordIv: encrypted.iv,
+      passwordTag: encrypted.tag,
+      enabled: input.enabled,
+      updatedAt: now,
+    };
+    await db.insert(schema.streamingBoxCodeAutomation).values({
+      id: newId("streamingBoxCodeAutomation"),
+      organizationId: input.organizationId,
+      ...values,
+      createdAt: now,
+    }).onDuplicateKeyUpdate({ set: values });
+  } else {
+    await db.update(schema.streamingBoxCodeAutomation)
+      .set({ enabled: input.enabled, updatedAt: now })
+      .where(scoped(schema.streamingBoxCodeAutomation.organizationId, input.organizationId));
+  }
+
+  return getStreamingBoxCodeAutomation(input.organizationId);
+}
+
+export async function deleteStreamingBoxCodeAutomation(organizationId: string): Promise<void> {
+  await getDb().delete(schema.streamingBoxCodeAutomation)
+    .where(scoped(schema.streamingBoxCodeAutomation.organizationId, organizationId));
+}
+
+export async function requestNetflixCode(organizationId: string, subscriptionId: number): Promise<string> {
+  const row = await credentialRow(organizationId);
+  if (!row?.enabled) throw new StreamingBoxCodeAutomationError("not_configured");
+  const password = decryptSecret({
+    cipher: row.passwordCipher,
+    iv: row.passwordIv,
+    tag: row.passwordTag,
+  });
+  const cookie = await loginAsAdmin(row.email, password);
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/codes/netflix/request`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie,
+          origin: CRM_ORIGIN,
+          referer: `${CRM_ORIGIN}/codes`,
+        },
+        body: JSON.stringify({ orderNumber: String(subscriptionId), action: "code" }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch {
+      // Un fallo de red es incierto: no se vuelve a pedir el código.
+      throw new StreamingBoxCodeAutomationError("provider_unavailable");
+    }
+    const body = await response.json().catch(() => null) as { ok?: boolean; code?: unknown } | null;
+    if (!response.ok || body?.ok !== true || typeof body.code !== "string" || !/^\d{4,8}$/.test(body.code.trim())) {
+      throw new StreamingBoxCodeAutomationError("code_unavailable");
+    }
+    return body.code.trim();
+  } finally {
+    await logoutSession(cookie);
+  }
+}

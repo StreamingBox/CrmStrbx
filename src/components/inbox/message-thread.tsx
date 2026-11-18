@@ -557,31 +557,12 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     // con 64% cada mensaje se parte en tres líneas.
                     // Burbujas del mockup de la landing: el cliente entra en
                     // verde WhatsApp, el CRM contesta con el lavado del acento.
-                    "max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
+                    "relative max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
                     m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
                       : "border-bubble-in-border bg-bubble-in",
                     !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                   )}
-                  onPointerUp={(event) => {
-                    if (!reactionsEnabled || event.pointerType !== "touch") return;
-                    const target = event.target;
-                    if (target instanceof Element && target.closest("a, button, video")) return;
-                    setActionMessageId(m.id);
-                    setMessageMenuId(null);
-                    setReactionMessageId(null);
-                    setDeleteConfirmMessageId(null);
-                    setDeleteError(null);
-                  }}
-                  onContextMenu={(event) => {
-                    if (!reactionsEnabled) return;
-                    event.preventDefault();
-                    setActionMessageId(m.id);
-                    setMessageMenuId(null);
-                    setReactionMessageId(null);
-                    setDeleteConfirmMessageId(null);
-                    setDeleteError(null);
-                  }}
                 >
                 {!out && m.senderName && (
                   <span className="mb-1 block text-[11px] font-semibold text-info-text">
@@ -671,17 +652,42 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     </span>
                   </p>
                 )}
+                {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
+                  <button
+                    type="button"
+                    aria-label="Mostrar reacciones y acciones del mensaje"
+                    aria-expanded={actionMessageId === m.id}
+                    aria-controls={actionMessageId === m.id ? `message-quick-actions-${m.id}` : undefined}
+                    title="Reacciones y acciones"
+                    onClick={() => {
+                      const opening = actionMessageId !== m.id;
+                      setActionMessageId(opening ? m.id : null);
+                      setMessageMenuId(null);
+                      setReactionMessageId(null);
+                      setDeleteConfirmMessageId(null);
+                      setDeleteError(null);
+                    }}
+                    className={cn(
+                      "absolute top-1/2 z-30 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-popover text-popover-foreground shadow-md transition-opacity hover:bg-accent focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      out ? "-left-9" : "-right-9",
+                      actionMessageId === m.id
+                        ? "pointer-events-auto opacity-100"
+                        : "pointer-events-none opacity-0 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 max-sm:pointer-events-auto max-sm:opacity-100"
+                    )}
+                  >
+                    <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                )}
                 </div>
               </div>
               {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
                 <>
-                  <div className={cn(
-                    "z-30 flex items-center gap-0.5 rounded-full border border-border-strong bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur transition-opacity sm:absolute sm:top-0",
-                    out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
-                    actionMessageId === m.id || messageMenuId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id
-                      ? "max-sm:static max-sm:mt-1 max-sm:mb-1 pointer-events-auto opacity-100"
-                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100"
-                  )} role="group" aria-label="Reacciones rápidas y acciones del mensaje">
+                  {(actionMessageId === m.id || messageMenuId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id) && <div
+                    id={`message-quick-actions-${m.id}`}
+                    className={cn(
+                      "z-30 mt-1 flex items-center gap-0.5 rounded-full border border-border-strong bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur",
+                      out ? "self-end" : "self-start"
+                    )} role="group" aria-label="Reacciones rápidas y acciones del mensaje">
                     {quickReactionEmojis.map((emoji) => {
                       const label = reactionOptions.find((option) => option.emoji === emoji)?.label ?? emoji;
                       const ownReaction = reactionsByMessage[m.id]?.find((reaction) => reaction.emoji === emoji && reaction.hasReactionByMe);
@@ -699,7 +705,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                             void submitReaction(m.id, emoji, Boolean(ownReaction));
                           }}
                           className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-full text-base leading-none transition-transform hover:scale-110 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                            "flex h-8 w-8 items-center justify-center rounded-full text-base leading-none transition-transform hover:scale-110 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none",
                             ownReaction && "bg-brand/10",
                           )}
                         >
@@ -725,7 +731,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     >
                       <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
                     </button>
-                  </div>
+                  </div>}
                   {messageMenuId === m.id && (
                     <div
                       id={`message-actions-${m.id}`}

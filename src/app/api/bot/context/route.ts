@@ -134,8 +134,13 @@ export async function GET(req: Request) {
     recentMessages: recent.reverse().filter((m) => !(m.ai && m.text === AWAY_MESSAGE)).map((m) => {
       const text = m.text ?? "";
       const redacted = redactConversationText(text, 2000);
-      const secret = redacted.startsWith("[mensaje con datos de acceso") || /^[\dA-Z_-]{4,64}$/.test(text.trim());
-      return { role: m.direction === "in" ? "user" : "assistant", content: secret ? "[entrega o código oculto]" : text.slice(0, 2000) };
+      const secret = redacted.startsWith("[mensaje con datos de acceso")
+        || /^[\dA-Z_-]{4,64}$/.test(text.trim())
+        || /\bc[oó]digo de acceso de netflix es:\s*\d{4,8}\b/i.test(text);
+      return {
+        role: m.direction === "in" ? "user" : "assistant",
+        content: secret ? "[entrega o código oculto]" : redacted,
+      };
     }),
     contact: {
       id: contact.id,

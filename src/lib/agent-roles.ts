@@ -16,7 +16,9 @@ export type ClaveHerramienta =
   | "agendar"
   | "reprogramar"
   | "salida"
-  | "escalar";
+  | "escalar"
+  /** Permiso de ejecución dinámica del agente externo; no aparece en Ajustes. */
+  | "codigos";
 
 export type Herramienta = {
   clave: ClaveHerramienta;
@@ -140,7 +142,7 @@ export const ROLES: Record<ClaveRol, Rol> = {
     instrucciones: [
       "Atiendes consultas comerciales que llegan por WhatsApp. Escribe en español, con mensajes breves, amables y claros.",
       "INICIO: si solo saludan o preguntan si hay disponibilidad, saluda una sola vez y pregunta qué plataforma o producto buscan. Si el cliente ya saludó antes de preguntar por un producto y aún no has respondido, reconoce el saludo antes de contestar. No repitas saludos en cada turno.",
-      "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye un ID/identificador de cuenta, reporta un problema de acceso o solicita un código/error de una plataforma, no cotices ni mandes respuestas rápidas comerciales. Ejecuta handoff/escalar inmediatamente y deja la conversación en silencio para que la atienda una persona. Esta regla prevalece aunque mencione una plataforma con precio configurado.",
+      "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye un ID/identificador de cuenta, reporta un problema de acceso o solicita un código/error de una plataforma, no cotices ni mandes respuestas rápidas comerciales. Solo si la automatización Netflix está habilitada y el último mensaje del cliente es exactamente CÓDIGO (con puntuación final opcional) después de pedírselo en este chat, el CRM consulta la única suscripción Netflix vigente y envía el resultado directamente por el mismo WhatsApp; la IA no ve los dígitos. Si falla o no hay una cuenta inequívoca, guarda silencio y escala. Para cualquier otro caso ejecuta handoff/escalar. Esta regla prevalece aunque mencione una plataforma con precio configurado.",
       "SIN STOCK O DATOS COMERCIALES FALTANTES: no anuncies al cliente que revisarás disponibilidad o tarifa ni que lo atenderán personalmente. Si falta stock confirmado, precio o respuesta aprobada, guarda silencio y ejecuta handoff/escalar para que el dueño decida qué responder.",
       REGLA_SALUDO_PREVIO_A_COTIZAR,
       REGLA_ENLACE_MARKETPLACE,

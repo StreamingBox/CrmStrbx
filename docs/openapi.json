@@ -42,6 +42,21 @@
         "x-codigos-409": ["outside_test_allowlist", "ai_paused", "reply_superseded", "window_closed", "sandbox_violation", "message_limit", "no_org"]
       }
     },
+    "/api/bot/codes": {
+      "post": {
+        "summary": "Solicitar y enviar el código Netflix de esta conversación",
+          "description": "Acción cerrada: solo Netflix, el mensaje más reciente del chat debe ser exactamente CÓDIGO (con puntuación final opcional), y debe existir una instrucción previa del CRM para escribir esa palabra. El chat individual de WhatsApp debe tener una única suscripción Netflix vigente asociada, la IA seguir activa y la integración administradora habilitada. El CRM consulta el proveedor y envía el código directamente por el mismo chat; el OTP nunca se devuelve al agente ni se guarda en una tabla de solicitudes. Una repetición del mismo mensaje no vuelve a solicitarlo.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "platform"], "properties": { "conversationId": { "type": "string" }, "platform": { "type": "string", "const": "netflix" } }, "additionalProperties": false } } } },
+        "responses": {
+          "200": { "description": "El código se envió directamente al chat; no contiene el OTP.", "content": { "application/json": { "schema": { "type": "object", "properties": { "ok": { "type": "boolean", "const": true }, "sent": { "type": "boolean", "const": true }, "platform": { "type": "string", "const": "Netflix" } }, "required": ["ok", "sent", "platform"] } } } },
+          "401": { "description": "Clave del agente inválida." },
+          "404": { "$ref": "#/components/responses/NoEncontrada" },
+            "409": { "description": "Turno inválido, falta de instrucción previa, el mensaje dejó de ser el más reciente, soporte humano, suscripción ausente/ambigua, pausa o consulta duplicada." },
+          "422": { "$ref": "#/components/responses/Invalido" },
+          "503": { "description": "El proveedor no respondió; la operación no se reintenta." }
+        }
+      }
+    },
     "/api/bot/profile": {
       "get": {
         "summary": "Perfil del agente y conocimiento",

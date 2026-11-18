@@ -1209,6 +1209,75 @@ export const streamingBoxSupportDelivery = mysqlTable(
   ]
 );
 
+/** Credencial cifrada y activación de consulta automática de códigos Netflix. */
+export const streamingBoxCodeAutomation = mysqlTable(
+  "streaming_box_code_automation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(false),
+    email: text("email").notNull(),
+    passwordCipher: text("password_cipher").notNull(),
+    passwordIv: text("password_iv").notNull(),
+    passwordTag: text("password_tag").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("streaming_box_code_automation_org_uq").on(t.organizationId)]
+);
+
+/** Idempotencia temporal por mensaje entrante; nunca guarda el código OTP. */
+export const streamingBoxCodeRequest = mysqlTable(
+  "streaming_box_code_request",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    inboundMessageId: text("inbound_message_id").notNull(),
+    subscriptionId: integer("subscription_id").notNull(),
+    status: text("status", { enum: ["requesting", "sent", "failed"] })
+      .notNull()
+      .default("requesting"),
+    messageId: text("message_id"),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_code_request_org_inbound_uq").on(t.organizationId, t.inboundMessageId),
+    index("streaming_box_code_request_org_chat_sub_idx").on(t.organizationId, t.conversationId, t.subscriptionId, t.createdAt),
+    foreignKey({ name: "streaming_box_code_request_chat_fk", columns: [t.conversationId], foreignColumns: [conversation.id] }).onDelete("cascade"),
+  ]
+);
+
+/** Candado atómico por chat/suscripción para no pedir códigos repetidos. */
+export const streamingBoxCodeCooldown = mysqlTable(
+  "streaming_box_code_cooldown",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    subscriptionId: integer("subscription_id").notNull(),
+    requestId: text("request_id").notNull(),
+    requestedAt: timestamp("requested_at").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_code_cooldown_org_sub_uq").on(t.organizationId, t.subscriptionId),
+    foreignKey({ name: "streaming_box_code_cooldown_chat_fk", columns: [t.conversationId], foreignColumns: [conversation.id] }).onDelete("cascade"),
+  ]
+);
+
 export const agentTestRun = mysqlTable(
   "agent_test_run",
   {

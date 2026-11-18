@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.106 — Solicitud automática de códigos Netflix
+
+- En Códigos, administración puede guardar cifrada una cuenta Streaming Box y activar o pausar la automatización.
+- Tras indicarle al cliente que escriba **CÓDIGO**, el agente consulta solo una suscripción Netflix vigente vinculada a ese chat. El CRM envía el OTP por la misma línea; el contexto del agente oculta los dígitos. Un candado atómico evita repetir solicitudes a la misma suscripción durante cinco minutos.
+- Sin cuenta única, conexión válida o entrega confirmada, el cliente no recibe avisos de revisión y el chat queda para atención humana. No se reintenta una consulta incierta.
+- La barra de reacciones ya no intercepta clic derecho/copiar y aparece sobre el mensaje, fuera del texto.
+- Migración MariaDB `0024_automatizacion_codigos_netflix`. Recrear `app` y `agent`; guardar la conexión de Streaming Box desde **Códigos** para activarla.
+
 ## 1.10.105 — Acciones rápidas en mensajes
 
 - Al pasar el cursor o enfocar un mensaje de WhatsApp aparecen seis reacciones rápidas y un menú con responder, más reacciones y descargar medios disponibles.

@@ -170,6 +170,34 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Solicitud automática de códigos Netflix — 1.10.106
+
+Cuando el cliente escribe **CÓDIGO** después de recibir la instrucción en ese
+chat, el agente pide al CRM consultar la única suscripción Netflix vigente. El
+CRM envía el código por la misma conversación y línea. Los fallos quedan para
+atención humana sin avisos al cliente ni reintentos automáticos. Requiere la
+migración `0024_automatizacion_codigos_netflix`, que se aplica al iniciar la
+app, y recrear `app` y `agent`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build app agent
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent-db agent
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml ps app agent
+```
+
+Después del despliegue, en **Códigos** guarda la cuenta administradora de
+Streaming Box y activa la automatización. La contraseña se cifra en MariaDB;
+cada consulta abre y cierra una sesión temporal. La barra de acciones de
+mensajes ahora aparece al pulsar el botón de opciones junto a la burbuja, sin
+interceptar clic derecho, selección ni copia.
+
 ### Acciones rápidas en mensajes — 1.10.105
 
 La bandeja muestra reacciones rápidas y un menú al pasar el cursor o enfocar un

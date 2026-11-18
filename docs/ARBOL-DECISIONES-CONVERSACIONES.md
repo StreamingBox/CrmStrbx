@@ -5,14 +5,23 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.98` y agente `2.0.2-strbx-commercial.16`
-**Última actualización:** 2026-11-16
+**Estado:** reglas implementadas, CRM `1.10.106` y agente `2.0.2-strbx-commercial.17`
+**Última actualización:** 2026-11-18
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Código de verificación de Netflix — CRM 1.10.106 / agente 2.0.2-strbx-commercial.17
+
+- El agente solo intenta la automatización en chats individuales de WhatsApp cuando está habilitada en Códigos y el último mensaje del cliente es exactamente **CÓDIGO** (se admite puntuación final). La API del CRM comprueba también que un mensaje saliente anterior del mismo chat le haya pedido que escriba esa palabra; frases que solo mencionan código, «sí», «dale» o «ya» no disparan una consulta.
+- El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, IA pausada, ausencia, línea suspendida/manual y chats en atención humana no consultan el proveedor.
+- Solo se realiza una solicitud por mensaje entrante y únicamente si ese mensaje sigue siendo el más reciente del chat. El CRM aplica un candado atómico de cinco minutos por suscripción, consulta Streaming Box con una cuenta administradora guardada cifrada y cierra la sesión temporal. El código se envía por la misma conversación y línea; no se devuelve a Nea ni se registra en la tabla de solicitudes. El historial normal del chat conserva el mensaje de entrega, mientras el contexto de Nea lo reemplaza por `[entrega o código oculto]`.
+- Si falta configuración, la suscripción es ambigua o la consulta/entrega falla, no se manda al cliente ningún aviso de revisión ni se reintenta automáticamente; el CRM deja la conversación a una persona. Fuera de Netflix, los códigos siguen siendo soporte manual.
+
+Evidencia: aclaración del propietario del 18/11/2026: disparar al recibir «CÓDIGO».
 
 ### Confirmación automática de inventario — 1.10.96
 

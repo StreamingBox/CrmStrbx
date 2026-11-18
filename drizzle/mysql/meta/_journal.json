@@ -169,6 +169,13 @@
       "when": 1794847817000,
       "tag": "0023_replay_pending_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1795017600000,
+      "tag": "0024_automatizacion_codigos_netflix",
+      "breakpoints": true
     }
   ]
 }
