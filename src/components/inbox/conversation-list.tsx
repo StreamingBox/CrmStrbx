@@ -1007,14 +1007,14 @@ export function ConversationList({
                         <span className="flex min-w-0 items-center gap-1.5">
                           {multiChannel && <ChannelBadge channel={c.channel} />}
                           {c.contact.isGroup && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-info-soft bg-info-tint px-1.5 py-0.5 text-[10px] font-medium text-info-text">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-info-soft bg-info-tint px-1.5 py-0.5 text-[11px] font-medium text-info-text">
                               <UsersRound className="h-3 w-3" strokeWidth={1.7} />
                               Grupo
                             </span>
                           )}
                           {c.contact.isGroup && c.whatsappAccount && (
                             <span
-                              className="max-w-[72px] shrink-0 truncate rounded-full border border-border-strong bg-chip px-1.5 py-0.5 text-[10px] font-medium text-text-3"
+                              className="max-w-[72px] shrink-0 truncate rounded-full border border-border-strong bg-chip px-1.5 py-0.5 text-[11px] font-medium text-text-2"
                               title={`Línea: ${c.whatsappAccount.label}`}
                             >
                               {c.whatsappAccount.label}
@@ -1037,7 +1037,7 @@ export function ConversationList({
                         </span>
                         <span
                           className={cn(
-                            "shrink-0 font-mono text-[10.5px] tracking-[0.02em]",
+                            "shrink-0 font-mono text-[11.5px] tracking-[0.02em]",
                             unread ? "font-semibold text-brand-ink" : "text-text-3"
                           )}
                         >
@@ -1047,7 +1047,7 @@ export function ConversationList({
                       <span className="mt-0.5 flex items-center justify-between gap-2">
                         <span
                           className={cn(
-                            "truncate text-[13px]",
+                            "truncate text-sm",
                             unread ? "font-medium text-text-2" : "text-text-3"
                           )}
                         >
@@ -1056,14 +1056,14 @@ export function ConversationList({
                             : previewText(c.preview)}
                         </span>
                         {unread && (
-                          <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[10.5px] font-semibold text-brand-fg">
+                          <span className="flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold text-brand-fg">
                             {c.unreadCount}
                           </span>
                         )}
                       </span>
                       <span className="mt-1.5 flex items-center gap-1.5">
                         {c.stageName && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-chip px-2 py-0.5 text-[11px] font-medium text-text-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-chip px-2 py-0.5 text-[11.5px] font-medium text-text-2">
                             <span
                               className="h-[7px] w-[7px] rounded-full"
                               style={{
@@ -1089,7 +1089,7 @@ export function ConversationList({
                         )}
                         {c.anuncio && (
                           <span
-                            className="inline-flex min-w-0 items-center gap-1 rounded-full border border-info-soft bg-info-tint px-2 py-0.5 text-[11px] text-info-text"
+                            className="inline-flex min-w-0 items-center gap-1 rounded-full border border-info-soft bg-info-tint px-2 py-0.5 text-[11.5px] text-info-text"
                             title={titularDeOrigen(c.anuncio.headline, c.anuncio.sourceType)}
                           >
                             <Megaphone className="h-3 w-3 shrink-0" strokeWidth={1.7} />
@@ -1107,7 +1107,7 @@ export function ConversationList({
                               key={tag.id}
                               title={tag.name}
                               className={cn(
-                                "max-w-full truncate rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-tight",
+                                "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight",
                                 CONVERSATION_TAG_STYLES[tag.color]
                               )}
                             >

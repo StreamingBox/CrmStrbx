@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronUp, Headset, KeyRound, PanelRight, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, Headset, KeyRound, MoreHorizontal, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -955,23 +955,46 @@ export function InboxClient({
                 <Button
                   type="button"
                   size="sm"
-                  className="shrink-0 px-2.5 md:px-3"
+                  className="hidden shrink-0 px-2.5 sm:inline-flex md:px-3"
                   variant={selected.handoffAt ? "secondary" : "outline"}
-                  aria-label="Abrir herramientas de soporte"
-                  title="Reportar una novedad y entregar el reemplazo si la API lo confirma"
+                  aria-label="Abrir soporte de cuenta"
+                  title="Reportar un problema de cuenta y gestionar el reemplazo"
                   disabled={supportBusy}
                   onClick={() => void openConversationSupport(selected, "support")}
                 >
                   <Headset className="h-4 w-4" aria-hidden />
-                  <span className="hidden sm:inline">Soporte</span>
+                  <span className="hidden sm:inline 2xl:hidden">Soporte</span>
+                  <span className="hidden 2xl:inline">Soporte de cuenta</span>
                 </Button>
               )}
               {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
-                <Button type="button" size="sm" variant="outline" className="shrink-0 px-2.5 md:px-3"
-                  aria-label="Abrir códigos de acceso" title="Consultar códigos y enviarlos a este chat"
+                <Button type="button" size="sm" variant="outline" className="hidden shrink-0 px-2.5 sm:inline-flex md:px-3"
+                  aria-label="Abrir códigos de acceso" title="Solicitar un código temporal y enviarlo a este chat"
                   disabled={supportBusy} onClick={() => void openConversationSupport(selected, "codes")}>
-                  <KeyRound className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">Códigos</span>
+                  <KeyRound className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline 2xl:hidden">Códigos</span>
+                  <span className="hidden 2xl:inline">Códigos de acceso</span>
                 </Button>
+              )}
+              {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
+                <details className="relative shrink-0 sm:hidden">
+                  <summary aria-label="Más herramientas de la conversación" title="Más herramientas"
+                    className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-border-strong text-text-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                    <MoreHorizontal className="h-5 w-5" aria-hidden />
+                  </summary>
+                  <div className="absolute right-0 top-full z-[60] mt-1 min-w-52 rounded-lg border border-border-strong bg-popover p-1.5 text-popover-foreground shadow-pop">
+                    <button type="button" disabled={supportBusy}
+                      onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void openConversationSupport(selected, "support"); }}
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                      <Headset className="h-4 w-4" aria-hidden /> Soporte de cuenta
+                    </button>
+                    <button type="button" disabled={supportBusy}
+                      onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void openConversationSupport(selected, "codes"); }}
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                      <KeyRound className="h-4 w-4" aria-hidden /> Códigos de acceso
+                    </button>
+                  </div>
+                </details>
               )}
               <button
                 type="button"

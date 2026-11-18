@@ -74,6 +74,7 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [reminderPage, setReminderPage] = useState(1);
   const [reminderPageSize, setReminderPageSize] = useState<ReminderPageSize>(10);
+  const [platformFilter, setPlatformFilter] = useState<string | null>(null);
   const range = useMemo(() => visibleRange("mes", anchor), [anchor]);
   const days = useMemo(() => monthWeeks(anchor), [anchor]);
   const remindersByDate = useMemo(() => {
@@ -85,7 +86,10 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
     }
     return grouped;
   }, [reminders]);
-  const selectedReminders = remindersByDate.get(selectedDate) ?? [];
+  const selectedDateReminders = remindersByDate.get(selectedDate) ?? [];
+  const selectedReminders = selectedDateReminders.filter(
+    (reminder) => !platformFilter || reminder.platformName === platformFilter,
+  );
   const reminderPageCount = Math.max(1, Math.ceil(selectedReminders.length / reminderPageSize));
   const visibleReminderPage = Math.min(reminderPage, reminderPageCount);
   const paginatedReminders = selectedReminders.slice(
@@ -152,12 +156,14 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
     const next = addMonths(anchor, delta);
     setAnchor(next);
     setSelectedDate(next);
+    setPlatformFilter(null);
     setReminderPage(1);
   }
 
   function goToToday() {
     setAnchor(startOfMonth(initialDate));
     setSelectedDate(initialDate);
+    setPlatformFilter(null);
     setReminderPage(1);
   }
 
@@ -209,24 +215,27 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
               {platformSummary.map((item) => (
-                <Card key={item.platform} className="min-w-0 px-3 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-sm font-semibold" title={item.platform}>{item.platform}</h3>
+                <button key={item.platform} type="button" aria-pressed={platformFilter === item.platform}
+                  aria-label={`${platformFilter === item.platform ? "Quitar filtro de" : "Filtrar por"} ${item.platform}: ${item.total} recordatorios este mes`}
+                  onClick={() => { setPlatformFilter((current) => current === item.platform ? null : item.platform); setReminderPage(1); }}
+                  className={`min-w-0 rounded-lg border px-3 py-2.5 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${platformFilter === item.platform ? "border-brand bg-brand-tint" : "border-border-strong bg-card hover:bg-accent/50"}`}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold" title={item.platform}>{item.platform}</span>
                     <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-bold tabular-nums">{item.total}</span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  </span>
+                  <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span><b className="font-semibold text-blue-300">{item.pending}</b> programados</span>
                     <span><b className="font-semibold text-emerald-300">{item.sent}</b> enviados</span>
                     <span><b className="font-semibold text-orange-300">{item.review}</b> revisión</span>
                     <span><b className="font-semibold text-muted-foreground">{item.skipped}</b> omitidos</span>
-                  </div>
-                </Card>
+                  </span>
+                </button>
               ))}
             </div>
           )}
         </section>
 
-        <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(440px,0.95fr)] 2xl:gap-4">
+        <div className={`grid ${selectedReminders.length > 2 ? "items-stretch" : "items-start"} gap-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(440px,0.95fr)] 2xl:gap-4`}>
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
               <h2 className="text-base font-bold capitalize">{monthTitle}</h2>
@@ -272,11 +281,12 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
             </div>
           </Card>
 
-          <Card className="flex min-h-[420px] flex-col overflow-hidden p-0">
+          <Card className={`flex max-h-[72dvh] flex-col overflow-hidden p-0 ${selectedReminders.length > 2 ? "min-h-[320px]" : "h-fit"}`}>
             <div className="border-b p-3 sm:p-4">
               <h2 className="font-bold capitalize">{displayDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">{selectedReminders.length} recordatorio(s) para esta fecha</p>
+                <p className="text-[13px] text-muted-foreground">{selectedReminders.length} recordatorio(s) para esta fecha{platformFilter ? ` · ${platformFilter}` : ""}</p>
+                {platformFilter && <button type="button" onClick={() => { setPlatformFilter(null); setReminderPage(1); }} className="rounded px-1 py-1 text-xs font-semibold text-brand-text underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Quitar filtro</button>}
                 {selectedReminders.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   Mostrar
@@ -306,19 +316,21 @@ export function RemindersCalendar({ initialDate }: { initialDate: string }) {
               )}
             </div>
             {loading ? (
-              <div className="flex flex-1 flex-col gap-2 p-3" aria-label="Cargando recordatorios">
+              <div className="flex min-h-[150px] flex-1 flex-col gap-2 p-3" aria-label="Cargando recordatorios">
                 {[0, 1, 2, 3].map((item) => <div key={item} className="h-[68px] animate-pulse rounded-lg bg-muted/30" />)}
               </div>
             ) : error ? (
               <div role="alert" className="m-3 flex flex-1 items-center rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
             ) : selectedReminders.length === 0 ? (
-              <div className="m-3 flex flex-1 flex-col justify-center rounded-lg border border-dashed p-5 text-center">
+              <div className="m-3 flex min-h-[150px] flex-1 flex-col justify-center rounded-lg border border-dashed p-5 text-center">
                 <MessageCircle className="mx-auto mb-2 h-5 w-5 text-muted-foreground" aria-hidden />
-                <p className="text-sm font-medium">No hay recordatorios para este día</p>
-                <p className="mt-1 text-xs text-muted-foreground">Los próximos envíos aparecerán aquí automáticamente.</p>
+                <p className="text-sm font-medium">{platformFilter ? `No hay recordatorios de ${platformFilter} para este día` : "No hay recordatorios para este día"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{platformFilter ? "Elige otra fecha o quita el filtro de plataforma." : "Los próximos envíos aparecerán aquí automáticamente."}</p>
               </div>
             ) : (
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+              <div className={selectedReminders.length > 2
+                ? "min-h-0 max-h-[calc(72dvh-200px)] flex-1 space-y-2 overflow-y-auto p-3"
+                : "space-y-2 p-3"}>
                 {paginatedReminders.map((reminder) => (
                   <article key={reminder.id} className="rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-2">

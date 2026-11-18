@@ -134,7 +134,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
         <Button size="sm" variant="ghost" aria-label="Actualizar pendientes" onClick={refresh} disabled={loading || marking}><RefreshCw className="h-4 w-4" /></Button>
         <Button size="sm" variant="ghost" aria-label="Cerrar pendientes" onClick={() => setOpen(false)}><X className="h-4 w-4" /></Button>
       </header>
-      <p className="mb-3 text-xs text-text-3">Últimos 30 días · códigos y soportes primero, luego conversaciones por responder. El aviso de ausencia no cuenta como atención.</p>
+      <p className="mb-3 text-xs text-text-3">Últimos 30 días · códigos y soportes primero, luego conversaciones por responder. Leído y atendido son estados distintos; el aviso de ausencia no cuenta como atención.</p>
       <label className="mb-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={afterAway} onChange={(event) => { setAfterAway(event.target.checked); setPage(1); setSelected(new Map()); }} /> Con aviso de ausencia</label>
       {failed ? <div role="alert" className="rounded-lg border p-3 text-sm">No se pudieron cargar los pendientes. <Button size="sm" variant="outline" onClick={refresh}>Reintentar</Button></div>
         : loading && !data ? <p role="status" className="flex items-center gap-2 py-4 text-sm"><LoaderCircle className="h-4 w-4 animate-spin" /> Consultando pendientes…</p>
@@ -153,7 +153,7 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
               Marcar todos ({data.total})
             </Button>
           </div>
-          <p className="mb-3 text-[11px] text-text-3">Marcar como atendido solo quita de esta lista el mensaje actual. No envía respuestas ni cambia el chat; un mensaje nuevo volverá a aparecer.</p>
+          <p className="mb-3 text-[13px] leading-relaxed text-text-2">Marcar como atendido quita de esta lista los mensajes actuales. No los marca como leídos ni envía una respuesta. Si el cliente escribe después, el chat vuelve a pendientes.</p>
           {actionError && <p role="alert" className="mb-2 rounded-lg border border-danger-soft bg-danger-tint p-2 text-xs text-danger-text">{actionError}</p>}
           {actionMessage && <p role="status" className="mb-2 rounded-lg border border-success-soft bg-success-tint p-2 text-xs text-success-text">{actionMessage}</p>}
           <div className="max-h-[calc(85dvh-300px)] space-y-3 overflow-y-auto pr-1">
@@ -179,9 +179,19 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
                     onClick={() => { setOpen(false); onSelect(item.conversationId); }}>
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold">{item.name}</span><span className="text-xs text-warning-text">{pendingWaitLabel(item.receivedAt)}</span></div>
                     <p className="mt-1 text-xs text-text-3">{item.line ?? "WhatsApp"} · {new Date(item.receivedAt).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" })}</p>
-                    <p className="mt-1 break-words text-xs text-text-2">{item.preview}</p>
+                    <p className="mt-1 break-words text-[13px] leading-relaxed text-text-2">{item.preview}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <span className={item.unreadCount > 0
+                        ? "rounded-full border border-info-soft bg-info-tint px-2 py-0.5 text-[11px] font-medium text-info-text"
+                        : "rounded-full border border-border-strong bg-chip px-2 py-0.5 text-[11px] font-medium text-text-2"}>
+                        {item.unreadCount > 0
+                          ? `Sin leer · ${item.unreadCount} ${item.unreadCount === 1 ? "mensaje" : "mensajes"}`
+                          : "Leído · pendiente de atención"}
+                      </span>
+                      {item.reopenedAfterReview && <span className="rounded-full border border-warning-soft bg-warning-tint px-2 py-0.5 text-[11px] font-medium text-warning-text">Nuevo mensaje desde que se marcó atendido</span>}
+                    </div>
                     {item.afterAway && <p className="mt-1 text-xs text-warning-text">Recibió aviso de ausencia</p>}
-                    {item.automationReason && <p className="mt-1 text-[11px] text-text-3">Último estado: {AUTOMATION_REASON_LABELS[item.automationReason] ?? item.automationReason}</p>}
+                    {item.automationReason && <p className="mt-1 text-xs text-text-3">Estado registrado: {AUTOMATION_REASON_LABELS[item.automationReason] ?? item.automationReason}</p>}
                   </button>
                   {item.reason === "venta" && <Button size="sm" variant="outline" disabled={marking} onClick={() => void resumeWithAi(item)}>Retomar con IA</Button>}
                 </li>)}</ul>

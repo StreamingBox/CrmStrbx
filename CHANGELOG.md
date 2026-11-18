@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.104 — Claridad en pendientes y recordatorios
+
+- Pendientes distingue mensajes sin leer de chats leídos que aún requieren atención y explica cuándo el cliente volvió a escribir después de marcarlos.
+- Soporte de cuenta y códigos de acceso quedan identificados con más claridad, también en pantallas pequeñas; se mejora la lectura de vistas previas y estados.
+- El resumen mensual por plataforma ahora filtra la lista del día y permite quitar el filtro.
+- Sin migración. Recrear solo `app`.
+
 ## 1.10.103 — Acceso permanente a la recuperación de código Disney
 
 - El campo para pegar un código recibido por correo queda visible al seleccionar Disney, aunque se recargue el CRM o el mensaje de timeout ya no esté en pantalla.

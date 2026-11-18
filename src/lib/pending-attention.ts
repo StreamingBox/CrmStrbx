@@ -1,6 +1,7 @@
 export type PendingAttentionItem = {
   conversationId: string; name: string; line: string | null; receivedAt: string;
   latestInboundMessageId: string; reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
+  unreadCount: number; reopenedAfterReview: boolean;
   automationReason?: string | null;
 };
 export function isClosingAcknowledgement(text: string | null): boolean {

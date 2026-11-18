@@ -3,13 +3,15 @@ import { AWAY_MESSAGE } from "@/lib/away-mode";
 import { isClosingAcknowledgement, type PendingAttentionItem } from "@/lib/pending-attention";
 import { redactConversationText } from "@/lib/conversation-redaction";
 import { esSolicitudSoporteCuenta } from "@/server/bot/support-intent";
-type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; text: string | null; handoff_reason: string | null; after_away: number; automation_reason: string | null };
+type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; text: string | null; handoff_reason: string | null; after_away: number; automation_reason: string | null; unread_count: number; reopened_after_review: number };
 type PendingCandidate = PendingAttentionItem & { latestInboundMessageId: string };
 
 export async function pendingAttentionCandidates(organizationId: string): Promise<PendingCandidate[]> {
   const [rows] = await getSql().query(`
     WITH request_scope AS (SELECT ? AS organization_id, ? AS away_message)
     SELECT c.id, m.id AS inbound_message_id, ct.name, wa.label AS line,
+      c.unread_count AS unread_count,
+      (c.attention_reviewed_message_id IS NOT NULL) AS reopened_after_review,
       COALESCE((SELECT MIN(COALESCE(mi.wa_timestamp,mi.created_at)) FROM message mi
         WHERE mi.organization_id=c.organization_id AND mi.conversation_id=c.id AND mi.direction='in'
           AND COALESCE(mi.wa_timestamp,mi.created_at)>=UTC_TIMESTAMP()-INTERVAL 30 DAY
@@ -52,6 +54,8 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
     reason: /\bc[oó]digo\b|\botp\b/i.test(row.text ?? "") ? "codigo"
       : row.handoff_reason === "soporte" || esSolicitudSoporteCuenta(row.text) ? "soporte" : "venta",
     preview: redactConversationText(row.text ?? "Mensaje multimedia pendiente", 120), afterAway: Boolean(row.after_away),
+    unreadCount: Math.max(0, Number(row.unread_count) || 0),
+    reopenedAfterReview: Boolean(row.reopened_after_review),
     automationReason: row.automation_reason,
   }));
   const priority = { codigo: 0, soporte: 1, venta: 2 };

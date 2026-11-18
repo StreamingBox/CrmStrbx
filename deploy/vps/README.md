@@ -170,6 +170,23 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Claridad en pendientes y recordatorios — 1.10.104
+
+Pendientes distingue chats sin leer de chats leídos que todavía requieren
+atención y señala cuándo llegó un mensaje nuevo después de marcarlos. Las
+tarjetas del resumen mensual por plataforma filtran la lista del día. No hay
+migración ni cambios al agente; recrea solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps app
+```
+
 ### Recuperación disponible tras recargar — 1.10.103
 
 El ingreso manual del código Disney permanece visible aunque se recargue el
