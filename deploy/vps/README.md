@@ -170,23 +170,26 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Solicitud automática de códigos Netflix — 1.10.107
+### Solicitud automática de códigos Netflix — 1.10.108
 
 Cuando el cliente escribe **CÓDIGO** después de recibir la instrucción en ese
 chat, el agente pide al CRM consultar la única suscripción Netflix vigente. El
-CRM envía el código por la misma conversación y línea. Los fallos quedan para
-atención humana sin avisos al cliente ni reintentos automáticos. Requiere la
-migración `0024_automatizacion_codigos_netflix`, que se aplica al iniciar la
-app, y recrear `app` y `agent`:
+CRM envía el código por la misma conversación y línea. El bot solo solicita un
+código por pedido durante 30 días, también si el pedido se consulta desde otro
+chat. Las solicitudes manuales desde **Códigos** no usan este límite. Los fallos
+quedan para atención humana sin avisos al cliente ni reintentos automáticos.
+Requiere las migraciones `0024_automatizacion_codigos_netflix` y
+`0025_codigo_netflix_una_vez_por_pedido`, que se aplican al iniciar la app;
+recrear `app`:
 
 ```bash
 cd /opt/strbx/sites/crm
 docker compose --env-file .env -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
-  -f deploy/vps/crm/docker-compose.agent.yml build app agent
+  -f deploy/vps/crm/docker-compose.agent.yml build app
 docker compose --env-file .env -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
-  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent-db agent
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
 docker compose --env-file .env -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml ps app agent

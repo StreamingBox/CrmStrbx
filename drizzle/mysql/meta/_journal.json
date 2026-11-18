@@ -176,6 +176,13 @@
       "when": 1795017600000,
       "tag": "0024_automatizacion_codigos_netflix",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1795038213009,
+      "tag": "0025_codigo_netflix_una_vez_por_pedido",
+      "breakpoints": true
     }
   ]
 }

@@ -55,6 +55,7 @@ completo del producto.**
 | `059-piloto-atencion-comercial` | Ciclo completo, contrato aditivo | Perfil comercial seguro y allowlist por teléfono para probar automatización solo en un contacto WhatsApp |
 | `063-resultados-ventas-streaming-box` | Ciclo completo | Guarda los totales confirmados por pedido sin credenciales y compara ventas reales con prospectos únicos nuevos desde el 24/10/2026 |
 | `065-proveedor-claude-mwapi` | Ligero | Configura Claude por MWAPI con API Messages, clave cifrada y traducción compatible con el contrato OpenAI del cerebro |
+| `090-codigo-netflix-una-vez-por-pedido` | Ciclo completo | Un intento automático de código por pedido en 30 días, compartido entre chats y suscripciones; las solicitudes manuales siguen permitidas |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

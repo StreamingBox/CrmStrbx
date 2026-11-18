@@ -139,6 +139,7 @@ export async function POST(req: Request) {
   const today = bogotaDate();
   const linkedSubscriptions = await db.select({
     id: schema.saleReminder.subscriptionId,
+    orderId: schema.saleReminder.orderId,
     platform: schema.saleReminder.platformName,
   }).from(schema.saleReminder).where(and(
     eq(schema.saleReminder.organizationId, organizationId),
@@ -150,20 +151,20 @@ export async function POST(req: Request) {
     return apiError(409, "subscription_ambiguous", "No hay una única suscripción Netflix vigente asociada a este chat.");
   }
   const subscriptionId = netflixSubscriptions[0]!.id;
+  const orderId = netflixSubscriptions[0]!.orderId;
 
   const requestId = newId("streamingBoxCodeRequest");
   const now = new Date();
-  const cooldownBefore = new Date(now.getTime() - 5 * 60_000);
-  const cooldownTable = schema.streamingBoxCodeCooldown;
+  const cooldownBefore = new Date(now.getTime() - 30 * 24 * 60 * 60_000);
+  const cooldownTable = schema.streamingBoxCodeOrderCooldown;
   try {
-    // Upsert atómico sobre la clave chat/suscripción. Turnos simultáneos
-    // quedan serializados por el índice único, incluso antes del primer intento.
+    // Un pedido comparte el bloqueo entre suscripciones, chats y líneas.
+    // El índice único también serializa intentos simultáneos antes del proveedor.
     const withinCooldown = sql`${cooldownTable.requestedAt} > ${cooldownBefore}`;
     await db.insert(cooldownTable).values({
-      id: newId("streamingBoxCodeCooldown"),
+      id: newId("streamingBoxCodeOrderCooldown"),
       organizationId,
-      conversationId: conversation.id,
-      subscriptionId,
+      orderId,
       requestId,
       requestedAt: now,
       createdAt: now,
@@ -177,10 +178,10 @@ export async function POST(req: Request) {
       .from(cooldownTable)
       .where(and(
         eq(cooldownTable.organizationId, organizationId),
-        eq(cooldownTable.subscriptionId, subscriptionId),
+        eq(cooldownTable.orderId, orderId),
       )).limit(1);
     if (claim?.requestId !== requestId) {
-      return apiError(409, "code_cooldown", "Ya hubo una consulta reciente para esta suscripción.");
+      return apiError(409, "code_cooldown", "Ya se solicitó un código para este pedido durante los últimos 30 días.");
     }
 
     await db.insert(schema.streamingBoxCodeRequest).values({

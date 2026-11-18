@@ -6,7 +6,7 @@ El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
 La imagen local `2.0.2-strbx-commercial.17` añade un guion por rol y consulta
-los códigos Netflix bajo la regla de la versión `1.10.107`. En el flujo
+los códigos Netflix bajo la regla de la versión `1.10.108`. En el flujo
 comercial, las respuestas permitidas salen de atajos guardados y el resto se
 deriva al dueño, sin llamar al modelo. Conserva sin modificar los
 NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si

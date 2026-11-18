@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.108 — Código Netflix una vez por pedido
+
+- El bot solo puede pedir un código temporal por pedido una vez durante los 30 días posteriores al primer intento, aunque el pedido tenga más suscripciones o llegue desde otro chat.
+- El límite es propio de la automatización del bot; las solicitudes manuales desde **Códigos** continúan permitidas.
+- Una repetición no consulta Streaming Box ni envía otro mensaje. El pedido queda para atención humana en silencio.
+- Migración aditiva MariaDB `0025_codigo_netflix_una_vez_por_pedido` conserva los bloqueos recientes existentes.
+
 ## 1.10.107 — Migración compatible de códigos Netflix
 
 - Se separan las tres sentencias de la migración `0024_automatizacion_codigos_netflix` con los delimitadores que requiere el migrador Drizzle para MariaDB.

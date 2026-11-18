@@ -52,6 +52,7 @@ const prefixes = {
   streamingBoxCodeAutomation: "sbcode",
   streamingBoxCodeRequest: "sbcreq",
   streamingBoxCodeCooldown: "sbcool",
+  streamingBoxCodeOrderCooldown: "sbocool",
   awayActivation: "away",
   awayReply: "awrep",
   pushDevice: "pdev",

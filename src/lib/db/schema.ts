@@ -1278,6 +1278,25 @@ export const streamingBoxCodeCooldown = mysqlTable(
   ]
 );
 
+/** Límite de una solicitud automática de código por pedido durante 30 días. */
+export const streamingBoxCodeOrderCooldown = mysqlTable(
+  "streaming_box_code_order_cooldown",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    orderId: integer("order_id").notNull(),
+    requestId: text("request_id").notNull(),
+    requestedAt: timestamp("requested_at").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_code_order_cooldown_org_order_uq").on(t.organizationId, t.orderId),
+  ]
+);
+
 export const agentTestRun = mysqlTable(
   "agent_test_run",
   {
