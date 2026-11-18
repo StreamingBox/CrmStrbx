@@ -432,7 +432,7 @@ export function ConversationList({
     { id: "all", label: "Todas", count: normalInbox.length },
     { id: "chats", label: "Chats", count: chats.length },
     { id: "groups", label: "Grupos", count: groups.length },
-    { id: "unread", label: "No leídas", count: unreadCount },
+    { id: "unread", label: "Pendientes por leer", count: unreadCount },
   ];
   if (favoriteInbox.length > 0 || filter === "favorites") {
     filtros.push({ id: "favorites", label: "Favoritos", count: favoriteInbox.length });
@@ -699,6 +699,12 @@ export function ConversationList({
             type="button"
             onClick={() => selectFilter(f.id)}
             aria-pressed={isFilterSelected(f.id)}
+            aria-label={f.id === "unread"
+              ? `${f.count} conversaciones pendientes por leer`
+              : undefined}
+            title={f.id === "unread"
+              ? "Mostrar chats con mensajes que aún no has leído"
+              : undefined}
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[5px] text-[12.5px] font-semibold transition-colors",
               FOCO_SEPARADO,
@@ -948,6 +954,8 @@ export function ConversationList({
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}
             {receivedOn
               ? "No hay chats que te hayan escrito en esa fecha con los filtros elegidos."
+              : unreadOnly
+                ? "No hay chats con mensajes pendientes por leer que coincidan con los filtros elegidos."
               : showHidden && hiddenInbox.length === 0
                 ? "No hay conversaciones ocultas."
               : kindFilter === "groups" && groups.length === 0 && filter === "all"

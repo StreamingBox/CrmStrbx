@@ -170,6 +170,24 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Acciones rápidas en mensajes — 1.10.105
+
+La bandeja muestra reacciones rápidas y un menú al pasar el cursor o enfocar un
+mensaje de WhatsApp; en pantalla táctil, tocar el mensaje abre la barra. Se
+puede responder, abrir más reacciones, descargar medios y editar/eliminar según
+las reglas de WhatsApp. El filtro de no leídos ahora se llama **Pendientes por
+leer**. Sin migración ni cambios al agente; recrea solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml up -d --build app
+docker compose --env-file .env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps app
+```
+
 ### Claridad en pendientes y recordatorios — 1.10.104
 
 Pendientes distingue chats sin leer de chats leídos que todavía requieren

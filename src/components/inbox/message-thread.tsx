@@ -9,10 +9,12 @@ import {
   Check,
   CheckCheck,
   Clock3,
+  Download,
   FileText,
   LoaderCircle,
   MapPin,
   MessageSquareReply,
+  MoreHorizontal,
   Paperclip,
   PencilLine,
   SmilePlus,
@@ -39,6 +41,7 @@ import { WhatsAppText } from "./whatsapp-text";
 const reactionOptions = Array.isArray(WHATSAPP_REACTION_OPTIONS)
   ? WHATSAPP_REACTION_OPTIONS
   : [];
+const quickReactionEmojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 function StatusTicks({ status }: { status: MessageDto["status"] }) {
   const cls = "h-[13px] w-[13px]";
@@ -270,6 +273,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
   const imageCloseButtonRef = useRef<HTMLButtonElement>(null);
   const [actionMessageId, setActionMessageId] = useState<string | null>(null);
+  const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
   const visibleMessages = messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m));
@@ -285,6 +289,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       const message = target.closest<HTMLElement>("[data-message-id]");
       if (message?.dataset.messageId === actionMessageId) return;
       setActionMessageId(null);
+      setMessageMenuId(null);
       setReactionMessageId(null);
       setDeleteConfirmMessageId(null);
       setDeleteError(null);
@@ -561,8 +566,9 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   onPointerUp={(event) => {
                     if (!reactionsEnabled || event.pointerType !== "touch") return;
                     const target = event.target;
-                    if (target instanceof Element && target.closest("a, button, audio, video")) return;
+                    if (target instanceof Element && target.closest("a, button, video")) return;
                     setActionMessageId(m.id);
+                    setMessageMenuId(null);
                     setReactionMessageId(null);
                     setDeleteConfirmMessageId(null);
                     setDeleteError(null);
@@ -571,6 +577,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     if (!reactionsEnabled) return;
                     event.preventDefault();
                     setActionMessageId(m.id);
+                    setMessageMenuId(null);
                     setReactionMessageId(null);
                     setDeleteConfirmMessageId(null);
                     setDeleteError(null);
@@ -669,73 +676,117 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
               {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
                 <>
                   <div className={cn(
-                    "z-20 flex items-center gap-1 transition-opacity sm:absolute sm:top-0",
+                    "z-30 flex items-center gap-0.5 rounded-full border border-border-strong bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur transition-opacity sm:absolute sm:top-0",
                     out ? "max-sm:self-end sm:right-2" : "max-sm:self-start sm:left-2",
-                    actionMessageId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id
+                    actionMessageId === m.id || messageMenuId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id
                       ? "max-sm:static max-sm:mt-1 max-sm:mb-1 pointer-events-auto opacity-100"
-                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0"
-                  )}>
+                      : "max-sm:absolute max-sm:pointer-events-none max-sm:opacity-0 pointer-events-none opacity-0 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100"
+                  )} role="group" aria-label="Reacciones rápidas y acciones del mensaje">
+                    {quickReactionEmojis.map((emoji) => {
+                      const label = reactionOptions.find((option) => option.emoji === emoji)?.label ?? emoji;
+                      const ownReaction = reactionsByMessage[m.id]?.find((reaction) => reaction.emoji === emoji && reaction.hasReactionByMe);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`${ownReaction ? "Quitar" : "Reaccionar con"} ${label}`}
+                          title={label}
+                          aria-pressed={Boolean(ownReaction)}
+                          disabled={reactionBusy}
+                          onClick={() => {
+                            setActionMessageId(null);
+                            setMessageMenuId(null);
+                            void submitReaction(m.id, emoji, Boolean(ownReaction));
+                          }}
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-full text-base leading-none transition-transform hover:scale-110 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                            ownReaction && "bg-brand/10",
+                          )}
+                        >
+                          {emoji}
+                        </button>
+                      );
+                    })}
+                    <span aria-hidden className="mx-0.5 h-5 w-px bg-border-strong" />
                     <button
                       type="button"
-                      aria-label="Responder citando este mensaje"
-                      title="Responder"
+                      aria-label="Más acciones del mensaje"
+                      title="Más acciones"
+                      aria-expanded={messageMenuId === m.id}
+                      aria-controls={`message-actions-${m.id}`}
                       onClick={() => {
-                        setActionMessageId(null);
+                        setActionMessageId(m.id);
                         setReactionMessageId(null);
-                        onReply?.(m);
+                        setDeleteConfirmMessageId(null);
+                        setDeleteError(null);
+                        setMessageMenuId((current) => current === m.id ? null : m.id);
                       }}
-                      className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-text-2 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <MessageSquareReply className="h-4 w-4" strokeWidth={1.8} />
+                      <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
                     </button>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        aria-label="Editar mensaje"
-                        title="Editar"
-                        onClick={() => {
-                          setActionMessageId(null);
-                          setReactionMessageId(null);
-                          onEdit?.(m);
-                        }}
-                        className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <PencilLine className="h-4 w-4" strokeWidth={1.8} />
+                  </div>
+                  {messageMenuId === m.id && (
+                    <div
+                      id={`message-actions-${m.id}`}
+                      role="group"
+                      aria-label="Más acciones del mensaje"
+                      className={cn(
+                        "absolute top-9 z-40 w-52 rounded-xl border border-border-strong bg-popover p-1.5 text-popover-foreground shadow-xl",
+                        out ? "right-2" : "left-2",
+                      )}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") setMessageMenuId(null);
+                      }}
+                    >
+                      <button type="button" onClick={() => {
+                        setMessageMenuId(null);
+                        setActionMessageId(null);
+                        onReply?.(m);
+                      }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <MessageSquareReply className="h-4 w-4" strokeWidth={1.8} /> Responder
                       </button>
-                    )}
-                    {canDelete && onDelete && (
-                      <button
-                        type="button"
-                        aria-label="Eliminar mensaje para todos"
-                        title="Eliminar para todos"
-                        aria-expanded={deleteConfirmMessageId === m.id}
-                        onClick={() => {
-                          setReactionMessageId(null);
-                          setDeleteError(null);
-                          setDeleteConfirmMessageId((current) => current === m.id ? null : m.id);
-                          setActionMessageId(m.id);
-                        }}
-                        className="rounded-full border border-border-strong bg-background p-1.5 text-danger-text shadow-md hover:bg-danger-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Reaccionar al mensaje de las ${bubbleTime(m.createdAt)}`}
-                      aria-expanded={reactionMessageId === m.id}
-                      onClick={() => {
+                      <button type="button" onClick={() => {
+                        setMessageMenuId(null);
                         setReactionError(null);
                         setReactionQuery("");
                         setActionMessageId(m.id);
-                        const next = reactionMessageId === m.id ? null : m.id;
-                        setReactionMessageId(next);
-                      }}
-                      className="rounded-full border border-border-strong bg-background p-1.5 text-text-2 shadow-md transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <SmilePlus className="h-4 w-4" strokeWidth={1.8} />
-                    </button>
-                  </div>
+                        setReactionMessageId(m.id);
+                      }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <SmilePlus className="h-4 w-4" strokeWidth={1.8} /> Más reacciones…
+                      </button>
+                      {m.media?.fetchStatus === "available" && (
+                        <a
+                          href={`/api/media/${encodeURIComponent(m.media.assetId)}`}
+                          download={m.media.fileName ?? `mensaje-${m.id}`}
+                          onClick={() => { setMessageMenuId(null); setActionMessageId(null); }}
+                          className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <Download className="h-4 w-4" strokeWidth={1.8} /> Descargar
+                        </a>
+                      )}
+                      {canEdit && (
+                        <button type="button" onClick={() => {
+                          setMessageMenuId(null);
+                          setActionMessageId(null);
+                          onEdit?.(m);
+                        }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <PencilLine className="h-4 w-4" strokeWidth={1.8} /> Editar
+                        </button>
+                      )}
+                      {canDelete && onDelete && (
+                        <button type="button" onClick={() => {
+                          setMessageMenuId(null);
+                          setReactionMessageId(null);
+                          setDeleteError(null);
+                          setDeleteConfirmMessageId(m.id);
+                          setActionMessageId(m.id);
+                        }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm text-danger-text hover:bg-danger-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <Trash2 className="h-4 w-4" strokeWidth={1.8} /> Eliminar para todos
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {reactionMessageId === m.id && (
                     <div
                       role="dialog"

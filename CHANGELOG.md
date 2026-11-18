@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.105 — Acciones rápidas en mensajes
+
+- Al pasar el cursor o enfocar un mensaje de WhatsApp aparecen seis reacciones rápidas y un menú con responder, más reacciones y descargar medios disponibles.
+- En pantallas táctiles se puede abrir la barra tocando el mensaje, también sobre controles de audio.
+- Editar y eliminar aparecen solo cuando aplican las reglas existentes de WhatsApp.
+- El filtro de chats no leídos ahora se identifica como **Pendientes por leer**.
+- Sin migración. Recrear solo `app`.
+
 ## 1.10.104 — Claridad en pendientes y recordatorios
 
 - Pendientes distingue mensajes sin leer de chats leídos que aún requieren atención y explica cuándo el cliente volvió a escribir después de marcarlos.
