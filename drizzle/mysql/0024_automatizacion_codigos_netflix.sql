@@ -12,6 +12,7 @@ CREATE TABLE `streaming_box_code_automation` (
   CONSTRAINT `streaming_box_code_automation_org_fk` FOREIGN KEY (`organization_id`) REFERENCES `organization` (`id`) ON DELETE CASCADE,
   CONSTRAINT `streaming_box_code_automation_org_uq` UNIQUE (`organization_id`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `streaming_box_code_request` (
   `id` varchar(191) NOT NULL,
@@ -29,6 +30,7 @@ CREATE TABLE `streaming_box_code_request` (
   CONSTRAINT `streaming_box_code_request_org_inbound_uq` UNIQUE (`organization_id`,`inbound_message_id`),
   KEY `streaming_box_code_request_org_chat_sub_idx` (`organization_id`,`conversation_id`,`subscription_id`,`created_at`)
 );
+--> statement-breakpoint
 
 CREATE TABLE `streaming_box_code_cooldown` (
   `id` varchar(191) NOT NULL,

@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.107 — Migración compatible de códigos Netflix
+
+- Se separan las tres sentencias de la migración `0024_automatizacion_codigos_netflix` con los delimitadores que requiere el migrador Drizzle para MariaDB.
+- Recrear `app` para completar la activación automática de códigos.
+
 ## 1.10.106 — Solicitud automática de códigos Netflix
 
 - En Códigos, administración puede guardar cifrada una cuenta Streaming Box y activar o pausar la automatización.

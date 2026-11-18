@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.106` y agente `2.0.2-strbx-commercial.17`
+**Estado:** reglas implementadas, CRM `1.10.107` y agente `2.0.2-strbx-commercial.17`
 **Última actualización:** 2026-11-18
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -14,7 +14,7 @@ al agente y no cambia su configuración.
 
 ## Orden de decisión
 
-### Código de verificación de Netflix — CRM 1.10.106 / agente 2.0.2-strbx-commercial.17
+### Código de verificación de Netflix — CRM 1.10.107 / agente 2.0.2-strbx-commercial.17
 
 - El agente solo intenta la automatización en chats individuales de WhatsApp cuando está habilitada en Códigos y el último mensaje del cliente es exactamente **CÓDIGO** (se admite puntuación final). La API del CRM comprueba también que un mensaje saliente anterior del mismo chat le haya pedido que escriba esa palabra; frases que solo mencionan código, «sí», «dale» o «ya» no disparan una consulta.
 - El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, IA pausada, ausencia, línea suspendida/manual y chats en atención humana no consultan el proveedor.

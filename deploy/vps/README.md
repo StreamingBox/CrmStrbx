@@ -170,7 +170,7 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Solicitud automática de códigos Netflix — 1.10.106
+### Solicitud automática de códigos Netflix — 1.10.107
 
 Cuando el cliente escribe **CÓDIGO** después de recibir la instrucción en ese
 chat, el agente pide al CRM consultar la única suscripción Netflix vigente. El
