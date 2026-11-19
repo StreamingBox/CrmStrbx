@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.109 — Menú compacto de mensajes
+
+- Los tres puntos aparecen al pasar el cursor o enfocar un mensaje; al pulsarlos se abre directamente el menú de acciones, sin mostrar la fila de emojis rápidos.
+- Las reacciones siguen disponibles en **Más reacciones**. En pantallas táctiles, los tres puntos permanecen visibles para poder abrir el menú.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.108 — Código Netflix una vez por pedido
 
 - El bot solo puede pedir un código temporal por pedido una vez durante los 30 días posteriores al primer intento, aunque el pedido tenga más suscripciones o llegue desde otro chat.

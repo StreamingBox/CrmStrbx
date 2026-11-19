@@ -170,6 +170,24 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Menú de acciones de mensajes — 1.10.109
+
+Al pasar el cursor o enfocar un mensaje, aparecen los tres puntos. Al pulsarlos
+se abre directamente el menú con responder, más reacciones y las acciones que
+apliquen al mensaje, sin mostrar primero los emojis rápidos. En pantallas
+táctiles, el botón queda visible para poder tocarlo. Sin migración ni cambios al
+agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build app
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Solicitud automática de códigos Netflix — 1.10.108
 
 Cuando el cliente escribe **CÓDIGO** después de recibir la instrucción en ese
@@ -197,9 +215,9 @@ docker compose --env-file .env -f docker-compose.yml \
 
 Después del despliegue, en **Códigos** guarda la cuenta administradora de
 Streaming Box y activa la automatización. La contraseña se cifra en MariaDB;
-cada consulta abre y cierra una sesión temporal. La barra de acciones de
-mensajes ahora aparece al pulsar el botón de opciones junto a la burbuja, sin
-interceptar clic derecho, selección ni copia.
+cada consulta abre y cierra una sesión temporal. El menú de acciones de mensajes
+se abre desde los tres puntos al pasar el cursor, sin interceptar clic derecho,
+selección ni copia.
 
 ### Acciones rápidas en mensajes — 1.10.105
 

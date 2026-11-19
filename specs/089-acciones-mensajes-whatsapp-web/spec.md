@@ -4,9 +4,9 @@
 
 ## Comportamiento observable
 
-- Al pasar el cursor o enfocar un mensaje de WhatsApp aparecen reacciones rápidas y un botón de más acciones.
-- En pantallas táctiles, tocar el mensaje muestra la barra; los controles internos del mensaje siguen funcionando.
-- La barra permite aplicar o quitar una reacción frecuente y abrir el selector completo.
+- Al pasar el cursor o enfocar un mensaje de WhatsApp aparecen los tres puntos; al pulsarlos se abre directamente el menú de acciones.
+- En pantallas táctiles, los tres puntos permanecen visibles y se pueden tocar; los controles internos del mensaje siguen funcionando.
+- El menú permite responder y abrir el selector completo de reacciones; no muestra una fila de emojis rápidos.
 - El menú ofrece responder y descargar medios disponibles; editar y eliminar aparecen solo cuando las reglas actuales del CRM lo permiten.
 - El menú se puede cerrar haciendo clic fuera o pulsando Escape.
 

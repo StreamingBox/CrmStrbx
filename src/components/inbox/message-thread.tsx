@@ -41,7 +41,6 @@ import { WhatsAppText } from "./whatsapp-text";
 const reactionOptions = Array.isArray(WHATSAPP_REACTION_OPTIONS)
   ? WHATSAPP_REACTION_OPTIONS
   : [];
-const quickReactionEmojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 function StatusTicks({ status }: { status: MessageDto["status"] }) {
   const cls = "h-[13px] w-[13px]";
@@ -655,14 +654,14 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                 {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
                   <button
                     type="button"
-                    aria-label="Mostrar reacciones y acciones del mensaje"
-                    aria-expanded={actionMessageId === m.id}
-                    aria-controls={actionMessageId === m.id ? `message-quick-actions-${m.id}` : undefined}
-                    title="Reacciones y acciones"
+                    aria-label="Más acciones del mensaje"
+                    aria-expanded={messageMenuId === m.id}
+                    aria-controls={messageMenuId === m.id ? `message-actions-${m.id}` : undefined}
+                    title="Más acciones"
                     onClick={() => {
-                      const opening = actionMessageId !== m.id;
+                      const opening = messageMenuId !== m.id;
                       setActionMessageId(opening ? m.id : null);
-                      setMessageMenuId(null);
+                      setMessageMenuId(opening ? m.id : null);
                       setReactionMessageId(null);
                       setDeleteConfirmMessageId(null);
                       setDeleteError(null);
@@ -682,56 +681,6 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
               </div>
               {reactionsEnabled && m.type !== "revoked" && m.status !== "pending" && m.status !== "failed" && (
                 <>
-                  {(actionMessageId === m.id || messageMenuId === m.id || reactionMessageId === m.id || deleteConfirmMessageId === m.id) && <div
-                    id={`message-quick-actions-${m.id}`}
-                    className={cn(
-                      "z-30 mt-1 flex items-center gap-0.5 rounded-full border border-border-strong bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur",
-                      out ? "self-end" : "self-start"
-                    )} role="group" aria-label="Reacciones rápidas y acciones del mensaje">
-                    {quickReactionEmojis.map((emoji) => {
-                      const label = reactionOptions.find((option) => option.emoji === emoji)?.label ?? emoji;
-                      const ownReaction = reactionsByMessage[m.id]?.find((reaction) => reaction.emoji === emoji && reaction.hasReactionByMe);
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          aria-label={`${ownReaction ? "Quitar" : "Reaccionar con"} ${label}`}
-                          title={label}
-                          aria-pressed={Boolean(ownReaction)}
-                          disabled={reactionBusy}
-                          onClick={() => {
-                            setActionMessageId(null);
-                            setMessageMenuId(null);
-                            void submitReaction(m.id, emoji, Boolean(ownReaction));
-                          }}
-                          className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-full text-base leading-none transition-transform hover:scale-110 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none",
-                            ownReaction && "bg-brand/10",
-                          )}
-                        >
-                          {emoji}
-                        </button>
-                      );
-                    })}
-                    <span aria-hidden className="mx-0.5 h-5 w-px bg-border-strong" />
-                    <button
-                      type="button"
-                      aria-label="Más acciones del mensaje"
-                      title="Más acciones"
-                      aria-expanded={messageMenuId === m.id}
-                      aria-controls={`message-actions-${m.id}`}
-                      onClick={() => {
-                        setActionMessageId(m.id);
-                        setReactionMessageId(null);
-                        setDeleteConfirmMessageId(null);
-                        setDeleteError(null);
-                        setMessageMenuId((current) => current === m.id ? null : m.id);
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-text-2 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
-                    </button>
-                  </div>}
                   {messageMenuId === m.id && (
                     <div
                       id={`message-actions-${m.id}`}
