@@ -170,6 +170,22 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Fecha del mensaje en pendientes — 1.10.111
+
+La fecha y el tiempo de espera de cada fila corresponden al último mensaje
+mostrado. La cola conserva el orden por el pendiente sin respuesta más antiguo.
+Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build app
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Navegación entre imágenes — 1.10.110
 
 La vista ampliada permite cambiar entre las imágenes disponibles del chat con

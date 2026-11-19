@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.111 — Fecha correcta en pendientes de atención
+
+- La hora y el tiempo de espera de cada pendiente corresponden al mensaje mostrado; la cola sigue priorizando la solicitud sin respuesta más antigua.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.110 — Navegación entre imágenes del chat
 
 - La vista ampliada permite pasar por las imágenes disponibles del chat con flechas laterales o las teclas izquierda/derecha; muestra la posición actual y desactiva la flecha al llegar a un extremo.
