@@ -170,6 +170,23 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Navegación entre imágenes — 1.10.110
+
+La vista ampliada permite cambiar entre las imágenes disponibles del chat con
+las flechas laterales o las teclas izquierda/derecha. Muestra el número de
+imagen actual y desactiva la navegación al llegar al primer o último elemento.
+Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/sites/crm
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build app
+docker compose --env-file .env -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Menú de acciones de mensajes — 1.10.109
 
 Al pasar el cursor o enfocar un mensaje, aparecen los tres puntos. Al pulsarlos

@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.109` y agente `2.0.2-strbx-commercial.17`
+**Estado:** reglas implementadas, CRM `1.10.110` y agente `2.0.2-strbx-commercial.17`
 **Última actualización:** 2026-11-18
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.

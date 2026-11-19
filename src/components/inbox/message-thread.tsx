@@ -8,6 +8,8 @@ import {
   AlertTriangle,
   Check,
   CheckCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Download,
   FileText,
@@ -66,10 +68,13 @@ type ContactPayload = {
   phone?: string;
 };
 
+type ImagePreviewImage = { assetId: string; src: string; alt: string };
+type ImagePreview = { images: ImagePreviewImage[]; index: number };
+
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
 function MediaBlock({ media, onImageOpen }: {
   media: MessageMediaDto;
-  onImageOpen: (src: string, alt: string) => void;
+  onImageOpen: (assetId: string, src: string, alt: string) => void;
 }) {
   const [retrying, setRetrying] = useState(false);
   const [recovered, setRecovered] = useState(false);
@@ -166,7 +171,7 @@ function MediaBlock({ media, onImageOpen }: {
     return (
       <button
         type="button"
-        onClick={() => onImageOpen(src, alt)}
+        onClick={() => onImageOpen(media.assetId, src, alt)}
         aria-label={media.kind === "sticker" ? "Ampliar sticker" : "Ampliar imagen"}
         title={media.kind === "sticker" ? "Ver sticker" : "Ver imagen"}
         className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-md p-0 text-left", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
@@ -269,16 +274,37 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [deleteConfirmMessageId, setDeleteConfirmMessageId] = useState<string | null>(null);
   const [deleteBusyMessageId, setDeleteBusyMessageId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
+  const [imagePreview, setImagePreview] = useState<ImagePreview | null>(null);
   const imageCloseButtonRef = useRef<HTMLButtonElement>(null);
   const [actionMessageId, setActionMessageId] = useState<string | null>(null);
   const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
   const visibleMessages = messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m));
+  const imagePreviewOpen = imagePreview !== null;
+  const imagePreviewCurrent = imagePreview?.images[imagePreview.index] ?? null;
   const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
   const firstMessageId = visibleMessages[0]?.id;
   const olderAnchorRef = useRef<{ offset: number; firstId?: string } | null>(null);
+
+  const openImagePreview = (assetId: string, src: string, alt: string) => {
+    const images = visibleMessages.flatMap((message) => {
+      const media = message.media;
+      return media?.kind === "image" && media.fetchStatus === "available"
+        ? [{ assetId: media.assetId, src: `/api/media/${media.assetId}`, alt: media.caption ?? "Imagen" }]
+        : [];
+    });
+    const index = images.findIndex((image) => image.assetId === assetId);
+    setImagePreview(index >= 0 ? { images, index } : { images: [{ assetId, src, alt }], index: 0 });
+  };
+
+  const moveImagePreview = useCallback((direction: -1 | 1) => {
+    setImagePreview((current) => {
+      if (!current) return null;
+      const index = Math.max(0, Math.min(current.images.length - 1, current.index + direction));
+      return index === current.index ? current : { ...current, index };
+    });
+  }, []);
 
   useEffect(() => {
     if (!actionMessageId) return;
@@ -298,17 +324,22 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   }, [actionMessageId]);
 
   useEffect(() => {
-    if (!imagePreview) return;
+    if (!imagePreviewOpen) return;
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      setImagePreview(null);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setImagePreview(null);
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        event.stopPropagation();
+        moveImagePreview(event.key === "ArrowLeft" ? -1 : 1);
+      }
     };
     document.addEventListener("keydown", closeOnEscape, true);
     imageCloseButtonRef.current?.focus();
@@ -317,7 +348,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       document.removeEventListener("keydown", closeOnEscape, true);
       previousFocus?.focus();
     };
-  }, [imagePreview]);
+  }, [imagePreviewOpen, moveImagePreview]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 15_000);
@@ -595,7 +626,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   <span className="block">
                     <MediaBlock
                       media={m.media}
-                      onImageOpen={(src, alt) => setImagePreview({ src, alt })}
+                      onImageOpen={openImagePreview}
                     />
                     {m.media.kind !== "sticker" && m.media.caption && (
                       <span className="mt-1 block whitespace-pre-wrap break-words">
@@ -941,7 +972,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       </button>
     )}
     </div>
-    {imagePreview && typeof document !== "undefined" && createPortal(
+    {imagePreview && imagePreviewCurrent && typeof document !== "undefined" && createPortal(
       <div
         className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-3 sm:p-8"
         onClick={() => setImagePreview(null)}
@@ -965,10 +996,37 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
           >
             <X className="h-6 w-6" strokeWidth={2} />
           </button>
+          {imagePreview.images.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Ver imagen anterior"
+                title="Imagen anterior"
+                disabled={imagePreview.index === 0}
+                onClick={(event) => { event.stopPropagation(); moveImagePreview(-1); }}
+                className="absolute left-0 top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/60 p-2.5 text-white transition-colors hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:left-3 sm:p-3"
+              >
+                <ChevronLeft className="h-6 w-6" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                aria-label="Ver imagen siguiente"
+                title="Imagen siguiente"
+                disabled={imagePreview.index === imagePreview.images.length - 1}
+                onClick={(event) => { event.stopPropagation(); moveImagePreview(1); }}
+                className="absolute right-0 top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/60 p-2.5 text-white transition-colors hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:right-3 sm:p-3"
+              >
+                <ChevronRight className="h-6 w-6" strokeWidth={2} />
+              </button>
+              <span aria-live="polite" className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+                {imagePreview.index + 1} / {imagePreview.images.length}
+              </span>
+            </>
+          )}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={imagePreview.src}
-            alt={imagePreview.alt}
+            src={imagePreviewCurrent.src}
+            alt={imagePreviewCurrent.alt}
             className="max-h-[calc(100dvh-2rem)] max-w-[min(94vw,90rem)] select-none object-contain sm:max-h-[calc(100dvh-4rem)]"
             onClick={(event) => event.stopPropagation()}
           />
