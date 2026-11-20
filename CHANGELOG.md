@@ -3,7 +3,7 @@
 ## 1.10.115 — Medición de recordatorios y texto renovado
 
 - Resultados muestra avisos enviados, respuestas en 7 días y renovaciones asociadas en 30 días, con tasas por plataforma y plazos recientes en seguimiento.
-- El recordatorio usa un saludo más cálido con emojis y una invitación sencilla a renovar.
+- El recordatorio usa el nombre de la plataforma realmente entregada, incluso cuando se aplicó una equivalencia por falta de stock, además de un saludo más cálido con emojis.
 - Sin migración ni cambios al agente; recrear solo `app`.
 
 ## 1.10.114 — Personalización y exportación de conversaciones

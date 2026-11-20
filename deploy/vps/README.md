@@ -172,7 +172,7 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ### Medición de recordatorios y texto renovado — 1.10.115
 
-En **Resultados** se ven los avisos enviados, las respuestas recibidas dentro de 7 días y las nuevas órdenes de la misma plataforma/chat dentro de 30 días, con tasas y gráficas por plataforma. Las tasas solo usan avisos cuyo plazo ya terminó; los recientes quedan en seguimiento. El mensaje automático de vencimiento tiene un saludo más cálido. Sin migración ni cambios al agente; recrear solo `app`:
+En **Resultados** se ven los avisos enviados, las respuestas recibidas dentro de 7 días y las nuevas órdenes de la misma plataforma/chat dentro de 30 días, con tasas y gráficas por plataforma. Las tasas solo usan avisos cuyo plazo ya terminó; los recientes quedan en seguimiento. El recordatorio usa el nombre de la plataforma realmente entregada, también cuando se aplica una equivalencia por falta de stock, y tiene un saludo más cálido. Sin migración ni cambios al agente; recrear solo `app`:
 
 ```bash
 cd /opt/strbx/releases/strbx-crm-v1.10.115
