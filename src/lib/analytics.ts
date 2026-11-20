@@ -179,6 +179,36 @@ export type SalesBlockDto = {
   empty: boolean;
 };
 
+export type ReminderOutcomeDto = {
+  /** Avisos con respuesta/renovación observada dentro de su ventana. */
+  count: number;
+  /** Éxitos entre avisos con ventana completa. */
+  successes: number;
+  /** Avisos cuya ventana de medición ya terminó. */
+  evaluated: number;
+  /** Avisos recientes que aún están dentro de la ventana. */
+  pending: number;
+  /** Éxitos sobre avisos evaluados, sin penalizar cohortes recientes. */
+  rate: RateDto;
+};
+
+export type ReminderPlatformDto = {
+  key: string;
+  label: string;
+  sent: number;
+  response: ReminderOutcomeDto;
+  renewal: ReminderOutcomeDto;
+};
+
+export type ReminderAnalyticsBlockDto = {
+  period: PeriodDto;
+  sent: number;
+  response: ReminderOutcomeDto;
+  renewal: ReminderOutcomeDto;
+  platforms: ReminderPlatformDto[];
+  empty: boolean;
+};
+
 /* ── Origen y anuncios (solo conteos) ───────────────────────────── */
 
 export type SourceKey = SourceValue | "desconocida";

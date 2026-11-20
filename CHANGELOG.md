@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.115 — Medición de recordatorios y texto renovado
+
+- Resultados muestra avisos enviados, respuestas en 7 días y renovaciones asociadas en 30 días, con tasas por plataforma y plazos recientes en seguimiento.
+- El recordatorio usa un saludo más cálido con emojis y una invitación sencilla a renovar.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.114 — Personalización y exportación de conversaciones
 
 - La Bandeja permite elegir entre seis temas de color y guardar un fondo personalizado por conversación en el navegador actual.

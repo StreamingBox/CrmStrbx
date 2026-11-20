@@ -170,6 +170,18 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Medición de recordatorios y texto renovado — 1.10.115
+
+En **Resultados** se ven los avisos enviados, las respuestas recibidas dentro de 7 días y las nuevas órdenes de la misma plataforma/chat dentro de 30 días, con tasas y gráficas por plataforma. Las tasas solo usan avisos cuyo plazo ya terminó; los recientes quedan en seguimiento. El mensaje automático de vencimiento tiene un saludo más cálido. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.115
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml ps app
+```
+
 ### Personalización y exportación de conversaciones — 1.10.114
 
 Recrear solo `app`. En el menú **Más acciones** de cada chat, la Bandeja permite elegir uno de seis temas y subir un fondo JPG, PNG o WEBP de hasta 5 MB. La preferencia queda en el navegador donde se eligió. **Exportar conversación (.txt)** descarga todo el historial disponible; identifica adjuntos por tipo y nombre, pero no incluye los binarios. Sin migración ni cambios al agente.

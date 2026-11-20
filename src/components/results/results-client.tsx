@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import type {
   AdsBlockDto,
   BotBlockDto,
+  ReminderAnalyticsBlockDto,
   SalesBlockDto,
 } from "@/lib/analytics";
 import { AdsSection } from "./ads-section";
 import { BotSection } from "./bot-section";
 import { defaultRange, RangePicker, type Range } from "./range-picker";
+import { RemindersSection } from "./reminders-section";
 import { SalesSection } from "./sales-section";
 
 type Block<T> = { data: T | null; loading: boolean; error: string | null };
@@ -74,6 +76,7 @@ export function ResultsClient({
   const [sales, setSales] = useState<Block<SalesBlockDto>>(inicial);
   const [ads, setAds] = useState<Block<AdsBlockDto>>(inicial);
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
+  const [reminders, setReminders] = useState<Block<ReminderAnalyticsBlockDto>>(inicial);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -81,6 +84,7 @@ export function ResultsClient({
     void cargar(`/api/analytics/sales?${q}`, setSales, ctl.signal);
     void cargar(`/api/analytics/ads?${q}`, setAds, ctl.signal);
     void cargar(`/api/analytics/bot?${q}`, setBot, ctl.signal);
+    void cargar(`/api/analytics/reminders?${q}`, setReminders, ctl.signal);
     return () => ctl.abort();
   }, [range]);
 
@@ -98,6 +102,7 @@ export function ResultsClient({
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
         <SalesSection {...sales} currency={currency} />
+        <RemindersSection {...reminders} />
         <AdsSection {...ads} />
         <BotSection {...bot} agenda={agenda} />
       </div>
