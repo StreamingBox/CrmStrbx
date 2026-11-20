@@ -125,6 +125,7 @@ guard = '''    from app.commercial_guard import procedural_only_reply
         and profile.permite("codigos")
         and re.fullmatch(r"\\s*c[oó]digo[.!¡¿?]*\\s*", latest_inbound, re.IGNORECASE)
     )
+    stock_blocks = []
     if code_requested:
         try:
             result = await ctx.crm.request_netflix_code(str(crm_conv_id))
@@ -138,11 +139,14 @@ guard = '''    from app.commercial_guard import procedural_only_reply
             logger.warning("El CRM no pudo entregar el código Netflix; queda para atención humana")
             policy_reply = (None, True)
     else:
-        policy_reply = procedural_only_reply(profile, policy_text, image_uris, conv.greeted, policy_history)
+        policy_reply = procedural_only_reply(profile, policy_text, image_uris, conv.greeted, policy_history, stock_blocks)
     if policy_reply is not None:
         final_text, must_handoff = policy_reply
         try:
-            await ctx.crm.record_decision(str(crm_conv_id), "policy_handoff" if must_handoff else "policy_reply" if final_text else "policy_silent")
+            action = "policy_handoff" if must_handoff else "policy_reply" if final_text else "policy_silent"
+            if must_handoff and stock_blocks:
+                action = "stock_unconfirmed"
+            await ctx.crm.record_decision(str(crm_conv_id), action)
         except Exception:
             logger.warning("No se pudo registrar la decisión comercial")
         if final_text is None and not must_handoff:

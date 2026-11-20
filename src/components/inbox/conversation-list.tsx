@@ -127,8 +127,8 @@ export function ConversationList({
   onRetry,
   onWhatsappSyncFinished,
   onSeeded,
-  soundReady,
-  onActivateSound,
+  soundEnabled,
+  onToggleSound,
   canDelete,
   onContextAction,
   onRequestDelete,
@@ -143,8 +143,8 @@ export function ConversationList({
   onRetry: () => void;
   onWhatsappSyncFinished: () => void;
   onSeeded: () => void;
-  soundReady: boolean;
-  onActivateSound: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   canDelete: boolean;
   onContextAction: (id: string, action: ConversationMenuAction) => Promise<string | null>;
   onRequestDelete: (conversation: ConversationDto) => void;
@@ -581,18 +581,19 @@ export function ConversationList({
             </button>
             <button
               type="button"
-              onClick={onActivateSound}
-              aria-label={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
-              title={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              onClick={onToggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? "Silenciar notificaciones de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              title={soundEnabled ? "Silenciar notificaciones de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
               className={cn(
                 "rounded-full border p-1.5 transition-colors",
                 FOCO_SEPARADO,
-                soundReady
+                soundEnabled
                   ? "border-success-soft text-success-text hover:bg-success-tint"
                   : "border-border-strong text-text-3 hover:bg-accent hover:text-foreground"
               )}
             >
-              {soundReady ? (
+              {soundEnabled ? (
                 <BellRing className="h-4 w-4" strokeWidth={1.8} />
               ) : (
                 <Bell className="h-4 w-4" strokeWidth={1.8} />

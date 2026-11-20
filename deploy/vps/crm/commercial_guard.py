@@ -618,7 +618,7 @@ def _learned_reply(profile, text: str):
     return None
 
 
-def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None):
+def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
     """Devuelve (texto, handoff) en el piloto; None deja el flujo normal.
 
     La guía procedimental sola no autoriza respuestas abiertas. Las ramas
@@ -686,8 +686,21 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     relevant = platforms or ([clarification[0]] if clarification else list(_last_quoted_platforms(profile, history)))
     requested_days = _requested_days(text)
     prices = _prices(profile)
+
+    def record_stock_blocks(keys):
+        if stock_blocks is None:
+            return
+        rows = catalog_entries(getattr(profile, "platform_prices", []))
+        potential = validated_prices([{**row, "stockAvailable": True} for row in rows])
+        stock_blocks.extend(
+            key for key in keys if key in potential and key not in prices
+            and (not requested_days or potential[key]["durationDays"] in requested_days)
+        )
+
     if requested_days and (len(requested_days) != 1 or not relevant or any(
             key not in prices or prices[key]["durationDays"] not in requested_days for key in relevant)):
+        if len(requested_days) == 1:
+            record_stock_blocks(relevant)
         return (None, True)
     remaining_request = _remaining_request(text, profile)
     if DISNEY_PREMIUM_REQUEST.search(normalized_text):
@@ -705,10 +718,14 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         if len(relevant) != 1 or _unknown_combo_part(text, profile):
             return (None, True)
         reply = _find_reply(profile, relevant[0])
+        if reply is None:
+            record_stock_blocks(relevant)
         return (reply, reply is None)
     if clarification and re.fullmatch(r"(?:si )?(?:quiero )?(?:las )?(?:cuentas )?independientes(?: por favor| porfa)?", normalized_text):
         key, amount = clarification
         reply = _quantity_reply(profile, key, amount)
+        if reply is None:
+            record_stock_blocks([key])
         return (reply, reply is None)
     if quantity:
         amounts = {_number(match.group(1)) for match in quantity}
@@ -735,11 +752,15 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
                         return (reply, reply is None)
                     return (None, False)
                 reply = _quantity_reply(profile, key, amount)
+                if reply is None:
+                    record_stock_blocks([key])
                 return (reply, reply is None)
             if previous_quantity and previous_quantity[0] == key:
                 if _unknown_combo_part(text, profile):
                     return (None, True)
                 reply = _find_reply(profile, key)
+                if reply is None:
+                    record_stock_blocks([key])
                 return (reply, reply is None)
     if clarification and not platforms:
         return (None, True)  # Un «sí» no distingue cuentas frente a dispositivos.
@@ -788,6 +809,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         if len(platforms) > 1:
             reply = _combo_reply(profile, platforms)
             if reply is None:
+                record_stock_blocks(platforms)
                 return (None, True)
             if _last_quoted_platforms(profile, history) == set(platforms):
                 return (None, False)
@@ -800,6 +822,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (None, False)
         replies = [(key, _find_reply(profile, key)) for key in requested]
         if any(reply is None for _, reply in replies):
+            record_stock_blocks(requested)
             return (None, True)
         if len(platforms) == 1:
             return (replies[0][1], False)

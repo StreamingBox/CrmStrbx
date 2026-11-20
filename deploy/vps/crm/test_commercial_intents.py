@@ -55,8 +55,7 @@ class CommercialIntentsTest(unittest.TestCase):
         for text in ["Netflix por tres meses", "Spotify trimestral", "Netflix y Prime por 90 días", "Netflix por 3meses", "Netflix semanal", "Netflix por medio mes"]:
             reply, handoff = self.ask(text)
             self.assertTrue(handoff)
-            self.assertIn("confirmar la tarifa", reply)
-            self.assertNotIn("$", reply)
+            self.assertIsNone(reply)
         self.assertEqual(self.ask("Netflix mensual"), ("Netflix: $15.000 COP por 30 días.", False))
 
     def test_product_details_are_not_answered_with_a_price(self):

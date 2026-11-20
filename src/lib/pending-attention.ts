@@ -1,8 +1,11 @@
+import type { RenewalOrder } from "@/lib/renewal-intent";
+
 export type PendingAttentionItem = {
   conversationId: string; name: string; line: string | null; receivedAt: string;
-  latestInboundMessageId: string; reason: "codigo" | "soporte" | "venta"; preview: string; afterAway: boolean;
+  latestInboundMessageId: string; reason: "codigo" | "soporte" | "renovacion" | "venta"; preview: string; afterAway: boolean;
   unreadCount: number; reopenedAfterReview: boolean;
   automationReason?: string | null;
+  renewalOrder?: RenewalOrder | null;
 };
 export function isClosingAcknowledgement(text: string | null): boolean {
   const value = (text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()

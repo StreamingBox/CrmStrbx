@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.112 — Seguimiento de códigos, renovaciones y notificaciones
+
+- Administración puede enviar una guía que autoriza al CRM a buscar un solo código temporal de Netflix en el mismo chat durante 30 minutos.
+- Pendientes distingue renovaciones, soporte, pausas y cotizaciones detenidas por stock sin confirmar. Las renovaciones muestran los datos del pedido anterior cuando se identifica uno.
+- El botón de notificaciones de la bandeja activa o silencia el sonido, detiene el tono actual y recuerda la preferencia en ese navegador.
+- Requiere actualizar `app` y `agent`. Sin migración.
+
 ## 1.10.111 — Fecha correcta en pendientes de atención
 
 - La hora y el tiempo de espera de cada pendiente corresponden al mensaje mostrado; la cola sigue priorizando la solicitud sin respuesta más antigua.

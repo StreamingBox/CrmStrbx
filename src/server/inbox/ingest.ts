@@ -30,6 +30,7 @@ import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
 import { auditAutomation } from "@/server/dispatch/audit";
 import { handleAwayInbound } from "@/server/away/service";
+import { handleGuidedNetflixCode, isNetflixCodeKeyword } from "@/server/streaming-box-codes/delivery";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
 import {
@@ -829,6 +830,7 @@ export async function ingestInboundMessage(input: {
         organizationId,
         conversationId: conversation.id,
         inboundText: input.text,
+        messageId: message.id,
       });
     } catch (error) {
       console.error(
@@ -891,6 +893,8 @@ export async function ingestInboundMessage(input: {
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
   if (await handleAwayInbound({ organizationId, conversationId: conversation.id,
     messageId: message.id, historicalSync: input.historicalSync })) return;
+  if (input.whatsappWebAccountId && !input.historicalSync && !contact.isGroup && !contact.isSystem && message.type === "text"
+    && isNetflixCodeKeyword(message.text) && await handleGuidedNetflixCode(organizationId, conversation.id, message.id)) return;
   const greeted = supportRequest
     ? false
     : await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,

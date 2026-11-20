@@ -170,6 +170,11 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Seguimiento de códigos, renovaciones y notificaciones — 1.10.112
+
+Actualizar `app` y `agent` con la configuración de Compose de la VPS. Desplegar el CRM primero para que pueda registrar el nuevo motivo de inventario del agente. La autorización de Netflix se ofrece en **Códigos → Netflix** para chats individuales de WhatsApp Web con una única suscripción vigente. Usa la conexión de automatización de códigos ya configurada. Sin migración.
+El botón de notificaciones de la bandeja activa o silencia el sonido y conserva la preferencia en el navegador.
+
 ### Fecha del mensaje en pendientes — 1.10.111
 
 La fecha y el tiempo de espera de cada fila corresponden al último mensaje

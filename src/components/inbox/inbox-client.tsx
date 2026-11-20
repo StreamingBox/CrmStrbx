@@ -164,8 +164,15 @@ export function InboxClient({
   const escapePressedAtRef = useRef<number | null>(null);
   const messageRequestRef = useRef<AbortController | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const [soundReady, setSoundReady] = useState(false);
+  const soundOscillatorsRef = useRef(new Set<OscillatorNode>());
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(true);
   useEffect(() => () => messageRequestRef.current?.abort(), []);
+  useEffect(() => {
+    const enabled = localStorage.getItem("vocero.inboxSoundEnabled") !== "false";
+    soundEnabledRef.current = enabled;
+    setSoundEnabled(enabled);
+  }, []);
   useEffect(() => {
     const unlockAudio = () => {
       const AudioContextConstructor = window.AudioContext;
@@ -175,7 +182,6 @@ export function InboxClient({
       if (context.state === "running") return;
       void context.resume().then(() => {
         if (context.state === "running") {
-          setSoundReady(true);
           window.removeEventListener("pointerdown", unlockAudio);
           window.removeEventListener("keydown", unlockAudio);
         }
@@ -191,6 +197,7 @@ export function InboxClient({
     };
   }, []);
   const playIncomingChatSound = useCallback(() => {
+    if (!soundEnabledRef.current) return;
     const context = audioContextRef.current;
     if (!context || context.state !== "running") return;
     for (const [frequency, offset] of [[880, 0], [1174, 0.14]] as const) {
@@ -204,24 +211,30 @@ export function InboxClient({
       volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
       oscillator.connect(volume);
       volume.connect(context.destination);
+      soundOscillatorsRef.current.add(oscillator);
+      oscillator.onended = () => soundOscillatorsRef.current.delete(oscillator);
       oscillator.start(start);
       oscillator.stop(start + 0.13);
     }
   }, []);
-  const activateSound = useCallback(async () => {
+  const toggleSound = useCallback(async () => {
+    if (soundEnabledRef.current) {
+      soundEnabledRef.current = false;
+      setSoundEnabled(false);
+      localStorage.setItem("vocero.inboxSoundEnabled", "false");
+      for (const oscillator of soundOscillatorsRef.current) oscillator.stop();
+      soundOscillatorsRef.current.clear();
+      return;
+    }
+    soundEnabledRef.current = true;
+    setSoundEnabled(true);
+    localStorage.setItem("vocero.inboxSoundEnabled", "true");
     const AudioContextConstructor = window.AudioContext;
     if (!AudioContextConstructor) return;
     const context = audioContextRef.current ?? new AudioContextConstructor();
     audioContextRef.current = context;
-    try {
-      await context.resume();
-      if (context.state === "running") {
-        setSoundReady(true);
-        playIncomingChatSound();
-      }
-    } catch {
-      setSoundReady(false);
-    }
+    await context.resume().catch(() => {});
+    if (context.state === "running") playIncomingChatSound();
   }, [playIncomingChatSound]);
   const lastFetchRef = useRef<string | null>(null);
   const conversationRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -841,8 +854,8 @@ export function InboxClient({
             }
           }}
           onSeeded={() => void refetchConversations()}
-          soundReady={soundReady}
-          onActivateSound={() => void activateSound()}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => void toggleSound()}
           canDelete={canDelete}
           onContextAction={contextAction}
           onRequestDelete={setDeleteTarget}
@@ -1194,6 +1207,7 @@ export function InboxClient({
                 embedded
                 initialSubscriptionId={supportCodesTarget.subscriptionId}
                 conversationId={supportCodesTarget.conversation.id}
+                canAuthorizeNetflixGuide={canDelete && Boolean(supportCodesTarget.conversation.whatsappAccount)}
                 onRequestBusyChange={setSupportCodeBusy}
                 onCodeSent={() => {
                   const conversationId = supportCodesTarget.conversation.id;

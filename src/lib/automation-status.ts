@@ -1,4 +1,10 @@
 export const AUTOMATION_REASON_LABELS: Record<string, string> = {
+  account_support: "Soporte de cuenta",
+  renewal_request: "Solicitud de renovación",
+  stock_unconfirmed: "Stock sin confirmar",
+  netflix_guide: "Guía de Netflix autorizada para este chat",
+  netflix_guide_used: "Autorización de la guía de Netflix utilizada",
+  netflix_code_review: "Código de Netflix requiere revisión",
   policy_silent: "El turno se evaluó sin emitir otra respuesta (espera o repetición)",
   policy_reply: "El agente seleccionó una respuesta aprobada",
   policy_handoff: "La regla requiere atención humana",

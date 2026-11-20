@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { auditAutomation, automationToken } from "@/server/dispatch/audit";
-const input = z.object({ conversationId: z.string().min(1).max(191), action: z.enum(["policy_silent", "policy_reply", "policy_handoff"]), contextToken: z.string().max(120).optional() }).strict();
+const input = z.object({ conversationId: z.string().min(1).max(191), action: z.enum(["policy_silent", "policy_reply", "policy_handoff", "stock_unconfirmed"]), contextToken: z.string().max(120).optional() }).strict();
 export async function POST(request: Request) {
   const denied = requireBotKey(request); if (denied) return denied;
   const org = await resolveInstanceOrg(); if (!org) return apiError(409, "no_org", "Sin organización");

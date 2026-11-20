@@ -525,6 +525,8 @@ export async function sendText(input: {
   /** Permiso interno exclusivo del aviso de ausencia para la activación vigente. */
   awayActivationId?: string;
   contextToken?: string;
+  /** Revalida una guía de Netflix ya consumida justo antes de enviar el código. */
+  netflixGuideDelivery?: () => Promise<boolean>;
   actorId?: string;
 }): Promise<SendResult> {
   const target = await prepareSend(
@@ -609,8 +611,10 @@ export async function sendText(input: {
     }
   }
   if (input.aiGenerated && !input.awayActivationId) {
-    const state = await automationState(input.organizationId, input.conversationId);
-    if (state?.reason || (input.contextToken && input.contextToken !== await automationToken(input.organizationId, input.conversationId))) {
+    const allowed = input.netflixGuideDelivery
+      ? Boolean(input.contextToken) && await input.netflixGuideDelivery()
+      : !(await automationState(input.organizationId, input.conversationId))?.reason;
+    if (!allowed || (input.contextToken && input.contextToken !== await automationToken(input.organizationId, input.conversationId))) {
       await auditAutomation(input.organizationId, "stale_turn", input.conversationId);
       throw new SendError("message_limit", "El turno cambió o un humano tomó el control; se descartó la respuesta anterior.");
     }

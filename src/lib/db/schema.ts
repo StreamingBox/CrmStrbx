@@ -534,6 +534,7 @@ export const conversation = mysqlTable(
         "hostilidad",
         "manual_reply",
         "soporte",
+        "renovacion",
       ],
     }),
     /** Último mensaje entrante que el operador marcó atendido en la cola. */

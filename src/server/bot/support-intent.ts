@@ -1,9 +1,11 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { publish } from "@/server/events/bus";
+import { auditAutomation } from "@/server/dispatch/audit";
+import { esRenovacionCuenta } from "@/lib/renewal-intent";
 
 /** Mensajes sobre una cuenta existente deben pasar a soporte antes de responder. */
-export function esSolicitudSoporteCuenta(text: string | null | undefined): boolean {
+function esProblemaDeCuenta(text: string | null | undefined): boolean {
   if (!text?.trim()) return false;
 
   const normalized = text
@@ -41,10 +43,6 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
     /\b(?:netflix|disney\+?|prime(?: video)?|amazon(?: prime)?|hbo(?: max)?|max|spotify|youtube|crunchyroll|paramount\+?|apple tv|directv|iptv)\b/.test(
       normalized
     );
-  const renewal = /\b(?:reactivar|reactivacion|renovar|renovacion|activar de nuevo)\b/.test(normalized);
-  const newPurchase = /\b(?:quiero|quisiera|deseo|necesito)\s+(?:comprar|adquirir|otra cuenta|otra pantalla)\b/.test(normalized);
-  if (renewal && platform && !newPurchase) return true;
-
   // Clientes que explican que ya compraron o tienen una cuenta con nosotros
   // pueden reportar el problema en otra frase del mismo mensaje («ya tengo
   // Netflix con ustedes, pero se bloqueó»). En ese contexto, palabras como
@@ -58,11 +56,21 @@ export function esSolicitudSoporteCuenta(text: string | null | undefined): boole
   return ((technicalIssue || /\bdesactivad[oa]\b/.test(normalized)) && platform) || (technicalIssue && existingCustomer);
 }
 
+export function motivoAtencionCuenta(text: string | null | undefined) {
+  if (esProblemaDeCuenta(text)) return "soporte" as const;
+  return esRenovacionCuenta(text) ? "renovacion" as const : null;
+}
+
+export function esSolicitudSoporteCuenta(text: string | null | undefined): boolean {
+  return Boolean(motivoAtencionCuenta(text));
+}
+
 /** Pausa con motivo soporte; también se usa al enviar como protección de carrera. */
 export async function pausarPorSoporteDeCuenta(input: {
   organizationId: string;
   conversationId: string;
   inboundText?: string | null;
+  messageId?: string;
 }): Promise<boolean> {
   let inboundText = input.inboundText;
   if (inboundText === undefined) {
@@ -82,7 +90,8 @@ export async function pausarPorSoporteDeCuenta(input: {
     inboundText = latestInbound[0]?.text;
   }
 
-  if (!esSolicitudSoporteCuenta(inboundText)) return false;
+  const reason = motivoAtencionCuenta(inboundText);
+  if (!reason) return false;
 
   const now = new Date();
   const [result] = await getDb()
@@ -90,7 +99,7 @@ export async function pausarPorSoporteDeCuenta(input: {
     .set({
       aiEnabled: false,
       handoffAt: now,
-      handoffReason: "soporte",
+      handoffReason: reason,
       updatedAt: now,
     })
     .where(
@@ -102,6 +111,9 @@ export async function pausarPorSoporteDeCuenta(input: {
       )
     );
 
+  if (result.affectedRows === 1 || input.messageId) {
+    await auditAutomation(input.organizationId, reason === "renovacion" ? "renewal_request" : "account_support", input.conversationId, undefined, input.messageId);
+  }
   if (result.affectedRows === 1) {
     publish(input.organizationId, {
       type: "conversation.updated",

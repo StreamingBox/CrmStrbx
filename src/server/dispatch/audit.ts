@@ -33,7 +33,7 @@ export async function takeHumanControl(organizationId: string, conversationId: s
   publish(organizationId, { type: "conversation.updated", data: { conversation: { id: conversationId } } });
 }
 
-export async function automationState(organizationId: string, conversationId: string) {
+export async function automationState(organizationId: string, conversationId: string, options?: { netflixGuide: boolean }) {
   const [row] = await getDb().select({ conversation: schema.conversation, contact: schema.contact }).from(schema.conversation)
     .innerJoin(schema.contact, and(eq(schema.contact.id, schema.conversation.contactId), eq(schema.contact.organizationId, organizationId)))
     .where(and(eq(schema.conversation.organizationId, organizationId), eq(schema.conversation.id, conversationId))).limit(1);
@@ -43,8 +43,8 @@ export async function automationState(organizationId: string, conversationId: st
   if (ct.isGroup || c.isTest) reason = "group";
   else if (ct.isSystem || ct.isReseller || ct.excludeFromGoogleSync || ct.aiPaused) reason = "excluded";
   else if (isWhatsappWebAutomationPaused(c.whatsappWebAccountId)) reason = "line_paused";
-  else if (c.handoffAt) reason = "handoff";
-  else if (!c.aiEnabled) reason = "chat_paused";
+  else if (c.handoffAt && !options?.netflixGuide) reason = "handoff";
+  else if (!c.aiEnabled && !options?.netflixGuide) reason = "chat_paused";
   if (!reason) {
     const [profile] = await getDb().select({ enabled: schema.agentProfile.enabled }).from(schema.agentProfile).where(eq(schema.agentProfile.organizationId, organizationId)).limit(1);
     const away = await getAwaySettings(organizationId);
