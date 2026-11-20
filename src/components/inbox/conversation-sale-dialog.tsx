@@ -387,8 +387,7 @@ export function ConversationSaleDialog({
             subscriptionId: result.subscriptionId,
             accountId: singleCartLine.account.id,
             platformPriceId: singleCartLine.price.id,
-            deliveredPlatformName:
-              result.deliveredPlatformName ?? singleCartLine.account.platform_name,
+            purchasedPlatformName: singleCartLine.platform.name,
           }]
         : [];
     const items = soldItems.map((sold, index): SaleRegistrationPayload["items"][number] | null => {
@@ -400,8 +399,7 @@ export function ConversationSaleDialog({
         subscriptionId: sold.subscriptionId,
         accountId: sold.accountId,
         platformPriceId: sold.platformPriceId,
-        platformName:
-          sold.deliveredPlatformName || cartLine.account.platform_name || cartLine.platform.name,
+        platformName: sold.purchasedPlatformName || cartLine.platform.name,
         durationDays: cartLine.price.days,
       };
     });

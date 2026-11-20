@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.117 — Producto correcto en recordatorios de equivalencias
+
+- Los recordatorios muestran el producto que se vendió, aunque se haya entregado una cuenta equivalente de otra duración.
+- La fecha de vencimiento conserva los días del plan cobrado.
+- Sin migración de base de datos.
+
 ## 1.10.116 — Limpieza de dependencias
 
 - Retira `@dnd-kit/sortable`, que no se utilizaba; el kanban conserva `@dnd-kit/core`.

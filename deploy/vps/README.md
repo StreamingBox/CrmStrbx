@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Nombre del producto en recordatorios de equivalencias — 1.10.117
+
+Los recordatorios usan el producto comprado y los días del plan cobrado; una cuenta equivalente entregada por falta de stock no cambia el texto ni la fecha. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.117
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Limpieza de dependencias — 1.10.116
 
 Se retiró `@dnd-kit/sortable`, que no tenía referencias en código; `@dnd-kit/core` sigue instalado para el kanban. Chromium queda en la imagen final para evitar descargarlo en cada arranque. No hay migración ni cambios de comportamiento; recrear solo `app`:
