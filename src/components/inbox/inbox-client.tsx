@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronUp, Headset, KeyRound, MoreHorizontal, PanelRight, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, Download, Headset, KeyRound, MoreHorizontal, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -19,11 +19,13 @@ import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
 import { ConversationSaleDialog } from "./conversation-sale-dialog";
+import { ChatAppearanceMenu } from "./chat-appearance-menu";
 import { ConversationSyncButton } from "./conversation-sync-button";
 import { StreamingBoxCodesClient } from "@/components/sales/streaming-box-codes-client";
 import { StreamingBoxSupportClient } from "@/components/sales/streaming-box-support-client";
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 import { createCoalescedRefresh, mergeConversationUpdates } from "@/lib/inbox-refresh";
+import { loadChatTheme, loadChatWallpaper, type ChatThemeId } from "@/lib/chat-appearance";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -92,6 +94,13 @@ export function InboxClient({
   );
   const [conversationLoadError, setConversationLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chatAppearance, setChatAppearance] = useState<{
+    conversationId: string | null;
+    theme: ChatThemeId;
+    wallpaperUrl: string | null;
+  }>({ conversationId: null, theme: "classic", wallpaperUrl: null });
+  const wallpaperUrlRef = useRef<string | null>(null);
+  const wallpaperLoadTokenRef = useRef(0);
   const draftsByConversationRef = useRef(new Map<string, string>());
   const [replyToMessage, setReplyToMessage] = useState<MessageDto | null>(null);
   const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null);
@@ -125,6 +134,52 @@ export function InboxClient({
   // Se incrementa con cada evento SSE que puede cambiar la etapa/lead o el
   // estado del agente: el panel de detalles lo observa y refetch en vivo.
   const [detailRev, setDetailRev] = useState(0);
+
+  useEffect(() => {
+    const conversationId = selectedId;
+    const loadToken = ++wallpaperLoadTokenRef.current;
+    setChatAppearance({
+      conversationId,
+      theme: conversationId ? loadChatTheme(conversationId) : "classic",
+      wallpaperUrl: null,
+    });
+    if (!conversationId) return;
+    let active = true;
+    void loadChatWallpaper(conversationId).then((image) => {
+      if (!active || loadToken !== wallpaperLoadTokenRef.current || !image) return;
+      const url = URL.createObjectURL(image);
+      wallpaperUrlRef.current = url;
+      setChatAppearance((current) => current.conversationId === conversationId
+        ? { ...current, wallpaperUrl: url }
+        : current);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      wallpaperLoadTokenRef.current += 1;
+      if (wallpaperUrlRef.current) URL.revokeObjectURL(wallpaperUrlRef.current);
+      wallpaperUrlRef.current = null;
+    };
+  }, [selectedId]);
+
+  const updateChatTheme = useCallback((theme: ChatThemeId) => {
+    setChatAppearance((current) => ({
+      conversationId: selectedId,
+      theme,
+      wallpaperUrl: current.conversationId === selectedId ? current.wallpaperUrl : null,
+    }));
+  }, [selectedId]);
+
+  const updateChatWallpaper = useCallback((image: Blob | null) => {
+    wallpaperLoadTokenRef.current += 1;
+    if (wallpaperUrlRef.current) URL.revokeObjectURL(wallpaperUrlRef.current);
+    const wallpaperUrl = image ? URL.createObjectURL(image) : null;
+    wallpaperUrlRef.current = wallpaperUrl;
+    setChatAppearance((current) => ({
+      conversationId: selectedId,
+      theme: current.conversationId === selectedId ? current.theme : selectedId ? loadChatTheme(selectedId) : "classic",
+      wallpaperUrl,
+    }));
+  }, [selectedId]);
 
   useEffect(() => {
     if (supportCodeCloseAt === null) return;
@@ -989,13 +1044,29 @@ export function InboxClient({
                   <span className="hidden 2xl:inline">Códigos de acceso</span>
                 </Button>
               )}
-              {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && (
-                <details className="relative shrink-0 sm:hidden">
-                  <summary aria-label="Más herramientas de la conversación" title="Más herramientas"
+              <details className="relative shrink-0">
+                  <summary aria-label="Más acciones de la conversación" title="Más acciones"
                     className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-border-strong text-text-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                     <MoreHorizontal className="h-5 w-5" aria-hidden />
                   </summary>
-                  <div className="absolute right-0 top-full z-[60] mt-1 min-w-52 rounded-lg border border-border-strong bg-popover p-1.5 text-popover-foreground shadow-pop">
+                  <div className="absolute right-0 top-full z-[60] mt-1 w-[min(18rem,calc(100vw-1rem))] overflow-hidden rounded-lg border border-border-strong bg-popover text-popover-foreground shadow-pop">
+                    <ChatAppearanceMenu
+                      key={selected.id}
+                      conversationId={selected.id}
+                      theme={chatAppearance.conversationId === selected.id ? chatAppearance.theme : "classic"}
+                      wallpaperUrl={chatAppearance.conversationId === selected.id ? chatAppearance.wallpaperUrl : null}
+                      onThemeChange={updateChatTheme}
+                      onWallpaperChange={updateChatWallpaper}
+                    />
+                    <a
+                      href={`/api/conversations/${encodeURIComponent(selected.id)}/export`}
+                      className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Download className="h-4 w-4" aria-hidden /> Exportar conversación (.txt)
+                    </a>
+                    {canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup && <>
+                    <div className="my-1 border-t border-border sm:hidden" />
+                    <div className="sm:hidden">
                     <button type="button" disabled={supportBusy}
                       onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void openConversationSupport(selected, "support"); }}
                       className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
@@ -1006,9 +1077,10 @@ export function InboxClient({
                       className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                       <KeyRound className="h-4 w-4" aria-hidden /> Códigos de acceso
                     </button>
+                    </div>
+                    </>}
                   </div>
-                </details>
-              )}
+              </details>
               <button
                 type="button"
                 onClick={() => togglePanel(!panelOpen)}
@@ -1023,6 +1095,8 @@ export function InboxClient({
             <MessageThread
               key={selected.id}
               conversationId={selected.id}
+              chatTheme={chatAppearance.conversationId === selected.id ? chatAppearance.theme : "classic"}
+              wallpaperUrl={chatAppearance.conversationId === selected.id ? chatAppearance.wallpaperUrl : null}
               reactionsEnabled={selected.channel === "whatsapp" && Boolean(selected.whatsappAccount)}
               isGroup={selected.contact.isGroup}
               messages={thread}

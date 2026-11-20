@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.114 — Personalización y exportación de conversaciones
+
+- La Bandeja permite elegir entre seis temas de color y guardar un fondo personalizado por conversación en el navegador actual.
+- Se puede exportar todo el historial de un chat como TXT; los adjuntos se identifican por tipo y nombre, sin incrustar sus archivos.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.113 — Código temporal desde la guía existente
 
 - Ya no se envía una guía simplificada aparte. Al mandar desde el CRM los pasos completos de Netflix que usa el negocio, el código queda autorizado por 30 minutos en ese chat.

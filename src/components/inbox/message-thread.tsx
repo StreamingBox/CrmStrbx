@@ -39,6 +39,8 @@ import {
 } from "@/lib/whatsapp-message-actions";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
+import { chatThemeVariables, type ChatThemeId } from "@/lib/chat-appearance";
+import type { CSSProperties } from "react";
 
 const reactionOptions = Array.isArray(WHATSAPP_REACTION_OPTIONS)
   ? WHATSAPP_REACTION_OPTIONS
@@ -238,7 +240,7 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, hasNewer = false, loadingNewer = false, onLoadLater, focusMessageId, onFocusMessageHandled, onLoadQuoted }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, hasNewer = false, loadingNewer = false, onLoadLater, focusMessageId, onFocusMessageHandled, onLoadQuoted, chatTheme = "classic", wallpaperUrl = null }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
@@ -259,6 +261,8 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   focusMessageId?: string | null;
   onFocusMessageHandled?: (messageId: string) => void;
   onLoadQuoted?: () => Promise<void>;
+  chatTheme?: ChatThemeId;
+  wallpaperUrl?: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -516,6 +520,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       aria-label="Mensajes de la conversación"
       aria-busy={loading}
       data-conversation-id={conversationId}
+      data-custom-wallpaper={wallpaperUrl ? "true" : undefined}
+      style={{
+        ...chatThemeVariables(chatTheme),
+        ...(wallpaperUrl ? { "--custom-chat-wallpaper": `url(${JSON.stringify(wallpaperUrl)})` } : {}),
+      } as CSSProperties}
       tabIndex={0}
       onScroll={(event) => {
         const el = event.currentTarget;
@@ -590,7 +599,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     "relative max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
                     m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
-                      : "border-bubble-in-border bg-bubble-in",
+                      : "border-bubble-in-border bg-bubble-in text-bubble-in-text",
                     !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                   )}
                 >

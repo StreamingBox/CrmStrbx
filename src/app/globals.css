@@ -43,6 +43,7 @@
     --chat-bg: #f6f8fc;
     --bubble-in: #eaf7ef;
     --bubble-in-border: #d7eede;
+    --bubble-in-text: var(--text);
     --bubble-out: var(--accent-tint);
     --bubble-out-border: var(--accent-soft);
     --bubble-out-text: var(--text);
@@ -139,6 +140,7 @@
     --chat-bg: #141c30;
     --bubble-in: #173d2c;
     --bubble-in-border: #2a5e45;
+    --bubble-in-text: var(--text);
 
     /* Acento: respaldo con el azul Vocero calculado para este fondo; el
        white-label lo recalcula (ver resolveAccentSet en lib/branding). */
@@ -329,6 +331,20 @@
     background-repeat: no-repeat, repeat;
     background-position: center, 0 0;
     background-size: 100% 100%, 360px 360px;
+  }
+  .thread-bg[data-custom-wallpaper="true"] {
+    background-image:
+      linear-gradient(var(--chat-wallpaper-overlay), var(--chat-wallpaper-overlay)),
+      var(--custom-chat-wallpaper);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+  }
+  :root:not([data-theme="dark"]) .thread-bg[data-custom-wallpaper="true"] {
+    --chat-wallpaper-overlay: rgba(255, 255, 255, 0.35);
+  }
+  :root[data-theme="dark"] .thread-bg[data-custom-wallpaper="true"] {
+    --chat-wallpaper-overlay: rgba(9, 16, 29, 0.48);
   }
   /* Un viewport por hilo: recortar también las capas de imágenes al cambiar
      de conversación. El anclaje lo controla el hilo, no el navegador. */

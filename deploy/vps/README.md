@@ -170,6 +170,10 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Personalización y exportación de conversaciones — 1.10.114
+
+Recrear solo `app`. En el menú **Más acciones** de cada chat, la Bandeja permite elegir uno de seis temas y subir un fondo JPG, PNG o WEBP de hasta 5 MB. La preferencia queda en el navegador donde se eligió. **Exportar conversación (.txt)** descarga todo el historial disponible; identifica adjuntos por tipo y nombre, pero no incluye los binarios. Sin migración ni cambios al agente.
+
 ### Código temporal de Netflix desde la guía existente — 1.10.113
 
 Recrear solo `app`. Al enviar desde el CRM el mensaje completo con los pasos
