@@ -42,13 +42,12 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 # en /app, que es de root: el default de la app (./.dev-media) es solo para
 # desarrollo local. No se define en la plataforma: basta montar /data.
 ENV MEDIA_DIR=/data/media
-# Chromium se instala al arrancar solo cuando WHATSAPP_TRANSPORT=web. El EC2
-# pequeño no tiene espacio suficiente para empaquetar Chromium junto a todas
-# las capas temporales del build; instalarlo en el writable layer del contenedor
-# deja la imagen compacta y mantiene el comportamiento idéntico en ejecución.
+# Chromium queda en la imagen final (no en el builder) para evitar descargarlo
+# durante cada arranque; Puppeteer usa el ejecutable del sistema.
 # su-exec: el entrypoint arranca como root SOLO para dejar /data escribible y
 # baja a `vocero` antes de correr la app (idea de #40).
-RUN apk add --no-cache su-exec
+RUN apk add --no-cache su-exec chromium-headless-shell ca-certificates ttf-freefont \
+    && ln -sf /usr/bin/chromium-headless-shell /usr/bin/chromium-browser
 RUN addgroup -S vocero && adduser -S vocero -G vocero
 # El punto de montaje nace de `vocero`: un volumen nombrado nuevo hereda ese
 # dueño al montarse vacío. Los que llegan como root o un bind mount
@@ -68,7 +67,8 @@ COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/meta/_journal.json 
 COPY vocero-entrypoint.sh /usr/local/bin/vocero-entrypoint.sh
 # sed: un checkout de Windows con autocrlf lo deja en CRLF y `sh` no lo corre.
 RUN sed -i 's/\r$//' /usr/local/bin/vocero-entrypoint.sh \
-    && chmod 755 /usr/local/bin/vocero-entrypoint.sh
+    && chmod 755 /usr/local/bin/vocero-entrypoint.sh \
+    && sh -n /usr/local/bin/vocero-entrypoint.sh
 
 # Sin `USER vocero`: el entrypoint baja a `vocero` con su-exec. Arrancado con
 # `--user`, también funciona (y avisa si /data no es escribible).

@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Limpieza de dependencias — 1.10.116
+
+Se retiró `@dnd-kit/sortable`, que no tenía referencias en código; `@dnd-kit/core` sigue instalado para el kanban. Chromium queda en la imagen final para evitar descargarlo en cada arranque. No hay migración ni cambios de comportamiento; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.116
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Medición de recordatorios y texto renovado — 1.10.115
 
 En **Resultados** se ven los avisos enviados, las respuestas recibidas dentro de 7 días y las nuevas órdenes de la misma plataforma/chat dentro de 30 días, con tasas y gráficas por plataforma. Las tasas solo usan avisos cuyo plazo ya terminó; los recientes quedan en seguimiento. El recordatorio usa el nombre de la plataforma realmente entregada, también cuando se aplica una equivalencia por falta de stock, y tiene un saludo más cálido. Sin migración ni cambios al agente; recrear solo `app`:

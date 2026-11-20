@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.116 — Limpieza de dependencias
+
+- Retira `@dnd-kit/sortable`, que no se utilizaba; el kanban conserva `@dnd-kit/core`.
+- Incluye Chromium en la imagen final para que WhatsApp Web no lo descargue en cada arranque.
+- Sin cambios de comportamiento ni migración de base de datos.
+
 ## 1.10.115 — Medición de recordatorios y texto renovado
 
 - Resultados muestra avisos enviados, respuestas en 7 días y renovaciones asociadas en 30 días, con tasas por plataforma y plazos recientes en seguimiento.
