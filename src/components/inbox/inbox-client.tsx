@@ -1207,7 +1207,6 @@ export function InboxClient({
                 embedded
                 initialSubscriptionId={supportCodesTarget.subscriptionId}
                 conversationId={supportCodesTarget.conversation.id}
-                canAuthorizeNetflixGuide={canDelete && Boolean(supportCodesTarget.conversation.whatsappAccount)}
                 onRequestBusyChange={setSupportCodeBusy}
                 onCodeSent={() => {
                   const conversationId = supportCodesTarget.conversation.id;

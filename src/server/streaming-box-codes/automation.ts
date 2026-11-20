@@ -175,7 +175,7 @@ export async function requestNetflixCode(organizationId: string, subscriptionId:
           origin: CRM_ORIGIN,
           referer: `${CRM_ORIGIN}/codes`,
         },
-        body: JSON.stringify({ orderNumber: String(subscriptionId), action: "code" }),
+        body: JSON.stringify({ orderNumber: String(subscriptionId), action: "temporary" }),
         cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       });

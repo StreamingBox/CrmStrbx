@@ -10,7 +10,19 @@ import { isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension"
 
 const GUIDE_TTL_MS = 30 * 60_000;
 const COOLDOWN_MS = 30 * 24 * 60 * 60_000;
-const GUIDE = "Solicita el código temporal de Netflix desde tu TV. Cuando Netflix confirme que envió el correo, responde solo con la palabra CÓDIGO por este chat.";
+
+export function isNetflixTemporaryGuide(text: string | null | undefined) {
+  const normalized = normalize(text);
+  return [
+    "sigue estos pasos en tu tv para solucionarlo",
+    "dar clic en",
+    "esta es mi cuenta",
+    "estoy de viaje",
+    "enviar email",
+    "informar al chat cuando solicites el codigo",
+    "enviando la palabra",
+  ].every((part) => normalized.includes(part)) && normalized.includes("codigo");
+}
 
 export function isNetflixCodeKeyword(text: string | null | undefined) {
   return /^\s*c[oó]digo[.!¡¿?]*\s*$/iu.test(text ?? "");
@@ -66,55 +78,44 @@ function activeApproval(organizationId: string, conversationId: string, id: stri
     eq(e.reason, "netflix_guide"), gte(e.createdAt, new Date(Date.now() - GUIDE_TTL_MS)));
 }
 
-export async function sendNetflixCodeGuide(organizationId: string, conversationId: string, actorId: string): Promise<Response> {
+export async function authorizeNetflixTemporaryGuide(organizationId: string, conversationId: string, actorId: string, messageId: string, text: string) {
+  if (!isNetflixTemporaryGuide(text)) return false;
+  const m = schema.message;
+  const [message] = await getDb().select({ text: m.text, direction: m.direction, status: m.status }).from(m).where(and(
+    eq(m.organizationId, organizationId), eq(m.conversationId, conversationId), eq(m.id, messageId),
+  )).limit(1);
+  if (message?.direction !== "out" || message.status === "failed" || !isNetflixTemporaryGuide(message.text)) return false;
   const chat = await eligibleChat(organizationId, conversationId, true);
-  if (!chat) return apiError(409, "automation_paused", "La automatización de códigos no está disponible para este chat.");
+  if (!chat) return false;
   const subscription = await netflixSubscription(organizationId, conversationId);
-  if (!subscription) return apiError(409, "subscription_ambiguous", "El chat debe tener una sola suscripción de Netflix vigente.");
+  if (!subscription) return false;
   const db = getDb();
   const cooldown = schema.streamingBoxCodeOrderCooldown;
   const [recent] = await db.select({ id: cooldown.id }).from(cooldown).where(and(
     eq(cooldown.organizationId, organizationId), eq(cooldown.orderId, subscription.orderId),
     gte(cooldown.requestedAt, new Date(Date.now() - COOLDOWN_MS)),
   )).limit(1);
-  if (recent) return apiError(409, "code_cooldown", "Este pedido ya tuvo una solicitud automática en los últimos 30 días.");
-  const { outbound } = await lastMessages(organizationId, conversationId);
-  if (outbound?.text === GUIDE) {
-    const [active] = await db.select({ id: schema.automationEvent.id }).from(schema.automationEvent)
-      .where(activeApproval(organizationId, conversationId, approvalId(chat, outbound.id, subscription))).limit(1);
-    if (active) return apiError(409, "guide_already_sent", "La guía de este chat todavía está activa.");
+  if (recent) return false;
+  const current = await eligibleChat(organizationId, conversationId, true);
+  if (!current || current.aiControlVersion !== chat.aiControlVersion ||
+    current.whatsappWebAccountId !== chat.whatsappWebAccountId) return false;
+  await db.insert(schema.automationEvent).values({
+    id: approvalId(current, messageId, subscription), organizationId, conversationId, actorId,
+    kind: "control", reason: "netflix_guide", messageId,
+  });
+  // Cubre un «CÓDIGO» que entró mientras se registraba el mensaje guía.
+  const { message: latest, outbound } = await lastMessages(organizationId, conversationId);
+  if (outbound?.id === messageId && latest?.direction === "in" && isNetflixCodeKeyword(latest.text)) {
+    await handleGuidedNetflixCode(organizationId, conversationId, latest.id);
   }
-  try {
-    const guide = await sendText({
-      organizationId, conversationId, actorId, text: GUIDE,
-      expectedWhatsappWebAccountId: chat.whatsappWebAccountId ?? undefined,
-    });
-    const current = await eligibleChat(organizationId, conversationId, true);
-    if (!current || current.aiControlVersion !== chat.aiControlVersion + 1 ||
-      current.whatsappWebAccountId !== chat.whatsappWebAccountId) {
-      return apiError(409, "guide_unavailable", "La guía se envió, pero cambió el estado del chat. El código requiere atención manual.");
-    }
-    await db.insert(schema.automationEvent).values({
-      id: approvalId(current, guide.messageId, subscription), organizationId, conversationId, actorId,
-      kind: "control", reason: "netflix_guide", messageId: guide.messageId,
-    });
-    // Cubre una respuesta entrante que se haya guardado antes de registrar la guía.
-    const { message, outbound: currentOutbound } = await lastMessages(organizationId, conversationId);
-    if (currentOutbound?.id === guide.messageId && message?.direction === "in" && isNetflixCodeKeyword(message.text)) {
-      await handleGuidedNetflixCode(organizationId, conversationId, message.id);
-    }
-    return Response.json({ messageId: guide.messageId }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    if (error instanceof SendError) return apiError(409, error.code, "No se pudo enviar la guía en la línea de este chat.");
-    throw error;
-  }
+  return true;
 }
 
 /** Solo se llama para mensajes entrantes nuevos o al terminar de confirmar la guía. */
 export async function handleGuidedNetflixCode(organizationId: string, conversationId: string, inboundId: string) {
   try {
     const { message, outbound } = await lastMessages(organizationId, conversationId);
-    if (message?.id !== inboundId || outbound?.text !== GUIDE) return false;
+    if (message?.id !== inboundId || !isNetflixTemporaryGuide(outbound?.text)) return false;
     const outcome = await deliverNetflixCode(organizationId, conversationId, inboundId);
     if (!outcome.ok) {
       const body = await outcome.json() as { error?: { code?: string } };
@@ -139,13 +140,12 @@ export async function deliverNetflixCode(organizationId: string, conversationId:
   if (!isNetflixCodeKeyword(message.text)) {
     return apiError(409, "code_keyword_required", "Solo se activa cuando el último mensaje del cliente es la palabra CÓDIGO.");
   }
-  const prompt = normalize(outbound?.text);
-  if (!outbound || outbound.status === "failed" || !prompt.includes("codigo") || !/\b(?:palabra|escribe|envia|manda|informa)\b/.test(prompt)) {
+  if (!outbound || outbound.status === "failed" || !isNetflixTemporaryGuide(outbound.text)) {
     return apiError(409, "code_prompt_missing", "No hay una instrucción anterior para solicitar el código.");
   }
 
   const guided = Boolean(guidedInboundId);
-  if ((outbound.text === GUIDE) !== guided) {
+  if (isNetflixTemporaryGuide(outbound.text) !== guided) {
     return apiError(409, "guide_required", "La solicitud requiere una guía vigente del CRM.");
   }
   const chat = await eligibleChat(organizationId, conversationId, guided);

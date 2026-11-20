@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   reads: [] as unknown[][],
   claim: "",
   writes: 1,
+  insertions: [] as Record<string, unknown>[],
   request: vi.fn(async () => "1234"),
   send: vi.fn(async (input: { netflixGuideDelivery?: () => Promise<boolean> }) => {
     if (!await input.netflixGuideDelivery?.()) throw new Error("Faltó revalidar la autorización");
@@ -24,9 +25,10 @@ vi.mock("@/lib/db", async (original) => {
       return chain;
     },
     update: () => ({ set: () => ({ where: async () => [{ affectedRows: mocks.writes }] }) }),
-    insert: () => ({ values: (data: { requestId?: string }) => ({
-      onDuplicateKeyUpdate: async () => { mocks.claim = data.requestId ?? ""; },
-    }) }),
+    insert: () => ({ values: (data: Record<string, unknown>) => {
+      if ("reason" in data) mocks.insertions.push(data);
+      return { onDuplicateKeyUpdate: async () => { mocks.claim = typeof data.requestId === "string" ? data.requestId : ""; } };
+    } }),
   }) };
 });
 vi.mock("@/server/dispatch/audit", () => ({
@@ -44,9 +46,16 @@ vi.mock("@/server/streaming-box-codes/automation", () => ({
   StreamingBoxCodeAutomationError: Error,
 }));
 
-import { deliverNetflixCode, isNetflixCodeKeyword } from "@/server/streaming-box-codes/delivery";
+import { authorizeNetflixTemporaryGuide, deliverNetflixCode, isNetflixCodeKeyword, isNetflixTemporaryGuide } from "@/server/streaming-box-codes/delivery";
 
-const guide = "Solicita el código temporal de Netflix desde tu TV. Cuando Netflix confirme que envió el correo, responde solo con la palabra CÓDIGO por este chat.";
+const guide = `📺 Sigue estos pasos en tu TV para solucionarlo:
+
+1️⃣ Dar clic en "Esta es mi cuenta" 👤
+2️⃣ Estoy de viaje ✈️
+3️⃣ Enviar email 📧
+4️⃣ Informar al chat cuando solicites el código 💬 enviando la palabra "CÓDIGO".
+
+Si necesitas ayuda, dime y con gusto te guío. 😊✅`;
 const inbound = { id: "in", text: "CÓDIGO", direction: "in", createdAt: new Date("2026-11-19T16:55:00Z") };
 
 beforeEach(() => {
@@ -54,6 +63,7 @@ beforeEach(() => {
   vi.useFakeTimers().setSystemTime(new Date("2026-11-19T17:00:00Z"));
   mocks.writes = 1;
   mocks.claim = "";
+  mocks.insertions = [];
   mocks.reads = [
     [inbound], [{ text: guide, id: "guide", status: "sent", createdAt: new Date("2026-11-19T16:54:00Z") }],
     [{ phone: null }], [{ subscriptionId: 1, orderId: 2 }], [],
@@ -66,6 +76,24 @@ describe("autorización de Netflix en atención humana", () => {
     expect(isNetflixCodeKeyword(" Código! ")).toBe(true);
     expect(isNetflixCodeKeyword("CO.DIGO")).toBe(false);
     expect(isNetflixCodeKeyword("Dale ya")).toBe(false);
+  });
+
+  it("solo reconoce la guía completa que usa el administrador", () => {
+    expect(isNetflixTemporaryGuide(guide)).toBe(true);
+    expect(isNetflixTemporaryGuide("Solicita el código temporal de Netflix desde tu TV y responde CÓDIGO.")).toBe(false);
+  });
+
+  it("autoriza la guía completa existente sin enviar un mensaje adicional", async () => {
+    const outbound = { id: "guide", text: guide, direction: "out", status: "sent", createdAt: new Date("2026-11-19T16:54:00Z") };
+    mocks.reads = [
+      [{ text: guide, direction: "out", status: "sent" }], [{ phone: null }],
+      [{ subscriptionId: 1, orderId: 2 }], [], [{ phone: null }], [outbound], [outbound],
+    ];
+    await expect(authorizeNetflixTemporaryGuide("org", "chat", "admin", "guide", guide)).resolves.toBe(true);
+    expect(mocks.insertions).toContainEqual(expect.objectContaining({
+      organizationId: "org", conversationId: "chat", actorId: "admin", reason: "netflix_guide", messageId: "guide",
+    }));
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it("la ruta ordinaria no puede consumir una guía del operador", async () => {

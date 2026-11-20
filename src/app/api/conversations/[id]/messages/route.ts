@@ -13,6 +13,7 @@ import {
 } from "@/server/inbox/queries";
 import { serializeMessage } from "@/server/inbox/ingest";
 import { SendError, sendStructured, sendText } from "@/server/inbox/send";
+import { authorizeNetflixTemporaryGuide } from "@/server/streaming-box-codes/delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +138,13 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
               kind: "contacts",
               contacts: data.contacts,
             });
+    if ("text" in data) {
+      try {
+        await authorizeNetflixTemporaryGuide(session.organizationId, id, session.userId, result.messageId, data.text);
+      } catch {
+        console.error("[netflix-code] No se pudo autorizar la guía temporal enviada.");
+      }
+    }
     return Response.json({ messageId: result.messageId });
   } catch (err) {
     if (err instanceof SendError) {

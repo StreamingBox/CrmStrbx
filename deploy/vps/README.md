@@ -170,6 +170,15 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Código temporal de Netflix desde la guía existente — 1.10.113
+
+Recrear solo `app`. Al enviar desde el CRM el mensaje completo con los pasos
+Netflix que usa el negocio, la autorización se registra sin enviar otra guía.
+Si el cliente responde **CÓDIGO** dentro de 30 minutos, se solicita la acción
+Netflix **Temporal** en Streaming Box. Una guía autoriza una sola consulta y se
+mantiene el límite automático de 30 días por pedido. Sin migración ni cambios
+al agente.
+
 ### Seguimiento de códigos, renovaciones y notificaciones — 1.10.112
 
 Actualizar `app` y `agent` con la configuración de Compose de la VPS. Desplegar el CRM primero para que pueda registrar el nuevo motivo de inventario del agente. La autorización de Netflix se ofrece en **Códigos → Netflix** para chats individuales de WhatsApp Web con una única suscripción vigente. Usa la conexión de automatización de códigos ya configurada. Sin migración.

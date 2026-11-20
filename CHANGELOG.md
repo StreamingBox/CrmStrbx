@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.113 — Código temporal desde la guía existente
+
+- Ya no se envía una guía simplificada aparte. Al mandar desde el CRM los pasos completos de Netflix que usa el negocio, el código queda autorizado por 30 minutos en ese chat.
+- Si el cliente responde **CÓDIGO**, la automatización consulta la acción Netflix **Temporal**. La guía se consume una vez y se conserva el límite automático de 30 días por pedido.
+- Solo cambia la app; sin migración ni cambios al agente.
+
 ## 1.10.112 — Seguimiento de códigos, renovaciones y notificaciones
 
 - Administración puede enviar una guía que autoriza al CRM a buscar un solo código temporal de Netflix en el mismo chat durante 30 minutos.

@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.112` y agente `2.0.2-strbx-commercial.18`
+**Estado:** CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`
 **Última actualización:** 2026-11-19
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -14,9 +14,14 @@ al agente y no cambia su configuración.
 
 ## Orden de decisión
 
+### Revisión del 19 de noviembre — CRM 1.10.113 / agente 2.0.2-strbx-commercial.18
+
+- No se envía una guía separada desde el panel de códigos. Al salir desde el CRM el mensaje completo de pasos Netflix usado por el negocio, se autoriza una consulta de código para ese chat durante 30 minutos.
+- Solo el mensaje exacto **CÓDIGO** del cliente activa la consulta, y Streaming Box recibe la acción Netflix **Temporal**. La guía se consume una vez; se requiere una sola suscripción Netflix vigente. Se conserva el límite de una solicitud automática por pedido cada 30 días.
+- La autorización se liga al chat, mensaje guía, pedido, suscripción, línea y versión de control. No aplica a códigos manuales, otras plataformas, grupos ni sincronización histórica. Si cambian los controles, vence la guía o hay un error, no se reintenta y el caso queda para revisión.
+
 ### Revisión del 18 de noviembre — CRM 1.10.112 / agente 2.0.2-strbx-commercial.18
 
-- En **Códigos → Netflix**, un administrador puede enviar la guía en un chat de WhatsApp Web y autorizar el próximo **CÓDIGO** exacto por 30 minutos. Se exige una sola suscripción Netflix vigente del chat. La guía queda vinculada al mensaje saliente, pedido, suscripción, línea y versión de control. Se consume una vez, conserva el bloqueo de 30 días por pedido y respeta ausencia, exclusiones y pausas de línea. Un mensaje posterior, un cambio de control o un resultado incierto dejan el caso para revisión según corresponda. La IA general del chat no se rehabilita y los operadores conservan la solicitud manual.
 - Las consultas explícitas de renovación se separan del soporte técnico y de las ventas nuevas. Se mantienen en atención humana y Pendientes muestra los datos del pedido anterior si el historial del chat permite identificarlo. Si hay varios pedidos vigentes posibles o falta evidencia, el operador confirma el pedido.
 - El agente registra `stock_unconfirmed` cuando el stock impide cotizar un producto configurado. El CRM muestra el motivo al equipo y registra también las solicitudes directas de soporte y renovación. El cliente no recibe avisos internos ni tarifas con stock sin confirmar.
 
@@ -655,7 +660,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-Cambios del 2026-11-19, CRM `1.10.112` y agente `2.0.2-strbx-commercial.18`: guía con autorización puntual de códigos, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
+Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
 
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
 | 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |

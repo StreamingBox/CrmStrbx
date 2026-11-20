@@ -68,7 +68,6 @@ export function StreamingBoxCodesClient({
   embedded = false,
   initialSubscriptionId = "",
   conversationId,
-  canAuthorizeNetflixGuide = false,
   onCodeSent,
   onRequestBusyChange,
 }: {
@@ -78,7 +77,6 @@ export function StreamingBoxCodesClient({
   initialSubscriptionId?: string;
   /** Si se abre desde soporte, envía automáticamente el código a este chat. */
   conversationId?: string;
-  canAuthorizeNetflixGuide?: boolean;
   /** Actualiza el hilo después de que el envío queda guardado. */
   onCodeSent?: () => void | Promise<void>;
   /** Permite minimizar el panel sin cancelar la solicitud en curso. */
@@ -96,9 +94,6 @@ export function StreamingBoxCodesClient({
   const requestInFlight = useRef(false);
   const [result, setResult] = useState<StreamingBoxCodeResult | null>(null);
   const [requestError, setRequestError] = useState("");
-  const [guideBusy, setGuideBusy] = useState(false);
-  const [guideSent, setGuideSent] = useState(false);
-  const [guideError, setGuideError] = useState("");
   const [manualCode, setManualCode] = useState("");
   const [manualCodeError, setManualCodeError] = useState("");
   const [deliveryState, setDeliveryState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -333,24 +328,6 @@ export function StreamingBoxCodesClient({
     }
   }
 
-  async function sendNetflixGuide() {
-    if (!conversationId || guideBusy || guideSent) return;
-    setGuideBusy(true);
-    setGuideError("");
-    try {
-      const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/netflix-code-guide`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-      });
-      const data = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-      if (!response.ok) throw new Error(data?.error?.message || "No se pudo confirmar el envío de la guía.");
-      setGuideSent(true);
-    } catch (error) {
-      setGuideError(error instanceof Error ? error.message : "No se pudo enviar la guía.");
-    } finally {
-      setGuideBusy(false);
-    }
-  }
-
   const totpSeconds = result?.type === "totp" && result.expiresAt
     ? Math.min(30, Math.max(0, Math.ceil((result.expiresAt - now) / 1000)))
     : null;
@@ -462,16 +439,6 @@ export function StreamingBoxCodesClient({
                       </Button>
                     ))}
                   </div>
-                  {canAuthorizeNetflixGuide && conversationId && (
-                    <div className="space-y-2 rounded-lg border p-3">
-                      <p className="text-xs text-muted-foreground">Autoriza un solo código temporal para este chat si el cliente responde CÓDIGO en los próximos 30 minutos.</p>
-                      <Button type="button" size="sm" variant="outline" disabled={guideBusy || guideSent || requestBusy} onClick={() => void sendNetflixGuide()}>
-                        {guideBusy ? "Enviando guía…" : guideSent ? "Guía enviada" : "Enviar guía y autorizar código"}
-                      </Button>
-                      {guideSent && <p role="status" className="text-xs text-success-text">Esperando la palabra CÓDIGO.</p>}
-                      {guideError && <p role="alert" className="text-xs text-danger-text">{guideError}</p>}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <Button type="button" className="w-full" disabled={!subscriptionId.trim() || requestBusy || needsSubscriptionChoice} onClick={() => void handleRequest()}>
