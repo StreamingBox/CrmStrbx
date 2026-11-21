@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.122 — Desplazamiento del historial de Aprendizaje
+
+- El panel de Aprendizaje ocupa la altura disponible del CRM para poder bajar por todas las fechas del historial.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.121 — Pendientes por tiempo de espera
 
 - Dentro de cada prioridad, muestra primero las conversaciones que llevan más tiempo esperando respuesta.

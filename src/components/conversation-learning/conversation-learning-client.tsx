@@ -99,7 +99,7 @@ export function ConversationLearningClient() {
   const canStart = !starting && todayRun?.status !== "running" && todayRun?.status !== "done";
 
   return (
-    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+    <main className="h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
       <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
