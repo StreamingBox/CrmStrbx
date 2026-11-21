@@ -38,6 +38,7 @@ import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { ConversationTags } from "./conversation-tags";
 import { AutomationStatus } from "./automation-status";
+import { CustomerProfile } from "./customer-profile";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -399,6 +400,8 @@ export function ContactPanel({
             </div>
           )}
         </section>
+
+        {!conversation.contact.isGroup && <CustomerProfile contactId={contactId} />}
 
         <ConversationTags
           conversationId={conversation.id}

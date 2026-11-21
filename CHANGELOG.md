@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.118 — Perfil del cliente en la Bandeja
+
+- El panel lateral agrupa ventas/cuentas, citas y recordatorios activos en secciones desplegables cargadas al abrir el perfil.
+- Propietarios y administradores pueden desactivar desde el perfil recordatorios pendientes o en revisión; un aviso en envío no se puede cancelar.
+- No expone credenciales de las cuentas. Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.117 — Producto correcto en recordatorios de equivalencias
 
 - Los recordatorios muestran el producto que se vendió, aunque se haya entregado una cuenta equivalente de otra duración.
