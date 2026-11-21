@@ -20,6 +20,7 @@ import {
 } from "@/server/inbox/identity";
 import { applyStatusUpdate } from "@/server/inbox/status";
 import {
+  anuncioDeMarketplace,
   anuncioDeWhatsapp,
   type AnuncioDeOrigen,
 } from "@/server/attribution/referral";
@@ -734,13 +735,32 @@ export async function ingestInboundMessage(input: {
   // identificador de clic (lo decide `registrarAnuncioDeOrigen`). Si falla,
   // el mensaje del cliente entra igual: el anuncio es contexto, el mensaje es
   // lo que importa.
-  if (input.anuncio) {
+  let anuncio = input.anuncio;
+  if (!anuncio && input.type === "text" && contact.channel === "whatsapp") {
+    const inferred = anuncioDeMarketplace(input.text);
+    if (inferred) {
+      const [previousInbound] = await db
+        .select({ id: schema.message.id })
+        .from(schema.message)
+        .where(
+          scoped(
+            schema.message.organizationId,
+            organizationId,
+            eq(schema.message.conversationId, conversation.id),
+            eq(schema.message.direction, "in")
+          )
+        )
+        .limit(1);
+      if (!previousInbound) anuncio = inferred;
+    }
+  }
+  if (anuncio) {
     try {
       await registrarAnuncioDeOrigen({
         organizationId,
         contactId: contact.id,
         conversationId: conversation.id,
-        anuncio: input.anuncio,
+        anuncio,
       });
     } catch (err) {
       console.warn(

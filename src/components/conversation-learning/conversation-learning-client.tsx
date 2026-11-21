@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, Check, Clock3, RefreshCw, Sparkles, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { BookOpenCheck, Check, ChevronLeft, ChevronRight, Clock3, RefreshCw, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 type Run = {
   id: string; date: string; status: "running" | "done" | "failed";
@@ -17,7 +18,11 @@ type Rule = {
   quickReplyShortcut: string | null; explanation: string;
   examples: Array<{ customer: string; owner: string }>; createdAt: string;
 };
-type Dashboard = { runs: Run[]; rules: Rule[]; aiConfigured: boolean; model: string | null; nextAnalysisDate: string };
+type Dashboard = {
+  runs: Run[]; todayRun: Run | null;
+  history: { page: number; pageSize: number; total: number; pages: number };
+  rules: Rule[]; aiConfigured: boolean; model: string | null; nextAnalysisDate: string;
+};
 
 function fechaBonita(value: string) {
   const [year = 1970, month = 1, day = 1] = value.split("-").map(Number);
@@ -28,25 +33,37 @@ function fechaBonita(value: string) {
 export function ConversationLearningClient() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [starting, setStarting] = useState(false);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState<5 | 10 | 20>(10);
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
 
   const refresh = useCallback(async () => {
-    const response = await fetch("/api/learning", { cache: "no-store" });
+    const query = new URLSearchParams({ page: String(historyPage), pageSize: String(historyPageSize), search: historySearch });
+    const response = await fetch(`/api/learning?${query}`, { cache: "no-store" });
     if (!response.ok) throw new Error("No se pudo cargar el análisis de conversaciones.");
     setData(await response.json() as Dashboard);
-  }, []);
+  }, [historyPage, historyPageSize, historySearch]);
 
   useEffect(() => {
+    setHistoryLoading(true);
     void refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Error al cargar."))
-      .finally(() => setLoading(false));
+      .finally(() => { setLoading(false); setHistoryLoading(false); });
   }, [refresh]);
 
-  const todayRun = useMemo(
-    () => data?.runs.find((run) => run.date === data.nextAnalysisDate) ?? null,
-    [data],
-  );
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setHistoryPage(1);
+      setHistorySearch(historySearchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [historySearchInput]);
+
+  const todayRun = data?.todayRun ?? null;
 
   useEffect(() => {
     if (todayRun?.status !== "running") return;
@@ -97,6 +114,9 @@ export function ConversationLearningClient() {
   const pendingRules = data?.rules.filter((rule) => rule.status === "pending") ?? [];
   const activeRules = data?.rules.filter((rule) => rule.status === "approved") ?? [];
   const canStart = !starting && todayRun?.status !== "running" && todayRun?.status !== "done";
+  const history = data?.history;
+  const firstHistoryItem = history && history.total > 0 ? (history.page - 1) * history.pageSize + 1 : 0;
+  const lastHistoryItem = history ? Math.min(history.page * history.pageSize, history.total) : 0;
 
   return (
     <main className="h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
@@ -109,7 +129,7 @@ export function ConversationLearningClient() {
               <p className="break-words text-sm text-text-2">Análisis diario de chats individuales para mejorar el árbol del agente.</p>
             </div>
           </div>
-          <Button variant="outline" onClick={() => void refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Error al actualizar."))} disabled={loading}>
+          <Button variant="outline" onClick={() => void refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Error al actualizar."))} disabled={loading || historyLoading}>
             <RefreshCw className="h-4 w-4" /> Actualizar
           </Button>
         </div>
@@ -166,9 +186,54 @@ export function ConversationLearningClient() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">Historial diario</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Historial diario</h2>
+            <Badge variant="secondary">{history?.total ?? 0} días</Badge>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <Input
+              type="search"
+              aria-label="Buscar en el historial por fecha o resumen"
+              placeholder="Buscar por fecha o resumen…"
+              value={historySearchInput}
+              onChange={(event) => setHistorySearchInput(event.target.value)}
+              className="min-w-0 sm:max-w-sm"
+            />
+            <label className="flex shrink-0 items-center gap-2 text-sm text-text-2">
+              Mostrar
+              <select
+                aria-label="Días por página"
+                value={historyPageSize}
+                onChange={(event) => {
+                  const size = Number(event.target.value);
+                  if (size === 5 || size === 10 || size === 20) {
+                    setHistoryPageSize(size);
+                    setHistoryPage(1);
+                  }
+                }}
+                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-soft"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+              </select>
+              por página
+            </label>
+          </div>
           {data?.runs.map((run) => <Card key={run.id} className="min-w-0"><CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 text-sm"><div className="min-w-0 flex-1"><p className="font-medium">{fechaBonita(run.date)}</p><p className="mt-1 break-words text-text-2">{run.eligibleConversations} elegibles · {run.analyzedConversations} analizados · {run.proposedRules} propuestas</p>{run.summary && <p className="mt-1 break-words text-text-2">{run.summary}</p>}{run.error && <p className="mt-1 break-words text-destructive">{run.error}</p>}</div><Badge className="shrink-0" variant={run.status === "done" ? "success" : run.status === "failed" ? "destructive" : "warning"}>{run.status === "done" ? "Completado" : run.status === "failed" ? "Falló" : "En curso"}</Badge></CardContent></Card>)}
-          {data?.runs.length === 0 && <p className="text-sm text-text-2">Todavía no hay análisis diarios.</p>}
+          {data?.history.total === 0 && <p className="text-sm text-text-2">{historySearch ? "No hay días que coincidan con la búsqueda." : "Todavía no hay análisis diarios."}</p>}
+          {history && history.total > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <p className="text-sm text-text-2" aria-live="polite">Mostrando {firstHistoryItem}–{lastHistoryItem} de {history.total} días</p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" aria-label="Página anterior" disabled={history.page <= 1 || historyLoading} onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}>
+                <ChevronLeft className="h-4 w-4" /> Anterior
+              </Button>
+              <span className="text-sm text-text-2">{history.page} / {history.pages}</span>
+              <Button variant="outline" size="sm" aria-label="Página siguiente" disabled={history.page >= history.pages || historyLoading} onClick={() => setHistoryPage((page) => Math.min(history.pages, page + 1))}>
+                Siguiente <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>}
         </section>
       </div>
     </main>

@@ -113,7 +113,7 @@ export function SalesSection({
             </p>
           )}
           <p className="text-[11px] text-text-3">
-            Los importes empiezan a registrarse con esta versión; las ventas anteriores no tienen un precio histórico guardado en el CRM.
+            Los ingresos usan el total que Streaming Box confirmó en cada pedido. El precio actual del catálogo no reconstruye el monto de ventas anteriores al registro.
           </p>
 
           <div className="grid gap-6 lg:grid-cols-2">
