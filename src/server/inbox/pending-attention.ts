@@ -5,8 +5,8 @@ import { isClosingAcknowledgement, type PendingAttentionItem } from "@/lib/pendi
 import { redactConversationText } from "@/lib/conversation-redaction";
 import { motivoAtencionCuenta } from "@/server/bot/support-intent";
 import { findRenewalOrder } from "@/lib/renewal-intent";
-type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; pending_since: Date | null; text: string | null; handoff_reason: string | null; ai_enabled: number; after_away: number; automation_reason: string | null; stock_unconfirmed: number; unread_count: number; reopened_after_review: number };
-type PendingCandidate = { item: PendingAttentionItem; orderAt: string; text: string };
+type PendingRow = { id: string; inbound_message_id: string; name: string; line: string | null; at: Date; text: string | null; handoff_reason: string | null; ai_enabled: number; after_away: number; automation_reason: string | null; stock_unconfirmed: number; unread_count: number; reopened_after_review: number };
+type PendingCandidate = { item: PendingAttentionItem; text: string };
 
 function pendingReason(row: PendingRow): PendingAttentionItem["reason"] {
   if (/\bc[oó]digo\b|\botp\b/i.test(row.text ?? "")) return "codigo";
@@ -34,15 +34,6 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
       c.unread_count AS unread_count,
       (c.attention_reviewed_message_id IS NOT NULL) AS reopened_after_review,
       COALESCE(m.wa_timestamp,m.created_at) AS at,
-      COALESCE((SELECT MIN(COALESCE(mi.wa_timestamp,mi.created_at)) FROM message mi
-        WHERE mi.organization_id=c.organization_id AND mi.conversation_id=c.id AND mi.direction='in'
-          AND COALESCE(mi.wa_timestamp,mi.created_at)>=UTC_TIMESTAMP()-INTERVAL 30 DAY
-          AND COALESCE(mi.wa_timestamp,mi.created_at)>COALESCE((SELECT MAX(COALESCE(mo.wa_timestamp,mo.created_at)) FROM message mo
-            WHERE mo.organization_id=c.organization_id AND mo.conversation_id=c.id AND mo.direction='out' AND mo.status<>'failed'
-              AND NOT(mo.ai_generated=1 AND COALESCE(mo.text,'')=(SELECT away_message FROM request_scope))), '2000-01-01')
-          AND COALESCE(mi.wa_timestamp,mi.created_at)>COALESCE((SELECT COALESCE(mr.wa_timestamp,mr.created_at) FROM message mr
-            WHERE mr.organization_id=c.organization_id AND mr.id=c.attention_reviewed_message_id), '2000-01-01')),
-        COALESCE(m.wa_timestamp,m.created_at)) AS pending_since,
       LEFT(m.text,500) AS text, c.handoff_reason, c.ai_enabled,
       (SELECT ae.reason FROM automation_event ae WHERE ae.organization_id=c.organization_id AND ae.conversation_id=c.id
         AND (ae.message_id=m.id OR (ae.message_id IS NULL AND ae.created_at>=m.created_at))
@@ -73,11 +64,10 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
       AND NOT EXISTS(SELECT 1 FROM message mo WHERE mo.organization_id=c.organization_id
         AND mo.conversation_id=c.id AND mo.direction='out' AND mo.status<>'failed'
         AND COALESCE(mo.wa_timestamp,mo.created_at)>=COALESCE(m.wa_timestamp,m.created_at)
-        AND NOT (mo.ai_generated=1 AND COALESCE(mo.text,'')=(SELECT away_message FROM request_scope)))
-      ORDER BY pending_since ASC,c.id ASC`, [organizationId, AWAY_MESSAGE]);
+      AND NOT (mo.ai_generated=1 AND COALESCE(mo.text,'')=(SELECT away_message FROM request_scope)))`, [organizationId, AWAY_MESSAGE]);
   const items: PendingCandidate[] = (rows as PendingRow[]).filter((row) => !isClosingAcknowledgement(row.text)).map((row) => {
     const reason = pendingReason(row);
-    return { orderAt: (row.pending_since ?? row.at).toISOString(), text: row.text ?? "", item: {
+    return { text: row.text ?? "", item: {
       conversationId: row.id, name: row.name, line: row.line, receivedAt: row.at.toISOString(),
       latestInboundMessageId: row.inbound_message_id,
       reason,
@@ -88,7 +78,9 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
     } };
   });
   const priority = { codigo: 0, soporte: 1, renovacion: 2, venta: 3 };
-  items.sort((a, b) => priority[a.item.reason] - priority[b.item.reason] || a.orderAt.localeCompare(b.orderAt) || a.item.conversationId.localeCompare(b.item.conversationId));
+  items.sort((a, b) => priority[a.item.reason] - priority[b.item.reason]
+    || b.item.receivedAt.localeCompare(a.item.receivedAt)
+    || b.item.conversationId.localeCompare(a.item.conversationId));
   return items;
 }
 

@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Pendientes de atención en orden descendente — 1.10.119
+
+Cada grupo de **Pendientes de atención** ordena los chats por la fecha de su último mensaje entrante, del más reciente al más antiguo. Se mantiene la prioridad de códigos y soportes. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.119
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Perfil del cliente en la Bandeja — 1.10.118
 
 El panel del cliente muestra ventas/cuentas, citas y recordatorios activos en secciones desplegables. Propietarios y administradores pueden desactivar recordatorios pendientes o en revisión; los que ya están enviándose quedan protegidos. Sin migración ni cambios al agente; recrear solo `app`:

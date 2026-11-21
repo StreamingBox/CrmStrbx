@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.119 — Pendientes en orden descendente
+
+- Pendientes de atención ordena los chats por el último mensaje recibido, del más reciente al más antiguo, dentro de cada prioridad.
+- Se elimina el cálculo de fecha del mensaje pendiente más antiguo que ya no se usa para ordenar.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.118 — Perfil del cliente en la Bandeja
 
 - El panel lateral agrupa ventas/cuentas, citas y recordatorios activos en secciones desplegables cargadas al abrir el perfil.
