@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.120 — Responsive en Aprendizaje
+
+- Las secciones de Aprendizaje se ajustan a móviles y pantallas estrechas; textos largos y evidencia ya no fuerzan desbordamiento horizontal y las acciones se acomodan al ancho disponible.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.119 — Pendientes en orden descendente
 
 - Pendientes de atención ordena los chats por el último mensaje recibido, del más reciente al más antiguo, dentro de cada prioridad.

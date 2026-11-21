@@ -99,14 +99,14 @@ export function ConversationLearningClient() {
   const canStart = !starting && todayRun?.status !== "running" && todayRun?.status !== "done";
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl space-y-5">
+    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary text-primary"><BookOpenCheck className="h-5 w-5" /></span>
-            <div>
+            <div className="min-w-0">
               <h1 className="text-lg font-bold">Aprendizaje de conversaciones</h1>
-              <p className="text-sm text-text-2">Análisis diario de chats individuales para mejorar el árbol del agente.</p>
+              <p className="break-words text-sm text-text-2">Análisis diario de chats individuales para mejorar el árbol del agente.</p>
             </div>
           </div>
           <Button variant="outline" onClick={() => void refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Error al actualizar."))} disabled={loading}>
@@ -114,22 +114,22 @@ export function ConversationLearningClient() {
           </Button>
         </div>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" /> Análisis incremental automático</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <p className="text-text-2">Cada día, desde las 2:00 a. m. de Bogotá, revisa solo chats individuales de WhatsApp del día anterior. Excluye grupos, contactos del sistema, revendedores y contactos personales, y evita repetir un día ya procesado.</p>
-            <p className="text-text-2">Selecciona hasta 12 ejemplos anonimizados variados por tema y por respuesta humana, automática o pendiente. Las consultas sin respuesta del dueño solo sirven como observaciones; una regla exige evidencia real de su respuesta y tu aprobación. El análisis usa una llamada a la API de Ajustes → IA, con un intento y hasta 750 tokens de salida.</p>
-            <p className="text-xs text-text-2">La muestra considera hasta 120 chats y los últimos 40 mensajes de texto de cada uno, únicamente de ayer. Puede omitir temas de otros chats y respuestas anteriores a ese límite; no representa todo el día.</p>
+            <p className="break-words text-text-2">Cada día, desde las 2:00 a. m. de Bogotá, revisa solo chats individuales de WhatsApp del día anterior. Excluye grupos, contactos del sistema, revendedores y contactos personales, y evita repetir un día ya procesado.</p>
+            <p className="break-words text-text-2">Selecciona hasta 12 ejemplos anonimizados variados por tema y por respuesta humana, automática o pendiente. Las consultas sin respuesta del dueño solo sirven como observaciones; una regla exige evidencia real de su respuesta y tu aprobación. El análisis usa una llamada a la API de Ajustes → IA, con un intento y hasta 750 tokens de salida.</p>
+            <p className="break-words text-xs text-text-2">La muestra considera hasta 120 chats y los últimos 40 mensajes de texto de cada uno, únicamente de ayer. Puede omitir temas de otros chats y respuestas anteriores a ese límite; no representa todo el día.</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={data?.aiConfigured ? "success" : "secondary"}>{data?.aiConfigured ? `Proveedor listo${data.model ? ` · ${data.model}` : ""}` : "Configura la API en Ajustes → IA"}</Badge>
+              <Badge className="max-w-full [overflow-wrap:anywhere]" variant={data?.aiConfigured ? "success" : "secondary"}>{data?.aiConfigured ? `Proveedor listo${data.model ? ` · ${data.model}` : ""}` : "Configura la API en Ajustes → IA"}</Badge>
               <Badge variant="secondary">Ayer: {data ? fechaBonita(data.nextAnalysisDate) : "…"}</Badge>
-              {todayRun && <Badge variant={todayRun.status === "failed" ? "destructive" : todayRun.status === "running" ? "warning" : "success"}>{todayRun.status === "running" ? "Analizando" : todayRun.status === "failed" ? "Requiere reintento" : "Analizado"}</Badge>}
+              {todayRun && <Badge className="max-w-full whitespace-normal break-words" variant={todayRun.status === "failed" ? "destructive" : todayRun.status === "running" ? "warning" : "success"}>{todayRun.status === "running" ? "Analizando" : todayRun.status === "failed" ? "Requiere reintento" : "Analizado"}</Badge>}
               <Button onClick={() => void startAnalysis()} disabled={!canStart || !data?.aiConfigured}>
                 <Sparkles className="h-4 w-4" />
                 {starting ? "Analizando…" : todayRun?.status === "failed" ? "Reintentar análisis" : todayRun?.status === "running" ? "Análisis en curso" : todayRun?.status === "done" ? "Día ya analizado" : "Analizar ayer ahora"}
               </Button>
             </div>
-            {todayRun && <p className="text-xs text-text-2">{todayRun.eligibleConversations} chats elegibles · {todayRun.analyzedConversations} analizados · {todayRun.proposedRules} propuestas. {todayRun.summary ?? todayRun.error}</p>}
+            {todayRun && <p className="break-words text-xs text-text-2">{todayRun.eligibleConversations} chats elegibles · {todayRun.analyzedConversations} analizados · {todayRun.proposedRules} propuestas. {todayRun.summary ?? todayRun.error}</p>}
           </CardContent>
         </Card>
 
@@ -140,21 +140,21 @@ export function ConversationLearningClient() {
           {loading && <p className="text-sm text-text-2">Cargando…</p>}
           {!loading && pendingRules.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-text-2">No hay propuestas pendientes. Las reglas del agente siguen bajo tu control.</CardContent></Card>}
           {pendingRules.map((rule) => (
-            <Card key={rule.id}>
-              <CardContent className="space-y-3 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+            <Card key={rule.id} className="min-w-0">
+              <CardContent className="min-w-0 space-y-3 p-4">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2"><Badge variant="warning">Pendiente</Badge><Badge variant="secondary">{rule.action === "handoff" ? "Pasar al dueño" : `Respuesta rápida /${rule.quickReplyShortcut}`}</Badge></div>
-                    <p className="mt-2 text-sm font-medium">Si el cliente dice algo como:</p>
-                    <ul className="mt-1 flex flex-wrap gap-2">{rule.triggerPhrases.map((phrase) => <li key={phrase} className="rounded-md bg-secondary px-2 py-1 text-sm">“{phrase}”</li>)}</ul>
-                    <p className="mt-2 text-sm text-text-2">{rule.explanation}</p>
+                    <p className="mt-2 break-words text-sm font-medium">Si el cliente dice algo como:</p>
+                    <ul className="mt-1 flex min-w-0 flex-wrap gap-2">{rule.triggerPhrases.map((phrase) => <li key={phrase} className="min-w-0 max-w-full break-words rounded-md bg-secondary px-2 py-1 text-sm">“{phrase}”</li>)}</ul>
+                    <p className="mt-2 break-words text-sm text-text-2">{rule.explanation}</p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" disabled={reviewing === rule.id} onClick={() => void review(rule, "rejected")}><X className="h-4 w-4" /> Rechazar</Button>
-                    <Button size="sm" disabled={reviewing === rule.id} onClick={() => void review(rule, "approved")}><Check className="h-4 w-4" /> Aprobar</Button>
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
+                    <Button className="flex-1 sm:flex-none" variant="outline" size="sm" disabled={reviewing === rule.id} onClick={() => void review(rule, "rejected")}><X className="h-4 w-4" /> Rechazar</Button>
+                    <Button className="flex-1 sm:flex-none" size="sm" disabled={reviewing === rule.id} onClick={() => void review(rule, "approved")}><Check className="h-4 w-4" /> Aprobar</Button>
                   </div>
                 </div>
-                {rule.examples.length > 0 && <details className="rounded-lg border border-border p-3 text-sm"><summary className="cursor-pointer font-medium">Ver evidencia anonimizada</summary><div className="mt-3 space-y-2">{rule.examples.map((example, index) => <div key={`${rule.id}-${index}`} className="space-y-1"><p><span className="font-medium">Cliente:</span> {example.customer}</p><p><span className="font-medium">Dueño:</span> {example.owner}</p></div>)}</div></details>}
+                {rule.examples.length > 0 && <details className="min-w-0 max-w-full rounded-lg border border-border p-3 text-sm"><summary className="cursor-pointer font-medium">Ver evidencia anonimizada</summary><div className="mt-3 space-y-2">{rule.examples.map((example, index) => <div key={`${rule.id}-${index}`} className="min-w-0 space-y-1 break-words"><p><span className="font-medium">Cliente:</span> {example.customer}</p><p><span className="font-medium">Dueño:</span> {example.owner}</p></div>)}</div></details>}
               </CardContent>
             </Card>
           ))}
@@ -162,12 +162,12 @@ export function ConversationLearningClient() {
 
         <section className="space-y-3">
           <div className="flex items-center justify-between"><h2 className="text-base font-semibold">Reglas aprobadas y acumuladas</h2><Badge variant="success">{activeRules.length}</Badge></div>
-          {activeRules.length === 0 ? <p className="text-sm text-text-2">Aún no has aprobado reglas nuevas.</p> : activeRules.map((rule) => <Card key={rule.id}><CardContent className="flex flex-wrap items-center justify-between gap-2 p-4"><div><div className="flex flex-wrap gap-2">{rule.triggerPhrases.map((phrase) => <Badge key={phrase} variant="secondary">{phrase}</Badge>)}</div><p className="mt-2 text-sm text-text-2">{rule.action === "handoff" ? "Pasa el chat al dueño" : `Envía la respuesta rápida /${rule.quickReplyShortcut}`}: {rule.explanation}</p></div><Badge variant="success">Activa en el agente</Badge></CardContent></Card>)}
+          {activeRules.length === 0 ? <p className="text-sm text-text-2">Aún no has aprobado reglas nuevas.</p> : activeRules.map((rule) => <Card key={rule.id} className="min-w-0"><CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4"><div className="min-w-0 flex-1"><div className="flex min-w-0 flex-wrap gap-2">{rule.triggerPhrases.map((phrase) => <Badge className="max-w-full whitespace-normal break-words" key={phrase} variant="secondary">{phrase}</Badge>)}</div><p className="mt-2 break-words text-sm text-text-2">{rule.action === "handoff" ? "Pasa el chat al dueño" : `Envía la respuesta rápida /${rule.quickReplyShortcut}`}: {rule.explanation}</p></div><Badge className="shrink-0" variant="success">Activa en el agente</Badge></CardContent></Card>)}
         </section>
 
         <section className="space-y-3">
           <h2 className="text-base font-semibold">Historial diario</h2>
-          {data?.runs.map((run) => <Card key={run.id}><CardContent className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"><div><p className="font-medium">{fechaBonita(run.date)}</p><p className="mt-1 text-text-2">{run.eligibleConversations} elegibles · {run.analyzedConversations} analizados · {run.proposedRules} propuestas</p>{run.summary && <p className="mt-1 text-text-2">{run.summary}</p>}{run.error && <p className="mt-1 text-destructive">{run.error}</p>}</div><Badge variant={run.status === "done" ? "success" : run.status === "failed" ? "destructive" : "warning"}>{run.status === "done" ? "Completado" : run.status === "failed" ? "Falló" : "En curso"}</Badge></CardContent></Card>)}
+          {data?.runs.map((run) => <Card key={run.id} className="min-w-0"><CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 text-sm"><div className="min-w-0 flex-1"><p className="font-medium">{fechaBonita(run.date)}</p><p className="mt-1 break-words text-text-2">{run.eligibleConversations} elegibles · {run.analyzedConversations} analizados · {run.proposedRules} propuestas</p>{run.summary && <p className="mt-1 break-words text-text-2">{run.summary}</p>}{run.error && <p className="mt-1 break-words text-destructive">{run.error}</p>}</div><Badge className="shrink-0" variant={run.status === "done" ? "success" : run.status === "failed" ? "destructive" : "warning"}>{run.status === "done" ? "Completado" : run.status === "failed" ? "Falló" : "En curso"}</Badge></CardContent></Card>)}
           {data?.runs.length === 0 && <p className="text-sm text-text-2">Todavía no hay análisis diarios.</p>}
         </section>
       </div>
