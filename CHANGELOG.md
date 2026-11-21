@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.121 — Pendientes por tiempo de espera
+
+- Dentro de cada prioridad, muestra primero las conversaciones que llevan más tiempo esperando respuesta.
+- Incluye el ajuste responsive de Aprendizaje de 1.10.120. Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.120 — Responsive en Aprendizaje
 
 - Las secciones de Aprendizaje se ajustan a móviles y pantallas estrechas; textos largos y evidencia ya no fuerzan desbordamiento horizontal y las acciones se acomodan al ancho disponible.

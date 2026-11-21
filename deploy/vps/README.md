@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Pendientes por tiempo de espera — 1.10.121
+
+Dentro de cada prioridad, **Pendientes de atención** muestra primero los chats que llevan más tiempo esperando respuesta. Incluye el ajuste responsive de **Aprendizaje** de 1.10.120. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.121
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Responsive de Aprendizaje — 1.10.120
 
 Las propuestas, reglas aprobadas y el historial de **Aprendizaje** se ajustan a móviles; los textos extensos se parten y los botones caben en la pantalla. Sin migración ni cambios al agente; recrear solo `app`:

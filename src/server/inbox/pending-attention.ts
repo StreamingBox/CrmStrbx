@@ -79,7 +79,7 @@ export async function pendingAttentionCandidates(organizationId: string): Promis
   });
   const priority = { codigo: 0, soporte: 1, renovacion: 2, venta: 3 };
   items.sort((a, b) => priority[a.item.reason] - priority[b.item.reason]
-    || b.item.receivedAt.localeCompare(a.item.receivedAt)
+    || a.item.receivedAt.localeCompare(b.item.receivedAt)
     || b.item.conversationId.localeCompare(a.item.conversationId));
   return items;
 }
