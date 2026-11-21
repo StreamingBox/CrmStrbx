@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ConversationDto } from "@/lib/types";
+import { normalizePlatformAlias } from "@/lib/platform-prices";
 import { formatPhone } from "@/lib/utils";
 import {
   currentUser,
@@ -85,10 +86,14 @@ function normalizeSearch(value: string) {
 export function ConversationSaleDialog({
   conversation,
   open,
+  renewalTarget = null,
+  onSaleRegistered,
   onOpenChange,
 }: {
   conversation: ConversationDto;
   open: boolean;
+  renewalTarget?: { platformName: string; durationDays: number } | null;
+  onSaleRegistered?: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
@@ -129,6 +134,7 @@ export function ConversationSaleDialog({
   const [copied, setCopied] = useState(false);
   const loadRevision = useRef(0);
   const inventoryRevision = useRef(0);
+  const renewalSelectionRef = useRef<string | null>(null);
 
   const selectedPrice = useMemo(
     () => prices.find((price) => String(price.id) === priceId) ?? null,
@@ -157,10 +163,11 @@ export function ConversationSaleDialog({
   );
 
   useEffect(() => {
-    if (pricesForPlatform.length === 1) {
+    if (pricesForPlatform.length === 1 &&
+      (!renewalTarget || pricesForPlatform[0]?.days === renewalTarget.durationDays)) {
       setPriceId(String(pricesForPlatform[0]!.id));
     }
-  }, [pricesForPlatform]);
+  }, [pricesForPlatform, renewalTarget]);
 
   const load = useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -228,6 +235,7 @@ export function ConversationSaleDialog({
       return;
     }
     inventoryRevision.current += 1;
+    renewalSelectionRef.current = null;
     setPhaseError("");
     setOperator(null);
     setPlatforms([]);
@@ -298,6 +306,62 @@ export function ConversationSaleDialog({
   const loadInventory = useCallback(async (nextPage = inventoryPage) => {
     await loadInventoryFor(Number(platformId), nextPage, nextPage === inventoryPage);
   }, [inventoryPage, loadInventoryFor, platformId]);
+
+  useEffect(() => {
+    if (!open || phase !== "ready" || !renewalTarget) return;
+    const targetName = normalizePlatformAlias(renewalTarget.platformName);
+    const key = `${conversation.id}:${targetName}:${renewalTarget.durationDays}`;
+    if (renewalSelectionRef.current === key) return;
+
+    const candidates = platforms.filter((platform) => {
+      const name = normalizePlatformAlias(platform.name);
+      return name === targetName || name.startsWith(`${targetName} `) || targetName.startsWith(`${name} `);
+    });
+    if (candidates.length !== 1) {
+      renewalSelectionRef.current = key;
+      setSaleError(candidates.length
+        ? `Hay más de una plataforma que coincide con ${renewalTarget.platformName}; selecciónala manualmente.`
+        : `No encontramos ${renewalTarget.platformName} en Streaming Box; selecciónala manualmente.`);
+      return;
+    }
+
+    const platform = candidates[0]!;
+    const stock = platformStock[platform.id];
+    if (stock === null || stock === undefined) {
+      setSaleError(`No pudimos verificar el stock de ${platform.name}; selecciónala manualmente si aparece disponible.`);
+      return;
+    }
+    if (stock === 0) {
+      setSaleError(`No hay stock disponible para ${platform.name}; elige otra opción para continuar.`);
+      return;
+    }
+
+    const matchingPrices = prices.filter((price) =>
+      price.platform_id === platform.id &&
+      price.days === renewalTarget.durationDays &&
+      (!operator?.currency || price.currency.toUpperCase() === operator.currency.toUpperCase())
+    );
+    if (matchingPrices.length !== 1) {
+      renewalSelectionRef.current = key;
+      setSaleError(matchingPrices.length
+        ? `Hay varias tarifas activas de ${renewalTarget.durationDays} días para ${platform.name}; selecciona la correcta.`
+        : `No hay una tarifa activa de ${renewalTarget.durationDays} días para ${platform.name}; elige un plan vigente.`);
+      return;
+    }
+
+    renewalSelectionRef.current = key;
+    setSaleError("");
+    setPlatformId(String(platform.id));
+    setPriceId(String(matchingPrices[0]!.id));
+    setPlatformQuery("");
+    setInventory([]);
+    setInventoryCount(0);
+    setAccountId("");
+    setSuggestedAccountId("");
+    setManualAccountSelection(false);
+    setInventoryError("");
+    void loadInventoryFor(platform.id, 1);
+  }, [conversation.id, loadInventoryFor, open, operator?.currency, phase, platformStock, platforms, prices, renewalTarget]);
 
   async function sendDelivery(text: string, allowAmbiguousRetry = false) {
     if (allowAmbiguousRetry && deliveryMayHaveBeenSent) {
@@ -439,6 +503,7 @@ export function ConversationSaleDialog({
         setSaleRegistrationError(data?.error?.message ?? "La venta quedó hecha en Streaming Box, pero el CRM no pudo registrar el cliente y su recordatorio. No repitas la venta.");
         return false;
       }
+      onSaleRegistered?.();
       if (!data?.leadMoved) {
         setSaleRegistrationError("La venta quedó registrada, pero el CRM no pudo mover el chat a Cliente. Puedes reintentar el registro sin volver a cobrar.");
         return false;
@@ -512,6 +577,7 @@ export function ConversationSaleDialog({
     setPlatformQuery("");
     setPlatformMenuOpen(false);
     setPriceId("");
+    setSaleError("");
     setInventory([]);
     setInventoryCount(0);
     setAccountId("");
@@ -550,7 +616,9 @@ export function ConversationSaleDialog({
               <ShoppingCart className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h2 id="conversation-sale-title" className="font-semibold">Vender y enviar al chat</h2>
+              <h2 id="conversation-sale-title" className="font-semibold">
+                {renewalTarget ? "Renovar cuenta" : "Vender y enviar al chat"}
+              </h2>
               <p className="mt-1 truncate text-sm text-muted-foreground">
                 {title}{conversation.contact.phone ? ` · ${formatPhone(conversation.contact.phone)}` : ""}
               </p>
@@ -570,7 +638,9 @@ export function ConversationSaleDialog({
         <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
           <p>
-            La venta queda en la cuenta admin de Streaming Box ({operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.
+            {renewalTarget
+              ? `Se generará un pedido nuevo de ${selectedPlatform?.name || renewalTarget.platformName} por ${selectedPrice?.days ?? renewalTarget.durationDays} días en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descontará su saldo. La suscripción anterior no se modifica; revisa la tarifa y el stock antes de confirmar. La entrega se enviará a este chat.`
+              : `La venta queda en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.`}
           </p>
         </div>
 
@@ -717,7 +787,7 @@ export function ConversationSaleDialog({
                   <select
                     className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={priceId}
-                    onChange={(event) => setPriceId(event.target.value)}
+                    onChange={(event) => { setPriceId(event.target.value); setSaleError(""); }}
                     disabled={saleBusy || pricesForPlatform.length === 0}
                   >
                     <option value="">Selecciona el plan</option>

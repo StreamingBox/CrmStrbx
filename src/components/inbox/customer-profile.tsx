@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Bell, CalendarDays, ChevronDown, LoaderCircle, ShoppingBag } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, LoaderCircle, RotateCw, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,8 @@ type Purchase = {
   totalCents: number | null;
   currency: string | null;
 };
+
+export type CustomerRenewalTarget = Pick<Purchase, "platformName" | "durationDays">;
 
 type Reminder = {
   id: string;
@@ -109,7 +111,15 @@ const REMINDER_STATUS: Record<Reminder["status"], string> = {
   needs_review: "Requiere revisión",
 };
 
-export function CustomerProfile({ contactId }: { contactId: string }) {
+export function CustomerProfile({
+  contactId,
+  refreshKey = 0,
+  onRenew,
+}: {
+  contactId: string;
+  refreshKey?: number;
+  onRenew?: (target: CustomerRenewalTarget) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<CustomerProfileData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,7 +151,7 @@ export function CustomerProfile({ contactId }: { contactId: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [contactId, open, retry]);
+  }, [contactId, open, refreshKey, retry]);
 
   async function disableReminder(reminderId: string) {
     setDisablingId(reminderId);
@@ -225,9 +235,24 @@ export function CustomerProfile({ contactId }: { contactId: string }) {
                           </div>
                           <ul className="mt-1 space-y-1">
                             {order.items.map((item) => (
-                              <li key={item.id} className="text-[11px] leading-snug">
-                                <span>{item.platformName} · {item.durationDays} días</span>
-                                <span className="block text-[10px] text-text-3">Vence {dateLabel(item.expiresOn)}</span>
+                              <li key={item.id} className="flex items-center justify-between gap-2 text-[11px] leading-snug">
+                                <span className="min-w-0">
+                                  <span className="block">{item.platformName} · {item.durationDays} días</span>
+                                  <span className="block text-[10px] text-text-3">Vence {dateLabel(item.expiresOn)}</span>
+                                </span>
+                                {onRenew && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 shrink-0 gap-1 px-2 text-[10px]"
+                                    aria-label={`Renovar ${item.platformName} por ${item.durationDays} días`}
+                                    onClick={() => onRenew({ platformName: item.platformName, durationDays: item.durationDays })}
+                                  >
+                                    <RotateCw className="h-3 w-3" aria-hidden />
+                                    Renovar
+                                  </Button>
+                                )}
                               </li>
                             ))}
                           </ul>

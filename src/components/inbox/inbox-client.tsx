@@ -18,6 +18,7 @@ import type { ConversationMenuAction } from "./conversation-context-menu";
 import { MessageThread } from "./message-thread";
 import { Composer } from "./composer";
 import { ContactPanel } from "./contact-panel";
+import type { CustomerRenewalTarget } from "./customer-profile";
 import { ConversationSaleDialog } from "./conversation-sale-dialog";
 import { ChatAppearanceMenu } from "./chat-appearance-menu";
 import { ConversationSyncButton } from "./conversation-sync-button";
@@ -107,6 +108,7 @@ export function InboxClient({
   const [editingMessage, setEditingMessage] = useState<MessageDto | null>(null);
   const [saleConversation, setSaleConversation] = useState<ConversationDto | null>(null);
   const [saleDialogOpen, setSaleDialogOpen] = useState(false);
+  const [saleRenewalTarget, setSaleRenewalTarget] = useState<CustomerRenewalTarget | null>(null);
   const [supportBusy, setSupportBusy] = useState(false);
   const [supportCodesTarget, setSupportCodesTarget] = useState<{
     conversation: ConversationDto;
@@ -1011,6 +1013,7 @@ export function InboxClient({
                       : "Vender una cuenta y enviar los datos a este chat"
                   }
                   onClick={() => {
+                    setSaleRenewalTarget(null);
                     setSaleConversation(selected);
                     setSaleDialogOpen(true);
                   }}
@@ -1193,6 +1196,13 @@ export function InboxClient({
                 ? (alsoContact) => deleteConversation(selected.id, alsoContact, false)
                 : undefined}
               onTagsChanged={() => void refetchConversations()}
+              onRenew={canSellAccounts && selected.channel === "whatsapp" && !selected.contact.isGroup
+                ? (target) => {
+                    setSaleConversation(selected);
+                    setSaleRenewalTarget(target);
+                    setSaleDialogOpen(true);
+                  }
+                : undefined}
               onClose={() => togglePanel(false)}
             />
           </div>
@@ -1216,7 +1226,12 @@ export function InboxClient({
         <ConversationSaleDialog
           conversation={saleConversation}
           open={saleDialogOpen}
-          onOpenChange={setSaleDialogOpen}
+          renewalTarget={saleRenewalTarget}
+          onSaleRegistered={() => setDetailRev((value) => value + 1)}
+          onOpenChange={(open) => {
+            setSaleDialogOpen(open);
+            if (!open) setSaleRenewalTarget(null);
+          }}
         />
       )}
       {supportCodesTarget && (

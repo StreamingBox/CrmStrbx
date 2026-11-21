@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.124 — Renovar desde el perfil del cliente
+
+- Cada cuenta del historial tiene una acción **Renovar** que abre el flujo de venta con la plataforma y duración anteriores, consultando precios y stock vigentes.
+- La acción usa el flujo de venta y registro ya existente; muestra que crea un pedido nuevo y no modifica la suscripción anterior. No cobra hasta la confirmación del operador.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.122 — Desplazamiento del historial de Aprendizaje
 
 - El panel de Aprendizaje ocupa la altura disponible del CRM para poder bajar por todas las fechas del historial.

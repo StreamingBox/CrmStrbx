@@ -170,6 +170,21 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Renovaciones desde el perfil del cliente — 1.10.124
+
+En cada cuenta del perfil, **Renovar** abre el flujo de venta con la plataforma y
+duración anteriores preseleccionadas cuando hay una única coincidencia activa.
+El CRM consulta precio y stock actuales; la operación confirmada genera una
+orden nueva y registra el seguimiento en el chat abierto. No extiende ni altera
+la suscripción previa. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.124
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Resultados, origen de Marketplace y entrada directa a la Bandeja — 1.10.123
 
 Los reportes usan un offset numérico cuando MariaDB no tiene instaladas las

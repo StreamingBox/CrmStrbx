@@ -38,7 +38,7 @@ import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { ConversationTags } from "./conversation-tags";
 import { AutomationStatus } from "./automation-status";
-import { CustomerProfile } from "./customer-profile";
+import { CustomerProfile, type CustomerRenewalTarget } from "./customer-profile";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -56,6 +56,7 @@ export function ContactPanel({
   onPatchConversation,
   onDeleteConversation,
   onTagsChanged,
+  onRenew,
   onClose,
 }: {
   conversation: ConversationDto;
@@ -69,6 +70,7 @@ export function ContactPanel({
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
   onTagsChanged: () => void;
+  onRenew?: (target: CustomerRenewalTarget) => void;
   onClose: () => void;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -401,7 +403,9 @@ export function ContactPanel({
           )}
         </section>
 
-        {!conversation.contact.isGroup && <CustomerProfile contactId={contactId} />}
+        {!conversation.contact.isGroup && (
+          <CustomerProfile contactId={contactId} refreshKey={refreshKey} onRenew={onRenew} />
+        )}
 
         <ConversationTags
           conversationId={conversation.id}
