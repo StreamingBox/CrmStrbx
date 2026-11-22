@@ -170,6 +170,14 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Entrega de renovaciones confirmadas — 1.10.125
+
+El flujo exige `ok: true` en la respuesta de Streaming Box antes de enviar al
+chat el mensaje de entrega devuelto por esa API. El registro de ventas y
+recordatorios del CRM se intenta después; si falla, la entrega sigue y el
+registro se puede reintentar sin volver a enviar el mensaje. No requiere
+migración ni cambios al agente; recrear solo `app`.
+
 ### Renovaciones desde el perfil del cliente — 1.10.124
 
 En cada cuenta del perfil, **Renovar** abre el flujo de venta con la plataforma y

@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.125 — Entrega tras confirmar pedido de renovación
+
+- El CRM solo continúa si Streaming Box confirma la operación con `ok: true`.
+- Después de esa confirmación envía al chat el mensaje de entrega devuelto por la API, aunque falle el registro interno; el registro se puede reintentar sin duplicar el mensaje.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.124 — Renovar desde el perfil del cliente
 
 - Cada cuenta del historial tiene una acción **Renovar** que abre el flujo de venta con la plataforma y duración anteriores, consultando precios y stock vigentes.

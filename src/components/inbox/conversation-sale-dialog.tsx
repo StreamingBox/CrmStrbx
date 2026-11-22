@@ -407,20 +407,25 @@ export function ConversationSaleDialog({
         cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
         operator.id
       );
+      if (result.ok !== true) {
+        setSaleError("Streaming Box no confirmó el pedido; no se enviará ningún mensaje al cliente.");
+        return;
+      }
       setSaleResult(result);
+      if (result.deliveryMessage?.trim()) {
+        await sendDelivery(result.deliveryMessage);
+      } else {
+        setDeliveryUnavailable(true);
+        setDeliveryError("Streaming Box confirmó el pedido, pero no devolvió el texto de entrega. No repitas la venta; consulta el pedido en Streaming Box.");
+      }
+
       const registrationPayload = buildSaleRegistrationPayload(result, cart);
       setSaleRegistrationPayload(registrationPayload);
       if (!registrationPayload) {
         setSaleRegistrationError("La venta se confirmó, pero Streaming Box no devolvió los datos de suscripción para registrar el seguimiento. No repitas la venta; revisa el pedido y contacta soporte.");
-        return;
+      } else {
+        await registerConfirmedSale(registrationPayload);
       }
-      if (!(await registerConfirmedSale(registrationPayload))) return;
-      if (!result.deliveryMessage?.trim()) {
-        setDeliveryUnavailable(true);
-        setDeliveryError("La venta sí se registró, pero Streaming Box no devolvió el texto de entrega. No repitas la venta; consulta el pedido en Streaming Box.");
-        return;
-      }
-      await sendDelivery(result.deliveryMessage);
     } catch (error) {
       const status = error instanceof StreamingBoxApiError ? error.status : null;
       const uncertain = status === null || status >= 500;
@@ -523,10 +528,7 @@ export function ConversationSaleDialog({
     if (!saleRegistrationPayload || saleRegistrationBusy || saleBusy) return;
     setSaleBusy(true);
     try {
-      const registered = await registerConfirmedSale(saleRegistrationPayload);
-      if (registered && saleResult?.deliveryMessage?.trim()) {
-        await sendDelivery(saleResult.deliveryMessage);
-      }
+      await registerConfirmedSale(saleRegistrationPayload);
     } finally {
       setSaleBusy(false);
     }
@@ -639,7 +641,7 @@ export function ConversationSaleDialog({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
           <p>
             {renewalTarget
-              ? `Se generará un pedido nuevo de ${selectedPlatform?.name || renewalTarget.platformName} por ${selectedPrice?.days ?? renewalTarget.durationDays} días en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descontará su saldo. La suscripción anterior no se modifica; revisa la tarifa y el stock antes de confirmar. La entrega se enviará a este chat.`
+              ? `Se generará un pedido nuevo de ${selectedPlatform?.name || renewalTarget.platformName} por ${selectedPrice?.days ?? renewalTarget.durationDays} días en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descontará su saldo. La suscripción anterior no se modifica. Tras la confirmación de Streaming Box, enviaremos a este chat el mensaje de entrega que devuelva la API.`
               : `La venta queda en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.`}
           </p>
         </div>
@@ -944,7 +946,7 @@ export function ConversationSaleDialog({
             <div className="flex gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600/5 p-3 text-sm">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
               <div>
-                <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
+                <p className="font-semibold">Pedido confirmado · {saleResult.orderCode}</p>
                 <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
                 {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
                   <p className="mt-1" key={item.subscriptionId}>Equivalencia de {item.purchasedPlatformName}: se entregó {item.deliveredPlatformName}.</p>
