@@ -317,15 +317,17 @@ export function ConversationSaleDialog({
       const name = normalizePlatformAlias(platform.name);
       return name === targetName || name.startsWith(`${targetName} `) || targetName.startsWith(`${name} `);
     });
-    if (candidates.length !== 1) {
+    const exactCandidates = candidates.filter((platform) => normalizePlatformAlias(platform.name) === targetName);
+    const preferredCandidates = exactCandidates.length ? exactCandidates : candidates;
+    if (preferredCandidates.length !== 1) {
       renewalSelectionRef.current = key;
-      setSaleError(candidates.length
+      setSaleError(preferredCandidates.length
         ? `Hay más de una plataforma que coincide con ${renewalTarget.platformName}; selecciónala manualmente.`
         : `No encontramos ${renewalTarget.platformName} en Streaming Box; selecciónala manualmente.`);
       return;
     }
 
-    const platform = candidates[0]!;
+    const platform = preferredCandidates[0]!;
     const stock = platformStock[platform.id];
     if (stock === null || stock === undefined) {
       setSaleError(`No pudimos verificar el stock de ${platform.name}; selecciónala manualmente si aparece disponible.`);

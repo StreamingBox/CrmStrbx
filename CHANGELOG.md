@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.126 — Renovar la plataforma exacta
+
+- Al renovar, prioriza el nombre exacto de la plataforma comprada; ya no confunde Netflix con variantes como Netflix Miembro Extra.
+- Si hay duplicados con el mismo nombre exacto, conserva la selección manual para evitar renovar un producto equivocado.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.125 — Entrega tras confirmar pedido de renovación
 
 - El CRM solo continúa si Streaming Box confirma la operación con `ok: true`.

@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Renovación con coincidencia exacta — 1.10.126
+
+Al renovar una cuenta, el CRM prioriza la plataforma con el mismo nombre del producto comprado; así Netflix no coincide con variantes como Netflix Miembro Extra. Los nombres exactos duplicados siguen requiriendo selección manual. Sin migración; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.126
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Entrega de renovaciones confirmadas — 1.10.125
 
 El flujo exige `ok: true` en la respuesta de Streaming Box antes de enviar al
