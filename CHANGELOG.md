@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.127 — Excluir suscripciones de recordatorios
+
+- Las suscripciones 8420, 8491, 8439, 8486, 8376, 8386 y 8427 no generan ni envían recordatorios.
+- Los recordatorios pendientes o en revisión de esos IDs se omiten; las ventas permanecen en el historial del cliente.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.126 — Renovar la plataforma exacta
 
 - Al renovar, prioriza el nombre exacto de la plataforma comprada; ya no confunde Netflix con variantes como Netflix Miembro Extra.

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
@@ -9,6 +9,7 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
 import { getContactById } from "@/server/contacts";
 import { streamingBoxSalesEnabled } from "@/server/streaming-box-sales/flag";
+import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS } from "@/server/sales-reminders/exclusions";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,8 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
             scoped(
               schema.saleReminder.organizationId,
               session.organizationId,
-              inArray(schema.saleReminder.status, [...ACTIVE_REMINDERS])
+              inArray(schema.saleReminder.status, [...ACTIVE_REMINDERS]),
+              notInArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS])
             )
           )
           .orderBy(asc(schema.saleReminder.remindOn), asc(schema.saleReminder.createdAt))

@@ -33,6 +33,7 @@ export const GET = withAuth(async (session, req: Request) => {
   const rows = await getDb()
     .select({
       id: schema.saleReminder.id,
+      subscriptionId: schema.saleReminder.subscriptionId,
       conversationId: schema.saleReminder.conversationId,
       orderCode: schema.saleReminder.orderCode,
       platformName: schema.saleReminder.platformName,
@@ -79,7 +80,7 @@ export const GET = withAuth(async (session, req: Request) => {
 
   return Response.json({
     reminders: rows
-      .filter((row) => !isSaleReminderExcluded(row.platformName))
+      .filter((row) => !isSaleReminderExcluded(row.platformName, row.subscriptionId))
       .map((row) => ({
         id: row.id,
         conversationId: row.conversationId,

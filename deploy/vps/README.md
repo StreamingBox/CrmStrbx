@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Exclusión de suscripciones de recordatorios — 1.10.127
+
+Las suscripciones 8420, 8491, 8439, 8486, 8376, 8386 y 8427 no generan ni envían recordatorios. Las filas pendientes o en revisión se marcan como omitidas al procesar el worker; el historial de compra se conserva. Sin migración; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.127
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Renovación con coincidencia exacta — 1.10.126
 
 Al renovar una cuenta, el CRM prioriza la plataforma con el mismo nombre del producto comprado; así Netflix no coincide con variantes como Netflix Miembro Extra. Los nombres exactos duplicados siguen requiriendo selección manual. Sin migración; recrear solo `app`:

@@ -6,7 +6,7 @@ import { moveLeadToStage } from "@/server/leads/stage-history";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
 import { publish } from "@/server/events/bus";
 import { saleReminderDates } from "@/server/sales-reminders/dates";
-import { isSaleReminderExcluded } from "@/server/sales-reminders/exclusions";
+import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS, isSaleReminderExcluded, saleReminderExclusionReason } from "@/server/sales-reminders/exclusions";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 
@@ -85,7 +85,7 @@ export async function registerChatSale(
   const scheduled = input.items.map((item) => ({
     ...item,
     ...saleReminderDates(soldAt, item.durationDays),
-    reminderExcluded: isSaleReminderExcluded(item.platformName),
+    reminderExclusionReason: saleReminderExclusionReason(item.platformName, item.subscriptionId),
   }));
   const subscriptionIds = scheduled.map((item) => item.subscriptionId);
   const createdAt = new Date();
@@ -139,13 +139,33 @@ export async function registerChatSale(
           soldOn: item.soldOn,
           expiresOn: item.expiresOn,
           remindOn: item.remindOn,
-          status: item.reminderExcluded ? ("skipped" as const) : ("pending" as const),
-          lastError: item.reminderExcluded ? "Recordatorio desactivado para esta plataforma" : null,
+          status: item.reminderExclusionReason ? ("skipped" as const) : ("pending" as const),
+          lastError: item.reminderExclusionReason,
           createdAt,
           updatedAt: createdAt,
         }))
       )
       .onDuplicateKeyUpdate({ set: { updatedAt: createdAt } });
+
+    // También desactiva filas previas si esta suscripción entró en la lista
+    // de exclusión después de haberse programado.
+    await tx
+      .update(schema.saleReminder)
+      .set({
+        status: "skipped",
+        nextAttemptAt: null,
+        leaseUntil: null,
+        lastError: "Recordatorio excluido por configuración de suscripción",
+        updatedAt: createdAt,
+      })
+      .where(
+        scoped(
+          schema.saleReminder.organizationId,
+          input.organizationId,
+          inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS]),
+          inArray(schema.saleReminder.status, ["pending", "needs_review"])
+        )
+      );
 
     const stored = await tx
       .select({
@@ -184,7 +204,7 @@ export async function registerChatSale(
       ok: true as const,
       inserted: scheduled.length - existing.length,
       reminders: stored
-        .filter(({ platformName }) => !isSaleReminderExcluded(platformName))
+        .filter(({ platformName, subscriptionId }) => !isSaleReminderExcluded(platformName, subscriptionId))
         .map(({ subscriptionId, remindOn, expiresOn }) => ({
           subscriptionId,
           remindOn,

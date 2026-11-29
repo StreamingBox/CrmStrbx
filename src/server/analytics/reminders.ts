@@ -40,6 +40,7 @@ export async function remindersBlock(
   const rows = await getDb()
     .select({
       conversationId: schema.saleReminder.conversationId,
+      subscriptionId: schema.saleReminder.subscriptionId,
       platformName: schema.saleReminder.platformName,
       sentAt: schema.saleReminder.sentAt,
       responded: sql<boolean>`exists (
@@ -97,7 +98,7 @@ export async function remindersBlock(
   const renewalWindow = 30 * 86_400_000;
 
   for (const row of rows) {
-    if (!row.sentAt || isSaleReminderExcluded(row.platformName)) continue;
+    if (!row.sentAt || isSaleReminderExcluded(row.platformName, row.subscriptionId)) continue;
     const key = row.platformName.trim();
     if (!key) continue;
     let platform = platformMap.get(key);

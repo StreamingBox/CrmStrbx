@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, like, lte, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, like, lte, lt, notInArray, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
@@ -9,6 +9,7 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
+import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS } from "@/server/sales-reminders/exclusions";
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
@@ -266,12 +267,31 @@ async function pass(): Promise<void> {
           )
         );
 
+      // Evita enviar filas que ya estaban pendientes cuando se añadió la
+      // exclusión de una suscripción.
+      await db
+        .update(schema.saleReminder)
+        .set({
+          status: "skipped",
+          nextAttemptAt: null,
+          leaseUntil: null,
+          lastError: "Recordatorio excluido por configuración de suscripción",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            tenantScope(inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS])),
+            tenantScope(inArray(schema.saleReminder.status, ["pending", "needs_review"]))
+          )
+        );
+
       const due = await db
         .select()
         .from(schema.saleReminder)
         .where(
           and(
             tenantScope(eq(schema.saleReminder.status, "pending")),
+            tenantScope(notInArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS])),
             lte(schema.saleReminder.remindOn, today),
             or(
               isNull(schema.saleReminder.nextAttemptAt),
