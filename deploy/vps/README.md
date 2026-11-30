@@ -170,6 +170,20 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Solicitud directa de códigos por cuenta — 1.10.128
+
+El selector de cuenta completa la plataforma y solicita el código de inmediato;
+Netflix usa la solicitud normal de inicio, no el código temporal. La lista de
+plataformas se lee del catálogo activo de Streaming Box para incluir las nuevas
+plataformas configuradas. Sin migración ni cambios al agente; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.128
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file .env -f docker-compose.yml -f deploy/vps/crm/docker-compose.server.yml -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Exclusión de suscripciones de recordatorios — 1.10.127
 
 Las suscripciones 8420, 8491, 8439, 8486, 8376, 8386 y 8427 no generan ni envían recordatorios. Las filas pendientes o en revisión se marcan como omitidas al procesar el worker; el historial de compra se conserva. Sin migración; recrear solo `app`:

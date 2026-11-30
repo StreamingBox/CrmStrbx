@@ -33,6 +33,7 @@ export type StreamingBoxSession = {
 export type StreamingBoxPlatform = {
   id: number;
   name: string;
+  slug?: string;
   is_active?: boolean | number | string;
   status?: string;
 };
@@ -238,6 +239,7 @@ export async function getPlatforms() {
   return platforms.map((platform) => ({
     id: Number(platform.id),
     name: String(platform.name || ""),
+    slug: typeof platform.code_slug === "string" ? platform.code_slug : typeof platform.slug === "string" ? platform.slug : undefined,
     is_active: platform.is_active as StreamingBoxPlatform["is_active"],
     status: typeof platform.status === "string" ? platform.status : undefined,
   } satisfies StreamingBoxPlatform));
