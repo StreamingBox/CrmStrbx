@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Catálogo exclusivo de códigos y selección por cuenta — 1.10.129
+
+El panel vuelve a mostrar solo las seis plataformas con flujo de código ya
+configurado y Apple TV. Seleccionar Disney Premium u otra variante comercial
+reconocida elige la ruta de código correspondiente. No usa el catálogo general
+de ventas. Sin migración ni cambios al agente; recrear solo `app`.
+
 ### Solicitud directa de códigos por cuenta — 1.10.128
 
 El selector de cuenta completa la plataforma y solicita el código de inmediato;
