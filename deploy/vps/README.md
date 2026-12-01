@@ -170,6 +170,14 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Logos de plataformas y elección manual del tipo Netflix — 1.10.130
+
+Los botones de códigos muestran logos SVG locales de ChatGPT, Spotify, Netflix,
+Prime Video, Disney+, YouTube y Apple TV. Al elegir una cuenta Netflix, el panel
+solo completa la cuenta y espera a que el operador seleccione Inicio, Aprobar o
+Temporal; para las demás plataformas conserva la consulta automática. No requiere
+migración; recrear solo `app`.
+
 ### Catálogo exclusivo de códigos y selección por cuenta — 1.10.129
 
 El panel vuelve a mostrar solo las seis plataformas con flujo de código ya

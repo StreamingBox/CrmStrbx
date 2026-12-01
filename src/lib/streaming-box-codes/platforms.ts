@@ -1,15 +1,20 @@
-export type CodePlatform = { slug: string; label: string; icon: string };
+export type CodePlatform = { slug: string; label: string; logo: string; logoClassName?: string };
 
 /** Solo plataformas con una ruta de códigos implementada en el proveedor. */
 export const CODE_PLATFORMS: CodePlatform[] = [
-  { slug: "chat-gpt-cuenta-personal-solo-un-dispositivo", label: "ChatGPT Cuenta Personal", icon: "🤖" },
-  { slug: "spotify", label: "Spotify", icon: "🎵" },
-  { slug: "netflix", label: "Netflix", icon: "🎬" },
-  { slug: "prime", label: "Prime Video", icon: "📦" },
-  { slug: "disney", label: "Disney+", icon: "✨" },
-  { slug: "youtube-premium-totp", label: "YouTube Premium", icon: "▶" },
-  { slug: "apple-tv", label: "Apple TV", icon: "🍎" },
+  { slug: "chat-gpt-cuenta-personal-solo-un-dispositivo", label: "ChatGPT Cuenta Personal", logo: "/platform-icons/chatgpt.svg" },
+  { slug: "spotify", label: "Spotify", logo: "/platform-icons/spotify.svg" },
+  { slug: "netflix", label: "Netflix", logo: "/platform-icons/netflix.svg" },
+  { slug: "prime", label: "Prime Video", logo: "/platform-icons/prime-video.svg" },
+  { slug: "disney", label: "Disney+", logo: "/platform-icons/disney-plus.svg" },
+  { slug: "youtube-premium-totp", label: "YouTube Premium", logo: "/platform-icons/youtube.svg" },
+  { slug: "apple-tv", label: "Apple TV", logo: "/platform-icons/apple-tv.svg", logoClassName: "brightness-0 invert" },
 ];
+
+/** Netflix necesita que el operador elija Inicio, Aprobar o Temporal antes de consultar. */
+export function shouldAutoRequestCodeForPlatform(platformSlug: string) {
+  return platformSlug !== "netflix";
+}
 
 const PLATFORM_ALIASES: Record<string, string[]> = {
   "chat-gpt-cuenta-personal-solo-un-dispositivo": ["chatgptcuentapersonal"],

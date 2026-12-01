@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   Check,
@@ -16,7 +17,11 @@ import { Button } from "@/components/ui/button";
 import { StreamingBoxCodeAutomationSettings } from "@/components/sales/streaming-box-code-automation-settings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { CODE_PLATFORMS, findCodePlatformForSubscription } from "@/lib/streaming-box-codes/platforms";
+import {
+  CODE_PLATFORMS,
+  findCodePlatformForSubscription,
+  shouldAutoRequestCodeForPlatform,
+} from "@/lib/streaming-box-codes/platforms";
 import {
   currentUser,
   login,
@@ -393,7 +398,9 @@ export function StreamingBoxCodesClient({
                       return;
                     }
                     setSelectedPlatform(platform.slug);
-                    void handleRequest("code", platform.slug, id);
+                    if (shouldAutoRequestCodeForPlatform(platform.slug)) {
+                      void handleRequest("code", platform.slug, id);
+                    }
                   }}>
                   <option value="">Elige la cuenta que requiere el código</option>
                   {subscriptions.map((item) => <option key={item.id} value={item.id}>{item.platform} · ID {item.id} · vence {item.expiresOn}</option>)}
@@ -428,7 +435,15 @@ export function StreamingBoxCodesClient({
                         onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setManualCode(""); setManualCodeError(""); setDeliveryState("idle"); setDeliveryError(""); }}
                         className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
                       >
-                        <span className="text-2xl" aria-hidden>{platform.icon}</span>
+                        <Image
+                          src={platform.logo}
+                          alt=""
+                          aria-hidden
+                          width={56}
+                          height={36}
+                          unoptimized
+                          className={`h-9 w-14 object-contain ${platform.logoClassName ?? ""}`}
+                        />
                         <span className="w-full break-words text-xs font-semibold">{platform.label}</span>
                       </button>
                     );
@@ -439,6 +454,7 @@ export function StreamingBoxCodesClient({
               {selected && (selected.slug === "netflix" ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">Tipo de solicitud</p>
+                  <p className="text-xs text-muted-foreground">Elige Inicio, Aprobar o Temporal para consultar el código.</p>
                   <div className="grid grid-cols-3 gap-2">
                     {([
                       ["code", "Inicio"],
