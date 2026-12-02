@@ -170,6 +170,26 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Cuentas activas en el selector de códigos — 1.10.131
+
+El selector **Cuentas de esta conversación** solo muestra suscripciones cuyo vencimiento sea hoy o posterior, calculado con la fecha de Bogotá. No requiere migración; recrear solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.131
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+```
+
 ### Logos de plataformas y elección manual del tipo Netflix — 1.10.130
 
 Los botones de códigos muestran logos SVG locales de ChatGPT, Spotify, Netflix,
