@@ -13,6 +13,11 @@ import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS } from "@/server/sales-reminder
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
+import { streamingBoxOrderIsActive } from "@/server/streaming-box-codes/automation";
+import {
+  SALE_REMINDER_ORDER_CHECK_FAILED_REASON,
+  SALE_REMINDER_ORDER_UNAVAILABLE_REASON,
+} from "@/server/sales-reminders/reasons";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
@@ -100,6 +105,44 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
           eq(schema.saleReminder.status, "sending")
         )
       );
+    return;
+  }
+
+  try {
+    const active = await streamingBoxOrderIsActive({
+      organizationId: reminder.organizationId,
+      orderId: reminder.orderId,
+      orderCode: reminder.orderCode,
+      subscriptionId: reminder.subscriptionId,
+    });
+    if (!active) {
+      await db.update(schema.saleReminder).set({
+        status: "skipped",
+        nextAttemptAt: null,
+        leaseUntil: null,
+        lastError: SALE_REMINDER_ORDER_UNAVAILABLE_REASON,
+        updatedAt: new Date(),
+      }).where(scoped(
+        schema.saleReminder.organizationId,
+        reminder.organizationId,
+        eq(schema.saleReminder.id, reminder.id),
+        eq(schema.saleReminder.status, "sending")
+      ));
+      return;
+    }
+  } catch {
+    await db.update(schema.saleReminder).set({
+      status: "needs_review",
+      nextAttemptAt: null,
+      leaseUntil: null,
+      lastError: SALE_REMINDER_ORDER_CHECK_FAILED_REASON,
+      updatedAt: new Date(),
+    }).where(scoped(
+      schema.saleReminder.organizationId,
+      reminder.organizationId,
+      eq(schema.saleReminder.id, reminder.id),
+      eq(schema.saleReminder.status, "sending")
+    ));
     return;
   }
 

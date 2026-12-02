@@ -203,6 +203,8 @@ export type ReminderPlatformDto = {
 export type ReminderAnalyticsBlockDto = {
   period: PeriodDto;
   sent: number;
+  /** Recordatorios omitidos porque Streaming Box confirmó que el pedido no está activo. */
+  notSentUnavailable: number;
   response: ReminderOutcomeDto;
   renewal: ReminderOutcomeDto;
   platforms: ReminderPlatformDto[];

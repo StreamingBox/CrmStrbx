@@ -9,6 +9,7 @@ import { currentUser, login, StreamingBoxApiError } from "@/lib/streaming-box-sa
 import { createSupportTicket, listSupportTickets, replacementMessage, supportSubscriptionId, validateSupportEvidence, type SupportTicket } from "@/lib/streaming-box-support/api";
 
 type Delivery = { status: string; message?: string };
+type ChatSubscription = { id: number; platform: string; expiresOn: string };
 function errorMessage(error: unknown) {
   return error instanceof StreamingBoxApiError ? error.message : "No se pudo completar la solicitud. Revisa la conexión.";
 }
@@ -22,6 +23,11 @@ export function StreamingBoxSupportClient({ embedded = false, initialSubscriptio
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [subscriptionId, setSubscriptionId] = useState(initialSubscriptionId);
+  const [subscriptions, setSubscriptions] = useState<ChatSubscription[]>([]);
+  const [subscriptionLookup, setSubscriptionLookup] = useState<"loading" | "ready" | "error">(
+    conversationId ? "loading" : "ready"
+  );
+  const manualSubscriptionId = useRef(false);
   const [observation, setObservation] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -55,6 +61,43 @@ export function StreamingBoxSupportClient({ embedded = false, initialSubscriptio
     });
     return () => { activeRef.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (!conversationId) {
+      setSubscriptionLookup("ready");
+      return;
+    }
+    const controller = new AbortController();
+    setSubscriptionLookup("loading");
+    void fetch(`/api/conversations/${encodeURIComponent(conversationId)}/subscriptions`, {
+      cache: "no-store",
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("No se pudo consultar las cuentas del chat");
+      return response.json() as Promise<{ subscriptions?: unknown }>;
+    }).then((payload) => {
+      if (controller.signal.aborted) return;
+      const rows = Array.isArray(payload.subscriptions)
+        ? payload.subscriptions.filter((row): row is ChatSubscription =>
+            typeof row === "object" && row !== null &&
+            Number.isSafeInteger((row as ChatSubscription).id) && (row as ChatSubscription).id > 0 &&
+            typeof (row as ChatSubscription).platform === "string" &&
+            typeof (row as ChatSubscription).expiresOn === "string"
+          )
+        : [];
+      setSubscriptions(rows);
+      if (!manualSubscriptionId.current) {
+        if (rows.length === 1) setSubscriptionId(String(rows[0]!.id));
+        else if (rows.length > 1 && !rows.some((row) => String(row.id) === initialSubscriptionId)) {
+          setSubscriptionId("");
+        }
+      }
+      setSubscriptionLookup("ready");
+    }).catch(() => {
+      if (!controller.signal.aborted) setSubscriptionLookup("error");
+    });
+    return () => controller.abort();
+  }, [conversationId, initialSubscriptionId]);
 
   useEffect(() => {
     if (!evidence) { setPreview(""); return; }
@@ -197,8 +240,54 @@ export function StreamingBoxSupportClient({ embedded = false, initialSubscriptio
           <h2 className="font-semibold">Cuéntanos qué sucede</h2>
           <div className="grid min-w-0 gap-4 md:grid-cols-2">
             <div className="min-w-0 space-y-4">
-              <label className="block text-sm font-medium">ID de la cuenta<Input value={subscriptionId} onChange={(event) => setSubscriptionId(event.target.value)} inputMode="numeric" placeholder="Ej. 8147" required disabled={sending} /></label>
-              <p className="text-xs text-text-3">Usa el número junto a «ID» en la entrega. La API valida que la cuenta esté activa y la garantía aplique.</p>
+              {conversationId && subscriptions.length > 1 && (
+                <label className="block text-sm font-medium">
+                  Cuenta activa de este chat
+                  <select
+                    className="mt-1 w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                    value={subscriptions.some((subscription) => String(subscription.id) === subscriptionId) ? subscriptionId : ""}
+                    onChange={(event) => {
+                      manualSubscriptionId.current = false;
+                      setSubscriptionId(event.target.value);
+                    }}
+                    disabled={sending}
+                  >
+                    <option value="">Elige una cuenta…</option>
+                    {subscriptions.map((subscription) => (
+                      <option key={subscription.id} value={subscription.id}>
+                        {subscription.platform} · ID {subscription.id} · vence {subscription.expiresOn}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="block text-sm font-medium">
+                ID de la cuenta
+                <Input
+                  value={subscriptionId}
+                  onChange={(event) => {
+                    manualSubscriptionId.current = true;
+                    setSubscriptionId(event.target.value);
+                  }}
+                  inputMode="numeric"
+                  placeholder="Ej. 8147"
+                  required
+                  disabled={sending}
+                />
+              </label>
+              {conversationId && subscriptionLookup === "loading" ? (
+                <p className="text-xs text-text-3">Buscando las cuentas activas vinculadas a este chat…</p>
+              ) : conversationId && subscriptionLookup === "error" ? (
+                <p className="text-xs text-warning-text">No se pudieron identificar las cuentas del chat. Escribe el ID manualmente.</p>
+              ) : conversationId && subscriptions.length === 1 ? (
+                <p className="text-xs text-text-3">Cuenta identificada: {subscriptions[0]!.platform} · ID {subscriptions[0]!.id}. Puedes cambiar el ID manualmente.</p>
+              ) : conversationId && subscriptions.length > 1 ? (
+                <p className="text-xs text-text-3">Selecciona la cuenta del reporte o escribe su ID manualmente.</p>
+              ) : conversationId && !subscriptionId ? (
+                <p className="text-xs text-text-3">No encontramos una cuenta activa vinculada al chat. Ingresa el ID manualmente; la API validará si puede recibir soporte.</p>
+              ) : (
+                <p className="text-xs text-text-3">Usa el número junto a «ID» en la entrega. La API valida que la cuenta esté activa y la garantía aplique.</p>
+              )}
               <label className="block text-sm font-medium">¿Qué problema presenta?<textarea className="mt-1 min-h-36 w-full rounded-xl border bg-background p-3 text-sm" value={observation} onChange={(event) => setObservation(event.target.value)} minLength={10} maxLength={2000} required disabled={sending} placeholder="Describe el error, desde cuándo ocurre y qué intentaste hacer." /></label>
               <p className="text-xs text-text-3">{observation.length}/2000</p>
             </div>

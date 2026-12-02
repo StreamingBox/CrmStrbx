@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.132 — Validar pedido antes de enviar recordatorios
+
+- Antes de enviar, consulta la API administrativa de Streaming Box y exige que coincidan pedido/suscripción y estado activo.
+- Omite los recordatorios de pedidos ausentes, vencidos, cancelados o pendientes; si la API no confirma el estado, quedan para revisión y no se envían.
+- Resultados muestra el total omitido por pedido no disponible en el periodo programado. Sin migración; recrear solo `app`.
+- Soporte desde el chat identifica las cuentas activas vinculadas: completa el ID si hay una, permite elegir si hay varias y conserva la entrada manual si no puede identificarlas.
+
 ## 1.10.131 — Mostrar solo cuentas activas en Códigos
 
 - El selector de cuentas de la conversación excluye suscripciones vencidas; considera activa una cuenta que vence hoy o después, según la fecha de Bogotá.

@@ -12,6 +12,10 @@ resultado y entregar el reemplazo al mismo cliente sin salir del chat.
 
 - Códigos conserva su consulta y envío; tiene nombre y botón propios.
 - Soporte abre un formulario responsive en el chat y existe en el menú.
+- Al abrirlo desde una conversación, identifica las cuentas activas vinculadas
+  al chat. Si encuentra una, completa su ID; si encuentra varias, permite elegir
+  cuál reportar. El ID queda editable y, si no se encuentran cuentas o falla la
+  consulta, el operador puede escribirlo manualmente.
 - Reutiliza sesión admin de Streaming Box con cookies, sin copiar sus secretos.
 - Exige ID válido, descripción de 10–2000 caracteres y JPG/PNG/WEBP de hasta 6 MB.
 - Respeta la elegibilidad y stock de la API existente: no fuerza reemplazos.

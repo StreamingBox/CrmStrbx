@@ -5,14 +5,30 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`
-**Última actualización:** 2026-11-19
+**Estado:** CRM `1.10.132` (pendiente de despliegue) y agente `2.0.2-strbx-commercial.18`
+**Última actualización:** 2026-12-02
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Validación externa de pedidos en recordatorios — CRM 1.10.132
+
+- Antes de enviar cada recordatorio, el CRM consulta el historial administrativo
+  de Streaming Box y exige que coincidan el pedido, su código y la suscripción,
+  y que la API confirme el estado `active`.
+- Si la API confirma que no existe o está `expired`, `cancelled` o `pending`, el
+  recordatorio queda omitido y no se envía ningún mensaje al cliente. Resultados
+  ambiguos, credenciales inválidas, fallos de red o respuestas inválidas tampoco
+  envían; quedan en revisión para que el operador confirme el estado.
+- El dashboard Resultados cuenta por fecha programada los recordatorios omitidos
+  por pedido no disponible. La comprobación es de solo lectura y usa la
+  credencial administrativa cifrada ya configurada en Códigos; no solicita ni
+  envía códigos.
+
+Evidencia: solicitud del propietario del 2026-12-02.
 
 ### Revisión del 19 de noviembre — CRM 1.10.113 / agente 2.0.2-strbx-commercial.18
 

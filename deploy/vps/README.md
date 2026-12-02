@@ -170,6 +170,18 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Validar pedido antes de enviar recordatorios — 1.10.132
+
+Antes de enviar, el CRM consulta la API administrativa de Streaming Box con la
+credencial cifrada que ya se guarda en **Códigos**. Confirma pedido, código,
+suscripción y estado `active`; vencidos, cancelados, pendientes o ausentes se
+omiten. Una respuesta incierta queda para revisión y nunca envía el aviso. La
+comprobación es de solo lectura y no requiere migración; recrear solo `app`.
+Configura primero la credencial administrativa de Streaming Box en Códigos para
+que el worker pueda verificar pedidos. En Soporte desde el chat, el CRM también
+identifica sus cuentas activas asociadas: completa la única coincidencia, deja
+elegir si hay varias y mantiene la opción de introducir el ID manualmente.
+
 ### Cuentas activas en el selector de códigos — 1.10.131
 
 El selector **Cuentas de esta conversación** solo muestra suscripciones cuyo vencimiento sea hoy o posterior, calculado con la fecha de Bogotá. No requiere migración; recrear solo `app`:

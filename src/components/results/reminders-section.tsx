@@ -40,7 +40,7 @@ export function RemindersSection({
     <Section
       id="recordatorios"
       title="Recordatorios y renovaciones"
-      hint="Cuántos avisos enviados reciben respuesta y terminan en una nueva compra."
+      hint="Cuántos avisos enviados reciben respuesta, terminan en una nueva compra o se omiten por estado del pedido."
       loading={loading}
       error={error}
       hasData={!!data}
@@ -49,7 +49,7 @@ export function RemindersSection({
     >
       {data && (
         <div className="space-y-5">
-          <div className="grid gap-2.5 sm:grid-cols-3 sm:gap-3">
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4 sm:gap-3">
             <div className="min-w-0 rounded-md border bg-subtle px-3 py-2.5">
               <p className="text-xs font-medium text-text-2">Recordatorios enviados</p>
               <p className="mt-0.5 text-xl font-semibold">{data.sent}</p>
@@ -57,6 +57,11 @@ export function RemindersSection({
             </div>
             <OutcomeCard label="Respondieron dentro de 7 días" outcome={data.response} />
             <OutcomeCard label="Renovaron dentro de 30 días" outcome={data.renewal} />
+            <div className="min-w-0 rounded-md border border-warning-soft bg-warning-tint px-3 py-2.5">
+              <p className="text-xs font-medium text-warning-text">Omitidos: pedido no disponible</p>
+              <p className="mt-0.5 truncate text-xl font-semibold">{data.notSentUnavailable}</p>
+              <p className="mt-1 text-[11px] text-text-3">La API confirmó que el pedido no está activo</p>
+            </div>
           </div>
 
           {data.platforms.length > 0 && (
@@ -87,7 +92,7 @@ export function RemindersSection({
           )}
 
           <p className="text-[11px] text-text-3">
-            Se cuenta una respuesta entrante en el mismo chat hasta 7 días después del aviso, y una nueva orden de la misma plataforma en ese chat hasta 30 días después. Las tasas usan solo avisos que ya completaron cada plazo; los recientes siguen en seguimiento. Son compras y respuestas asociadas temporalmente, no una prueba de que el aviso las causó.
+            Se cuenta una respuesta entrante en el mismo chat hasta 7 días después del aviso, y una nueva orden de la misma plataforma en ese chat hasta 30 días después. Los pedidos expirados, cancelados, pendientes o ausentes en la API se omiten. Si la consulta falla o el pedido no se puede verificar, no se envía y queda para revisión. Las tasas usan solo avisos enviados que ya completaron cada plazo; los recientes siguen en seguimiento.
           </p>
         </div>
       )}

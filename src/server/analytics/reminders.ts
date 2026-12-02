@@ -1,9 +1,10 @@
-import { asc, eq, gte, lt, sql } from "drizzle-orm";
+import { asc, eq, gte, lte, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { rate, type ReminderAnalyticsBlockDto, type ReminderOutcomeDto, type ReminderPlatformDto } from "@/lib/analytics";
 import type { ResolvedPeriod } from "@/server/analytics/period";
 import { isSaleReminderExcluded } from "@/server/sales-reminders/exclusions";
+import { SALE_REMINDER_ORDER_UNAVAILABLE_REASON } from "@/server/sales-reminders/reasons";
 
 const sentConversation = sql.raw("`sale_reminder`.`conversation_id`");
 const sentAt = sql.raw("`sale_reminder`.`sent_at`");
@@ -37,8 +38,9 @@ export async function remindersBlock(
   period: ResolvedPeriod,
   now = new Date()
 ): Promise<ReminderAnalyticsBlockDto> {
-  const rows = await getDb()
-    .select({
+  const db = getDb();
+  const [rows, unavailableRows] = await Promise.all([
+    db.select({
       conversationId: schema.saleReminder.conversationId,
       subscriptionId: schema.saleReminder.subscriptionId,
       platformName: schema.saleReminder.platformName,
@@ -88,7 +90,20 @@ export async function remindersBlock(
         lt(schema.saleReminder.sentAt, period.end)
       )
     )
-    .orderBy(asc(schema.saleReminder.platformName), asc(schema.saleReminder.sentAt));
+    .orderBy(asc(schema.saleReminder.platformName), asc(schema.saleReminder.sentAt)),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(schema.saleReminder)
+      .where(scoped(
+        schema.saleReminder.organizationId,
+        organizationId,
+        eq(schema.saleReminder.status, "skipped"),
+        eq(schema.saleReminder.lastError, SALE_REMINDER_ORDER_UNAVAILABLE_REASON),
+        gte(schema.saleReminder.remindOn, period.dto.from),
+        lte(schema.saleReminder.remindOn, period.dto.to)
+      )),
+  ]);
+  const notSentUnavailable = Number(unavailableRows[0]?.count ?? 0);
 
   const platformMap = new Map<string, PlatformCounts>();
   const response = freshCounts();
@@ -148,9 +163,10 @@ export async function remindersBlock(
   return {
     period: period.dto,
     sent,
+    notSentUnavailable,
     response: outcome(response),
     renewal: outcome(renewal),
     platforms,
-    empty: platforms.length === 0,
+    empty: platforms.length === 0 && notSentUnavailable === 0,
   };
 }

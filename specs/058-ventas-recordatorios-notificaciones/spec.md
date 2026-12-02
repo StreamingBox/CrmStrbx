@@ -24,6 +24,14 @@ APK actual abre el CRM, pero no recibe avisos cuando llegan mensajes nuevos.
   vencimiento. Para planes de tres días o menos, avisa el día del vencimiento.
   Se envía una sola vez; ventas anteriores al despliegue no se reconstruyen ni
   generan avisos.
+- Justo antes de enviar, valida en la API administrativa de Streaming Box que
+  coincidan el pedido y la suscripción, y que el pedido siga `active`. Si la API
+  confirma que falta o está vencido, cancelado o pendiente, el recordatorio se
+  omite sin avisar al cliente. Si la API no responde o no se puede verificar la
+  identidad/estado, tampoco se envía y queda en revisión.
+- Resultados muestra cuántos recordatorios se omitieron por pedido no disponible,
+  usando la fecha programada dentro del rango elegido. Las consultas inciertas no
+  se mezclan con las omisiones confirmadas.
 - Una venta repetida no crea otro recordatorio. Si una notificación no pudo
   confirmarse tras iniciar un envío, queda para revisión y no se reenvía sola.
 - La app Android recibe notificaciones genéricas de nuevos mensajes entrantes
@@ -46,6 +54,9 @@ APK actual abre el CRM, pero no recibe avisos cuando llegan mensajes nuevos.
   inyectadas por el operador. No guarda mensajes de chat para crear recordatorios.
 - El envío usa el transporte WhatsApp ya configurado y conserva sus límites.
   Los fallos ambiguos no se repiten para evitar mensajes duplicados.
+- La verificación externa es de solo lectura y reutiliza la credencial
+  administrativa cifrada en el CRM. El interruptor de automatización de códigos
+  controla las solicitudes de códigos, no esta comprobación de pedidos.
 - La APK se compila, su certificado se compara con el archivo publicado y su
   `versionCode` aumenta. La instalación en un emulador o teléfono queda
   pendiente: este equipo no tiene aceleración Android ni dispositivo conectado.
