@@ -102,7 +102,9 @@ export function ContactPanel({
         const status = result.reactivation?.status ?? "no_pending";
         const count = result.reactivation?.pendingMessages ?? 0;
         const feedback: Record<ConversationReactivationDto["status"], string> = {
-          queued: `Turno pendiente enviado al agente para que responda con el contexto de esta conversación (${count} mensaje${count === 1 ? "" : "s"}).`,
+          queued: count === 1
+            ? "Se envió 1 mensaje al agente para evaluarlo con el contexto del chat. Esto confirma la evaluación, no que ya se haya respondido al cliente."
+            : `Se enviaron ${count} mensajes al agente para evaluarlos con el contexto del chat. Esto confirma la evaluación, no que ya se haya respondido al cliente.`,
           no_pending: "Control devuelto a la IA. No había mensajes pendientes; responderá al próximo.",
           agent_disabled: "La IA de este chat quedó activa, pero el interruptor global del agente está apagado.",
           brain_unavailable: "La IA de este chat quedó activa, pero el agente no está configurado o disponible.",

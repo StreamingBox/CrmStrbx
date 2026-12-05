@@ -29,6 +29,10 @@ APK actual abre el CRM, pero no recibe avisos cuando llegan mensajes nuevos.
   confirma que falta o está vencido, cancelado o pendiente, el recordatorio se
   omite sin avisar al cliente. Si la API no responde o no se puede verificar la
   identidad/estado, tampoco se envía y queda en revisión.
+- No se programan ni envían recordatorios para ChatGPT Cuenta Personal sin
+  garantía, YouTube Music ni YouTube Premium; tampoco para Paramount ni las
+  suscripciones excluidas por ID. Si alguno ya estaba pendiente o en revisión,
+  el worker lo marca omitido antes de enviar.
 - Resultados muestra cuántos recordatorios se omitieron por pedido no disponible,
   usando la fecha programada dentro del rango elegido. Las consultas inciertas no
   se mezclan con las omisiones confirmadas.

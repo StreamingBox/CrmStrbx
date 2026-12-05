@@ -170,6 +170,46 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Comprensión segura del agente y avisos de escalado — 1.10.133
+
+El agente responde preguntas informativas con datos expresos de la guía
+aprobada, comprende mejor sinónimos y mensajes en ráfaga, y pide aclaración
+antes de cotizar una opción ambigua. Precios, stock, pagos, soporte,
+renovaciones, comprobantes y datos no aprobados conservan sus guardas. La
+Bandeja muestra quién pasó a atención humana y el motivo general, con un aviso
+sonoro que respeta el control de notificaciones. Se mantienen las exclusiones
+de recordatorios para ChatGPT Cuenta Personal - Sin garantía, YouTube Music,
+YouTube Premium y las suscripciones bloqueadas por ID. Sin migración; recrea
+`app` y `agent`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.133
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg RUN_AGENT_TESTS=false \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE agent
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent-db agent
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml ps app agent
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Validar pedido antes de enviar recordatorios — 1.10.132
 
 Antes de enviar, el CRM consulta la API administrativa de Streaming Box con la

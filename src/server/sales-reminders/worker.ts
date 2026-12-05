@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, like, lte, lt, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, like, lte, lt, notInArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
@@ -9,7 +9,11 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
-import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS } from "@/server/sales-reminders/exclusions";
+import {
+  SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS,
+  isSaleReminderExcluded,
+  saleReminderExclusionReason,
+} from "@/server/sales-reminders/exclusions";
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
@@ -22,6 +26,7 @@ import {
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
 const RETRY_MS = 10 * 60_000;
+const EXCLUDED_REMINDER_STATUSES = ["pending", "needs_review"] as const;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let busy = false;
@@ -57,6 +62,52 @@ async function stillOnOriginalLine(
   });
 }
 
+async function skipExcludedReminders(organizationId: string, now: Date) {
+  const db = getDb();
+  const candidates = await db
+    .select({
+      id: schema.saleReminder.id,
+      subscriptionId: schema.saleReminder.subscriptionId,
+      platformName: schema.saleReminder.platformName,
+    })
+    .from(schema.saleReminder)
+    .where(
+      scoped(
+        schema.saleReminder.organizationId,
+        organizationId,
+        inArray(schema.saleReminder.status, [...EXCLUDED_REMINDER_STATUSES]),
+        or(
+          inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS]),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%chatgpt%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%youtube%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%paramount%")
+        )
+      )
+    );
+  const excludedIds = candidates
+    .filter((row) => isSaleReminderExcluded(row.platformName, row.subscriptionId))
+    .map((row) => row.id);
+  if (excludedIds.length === 0) return;
+
+  await db
+    .update(schema.saleReminder)
+    .set({
+      status: "skipped",
+      nextAttemptAt: null,
+      leaseUntil: null,
+      lastError: "Recordatorio excluido por configuración de suscripción",
+      updatedAt: now,
+    })
+    .where(
+      scoped(
+        schema.saleReminder.organizationId,
+        organizationId,
+        inArray(schema.saleReminder.id, excludedIds),
+        inArray(schema.saleReminder.status, [...EXCLUDED_REMINDER_STATUSES])
+      )
+    );
+}
+
 async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, now: Date, today: string) {
   const db = getDb();
   const leaseUntil = new Date(now.getTime() + LEASE_MS);
@@ -79,6 +130,23 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
       )
     );
   if (claim.affectedRows !== 1) return;
+
+  const exclusionReason = saleReminderExclusionReason(reminder.platformName, reminder.subscriptionId);
+  if (exclusionReason) {
+    await db.update(schema.saleReminder).set({
+      status: "skipped",
+      nextAttemptAt: null,
+      leaseUntil: null,
+      lastError: exclusionReason,
+      updatedAt: new Date(),
+    }).where(scoped(
+      schema.saleReminder.organizationId,
+      reminder.organizationId,
+      eq(schema.saleReminder.id, reminder.id),
+      eq(schema.saleReminder.status, "sending")
+    ));
+    return;
+  }
 
   if (usesWhatsappWeb() && isWhatsappWebAutomationPaused(reminder.sourceWhatsappWebAccountId)) {
     await db.update(schema.saleReminder).set({ status: "needs_review", leaseUntil: null,
@@ -310,23 +378,9 @@ async function pass(): Promise<void> {
           )
         );
 
-      // Evita enviar filas que ya estaban pendientes cuando se añadió la
-      // exclusión de una suscripción.
-      await db
-        .update(schema.saleReminder)
-        .set({
-          status: "skipped",
-          nextAttemptAt: null,
-          leaseUntil: null,
-          lastError: "Recordatorio excluido por configuración de suscripción",
-          updatedAt: now,
-        })
-        .where(
-          and(
-            tenantScope(inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS])),
-            tenantScope(inArray(schema.saleReminder.status, ["pending", "needs_review"]))
-          )
-        );
+      // Limpia también las filas previas excluidas por plataforma antes de
+      // seleccionar otro recordatorio para enviar.
+      await skipExcludedReminders(organizationId, now);
 
       const due = await db
         .select()

@@ -1,3 +1,5 @@
+import type { ModelHandoffDetail } from "@/lib/automation-status";
+
 export type EventHandlers = {
   onMessageNew?: (data: {
     conversationId: string;
@@ -12,7 +14,10 @@ export type EventHandlers = {
     error?: string | null;
   }) => void;
   onMessageUpdated?: (data: { conversationId: string; message: unknown }) => void;
-  onConversationUpdated?: (data: { conversation: unknown }) => void;
+  onConversationUpdated?: (data: {
+    conversation: unknown;
+    attentionRequired?: { reason: ModelHandoffDetail };
+  }) => void;
   onConversationCleared?: (data: { conversationId: string }) => void;
   onContactAvatarUpdated?: (data: {
     contactId: string;

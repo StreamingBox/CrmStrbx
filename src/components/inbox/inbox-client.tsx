@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronUp, Download, Headset, KeyRound, MoreHorizontal, PanelRight, ShoppingCart, X } from "lucide-react";
+import { BellRing, ChevronDown, ChevronLeft, ChevronUp, Download, Headset, KeyRound, MoreHorizontal, PanelRight, ShoppingCart, X } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ContactAvatar } from "@/components/avatar";
@@ -27,6 +27,7 @@ import { StreamingBoxSupportClient } from "@/components/sales/streaming-box-supp
 import { combinarMensajes, ordenarMensajes } from "@/lib/message-order";
 import { createCoalescedRefresh, mergeConversationUpdates } from "@/lib/inbox-refresh";
 import { loadChatTheme, loadChatWallpaper, type ChatThemeId } from "@/lib/chat-appearance";
+import { ATTENTION_REASON_LABELS, type ModelHandoffDetail } from "@/lib/automation-status";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -42,6 +43,13 @@ type PendingOut = {
   replyToText?: string | null;
   replyToSenderName?: string | null;
   replyToType?: string | null;
+};
+
+type AttentionNotice = {
+  key: string;
+  conversationId: string;
+  contactName: string;
+  reason: ModelHandoffDetail;
 };
 
 type HiloCargado = {
@@ -129,6 +137,7 @@ export function InboxClient({
   const [pending, setPending] = useState<PendingOut[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<ConversationDto | null>(null);
   const [inboxNotice, setInboxNotice] = useState<string | null>(null);
+  const [attentionNotices, setAttentionNotices] = useState<AttentionNotice[]>([]);
   // Arranca cerrado: en pantallas angostas el panel de detalles es un cajón
   // ENCIMA del hilo, así que abrirlo por defecto taparía la conversación. El
   // efecto de abajo lo abre solo si de veras hay tres columnas de ancho.
@@ -272,6 +281,27 @@ export function InboxClient({
       oscillator.onended = () => soundOscillatorsRef.current.delete(oscillator);
       oscillator.start(start);
       oscillator.stop(start + 0.13);
+    }
+  }, []);
+  const playAttentionSound = useCallback(() => {
+    if (!soundEnabledRef.current) return;
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+    for (const [frequency, offset] of [[660, 0], [880, 0.16], [660, 0.32]] as const) {
+      const oscillator = context.createOscillator();
+      const volume = context.createGain();
+      const start = context.currentTime + offset;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      volume.gain.setValueAtTime(0.0001, start);
+      volume.gain.exponentialRampToValueAtTime(0.55, start + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.15);
+      oscillator.connect(volume);
+      volume.connect(context.destination);
+      soundOscillatorsRef.current.add(oscillator);
+      oscillator.onended = () => soundOscillatorsRef.current.delete(oscillator);
+      oscillator.start(start);
+      oscillator.stop(start + 0.16);
     }
   }, []);
   const toggleSound = useCallback(async () => {
@@ -588,9 +618,20 @@ export function InboxClient({
         ),
       }));
     },
-    onConversationUpdated: ({ conversation }) => {
+    onConversationUpdated: ({ conversation, attentionRequired }) => {
       const updatedId = (conversation as { id?: string } | null)?.id;
       scheduleConversationRefetch(updatedId);
+      if (updatedId && attentionRequired) {
+        const contactName = conversations?.find((item) => item.id === updatedId)?.contact.name || "Un chat";
+        const notice = {
+          key: `${updatedId}:${Date.now()}`,
+          conversationId: updatedId,
+          contactName,
+          reason: attentionRequired.reason,
+        };
+        setAttentionNotices((current) => [...current.filter((item) => item.conversationId !== updatedId), notice].slice(-3));
+        playAttentionSound();
+      }
       // Los eventos de otros chats/grupos no deben cancelar la carga actual.
       if (updatedId && updatedId === selectedIdRef.current) {
         scheduleDetailRefresh();
@@ -770,16 +811,31 @@ export function InboxClient({
 
   const patchConversation = useCallback(
     async (patch: { aiEnabled?: boolean; reactivate?: boolean; resumePending?: boolean }) => {
-      if (!selectedIdRef.current) return {};
-      const response = await fetch(`/api/conversations/${encodeURIComponent(selectedIdRef.current)}`, {
+      const conversationId = selectedIdRef.current;
+      if (!conversationId) return {};
+      const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(patch),
       }).catch(() => { throw new Error("No se pudo conectar con el servidor. Reintenta."); });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch(() => null) as {
+        conversation?: ConversationDto | null;
+        error?: { message?: string };
+        reactivation?: ConversationReactivationDto;
+      } | null;
       if (!response.ok) throw new Error(data?.error?.message ?? "No se pudo cambiar el control del chat. Reintenta.");
-      await refetchConversations();
-      return { reactivation: (data?.reactivation ?? undefined) as ConversationReactivationDto | undefined };
+      const updatedConversation = data?.conversation;
+      if (updatedConversation?.id === conversationId) {
+        // El refetch incremental puede omitir cambios ocurridos en el mismo
+        // segundo que su cursor. El PATCH ya trae el estado confirmado.
+        setConversations((current) => current?.map((conversation) =>
+          conversation.id === conversationId ? updatedConversation : conversation
+        ) ?? current);
+        setDetailRev((revision) => revision + 1);
+      } else {
+        await refetchConversations(true);
+      }
+      return { reactivation: data?.reactivation };
     },
     [refetchConversations]
   );
@@ -1208,6 +1264,39 @@ export function InboxClient({
           </div>
         )}
       </section>
+      {attentionNotices.length > 0 && (
+        <div className="fixed right-4 top-20 z-[121] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+          {attentionNotices.map((notice) => (
+            <div key={notice.key} role="status" className="rounded-xl border border-warning-soft bg-warning-tint p-3 text-warning-text shadow-xl">
+              <div className="flex items-start gap-2.5">
+                <BellRing className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">La IA pasó un chat a atención humana</p>
+                  <p className="mt-0.5 truncate text-xs">{notice.contactName} · {ATTENTION_REASON_LABELS[notice.reason] ?? "El agente requiere tu atención"}</p>
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => {
+                      select(notice.conversationId);
+                      setAttentionNotices((current) => current.filter((item) => item.key !== notice.key));
+                    }}
+                  >
+                    Abrir chat
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Descartar aviso de atención"
+                  className="shrink-0 rounded p-0.5 opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setAttentionNotices((current) => current.filter((item) => item.key !== notice.key))}
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {inboxNotice && (
         <div role="status" className="fixed bottom-4 right-4 z-[120] flex max-w-sm items-start gap-3 rounded-lg border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-xl">
           <span>{inboxNotice}</span>

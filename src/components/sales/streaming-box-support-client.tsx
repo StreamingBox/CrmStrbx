@@ -87,9 +87,13 @@ export function StreamingBoxSupportClient({ embedded = false, initialSubscriptio
         : [];
       setSubscriptions(rows);
       if (!manualSubscriptionId.current) {
-        if (rows.length === 1) setSubscriptionId(String(rows[0]!.id));
+        if (rows.length === 1) {
+          setSubscriptionId(String(rows[0]!.id));
+          setLookupId(rows[0]!.id);
+        }
         else if (rows.length > 1 && !rows.some((row) => String(row.id) === initialSubscriptionId)) {
           setSubscriptionId("");
+          setLookupId(undefined);
         }
       }
       setSubscriptionLookup("ready");
@@ -240,19 +244,23 @@ export function StreamingBoxSupportClient({ embedded = false, initialSubscriptio
           <h2 className="font-semibold">Cuéntanos qué sucede</h2>
           <div className="grid min-w-0 gap-4 md:grid-cols-2">
             <div className="min-w-0 space-y-4">
-              {conversationId && subscriptions.length > 1 && (
-                <label className="block text-sm font-medium">
-                  Cuenta activa de este chat
+              {conversationId && subscriptions.length > 0 && (
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Cuentas de esta conversación
                   <select
-                    className="mt-1 w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                     value={subscriptions.some((subscription) => String(subscription.id) === subscriptionId) ? subscriptionId : ""}
                     onChange={(event) => {
                       manualSubscriptionId.current = false;
-                      setSubscriptionId(event.target.value);
+                      const id = event.target.value;
+                      setSubscriptionId(id);
+                      setLookupId(id ? Number(id) : undefined);
+                      setCreated(null);
+                      setPage(1);
                     }}
                     disabled={sending}
                   >
-                    <option value="">Elige una cuenta…</option>
+                    <option value="">Elige la cuenta que requiere soporte</option>
                     {subscriptions.map((subscription) => (
                       <option key={subscription.id} value={subscription.id}>
                         {subscription.platform} · ID {subscription.id} · vence {subscription.expiresOn}

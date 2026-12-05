@@ -115,9 +115,13 @@ export async function pausarPorSoporteDeCuenta(input: {
     await auditAutomation(input.organizationId, reason === "renovacion" ? "renewal_request" : "account_support", input.conversationId, undefined, input.messageId);
   }
   if (result.affectedRows === 1) {
+    const attentionReason = reason === "renovacion" ? "renewal" : "account_support";
     publish(input.organizationId, {
       type: "conversation.updated",
-      data: { conversation: { id: input.conversationId } },
+      data: {
+        conversation: { id: input.conversationId },
+        attentionRequired: { reason: attentionReason },
+      },
     });
   }
 

@@ -56,6 +56,7 @@ completo del producto.**
 | `063-resultados-ventas-streaming-box` | Ciclo completo | Guarda los totales confirmados por pedido sin credenciales y compara ventas reales con prospectos únicos nuevos desde el 24/10/2026 |
 | `065-proveedor-claude-mwapi` | Ligero | Configura Claude por MWAPI con API Messages, clave cifrada y traducción compatible con el contrato OpenAI del cerebro |
 | `090-codigo-netflix-una-vez-por-pedido` | Ciclo completo | Un intento automático de código por pedido en 30 días, compartido entre chats y suscripciones; las solicitudes manuales siguen permitidas |
+| `092-mejoras-agente-comercial` | Ligero | Respuestas informativas basadas en conocimiento aprobado, aclaración neutral de ambigüedad y notificación en vivo con motivo seguro al escalar |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

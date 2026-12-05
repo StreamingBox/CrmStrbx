@@ -5,14 +5,52 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.132` (pendiente de despliegue) y agente `2.0.2-strbx-commercial.18`
-**Última actualización:** 2026-12-02
+**Estado:** CRM `1.10.132` desplegado; candidato `1.10.133` pendiente de aprobación. Agente candidato `2.0.2-strbx-commercial.19`.
+**Última actualización:** 2026-12-04
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### Comprensión segura y aviso de escalado — candidato CRM 1.10.133 / agente 2.0.2-strbx-commercial.19
+
+- El agente usa el modelo para contestar preguntas informativas cuando la guía o
+  el conocimiento aprobado contienen explícitamente la respuesta. Interpreta la
+  ráfaga completa, sinónimos y errores de escritura; no se escala solo por una
+  frase distinta.
+- Si el cliente presenta alternativas incompatibles, se hace una sola pregunta
+  neutral y no se cotiza hasta que elija. Después de una oferta, «¿me la
+  activas?» cuenta como aceptación y lleva a `/proceso`.
+- Ofertas, precios, stock, pagos, renovaciones, soporte de cuenta, comprobantes,
+  credenciales y entregas mantienen las ramas deterministas y sus límites. Sin
+  stock o dato comercial aprobado, se guarda silencio y se escala; nunca se
+  avisa al cliente que revisaremos o que lo atenderán personalmente.
+- Las imágenes pueden apoyar respuestas informativas. No se transcriben claves,
+  OTP, códigos, correos privados ni datos bancarios; comprobantes, credenciales
+  y problemas de cuentas existentes se escalan sin describirlos al cliente.
+- Todo nuevo handoff automático o de soporte/renovación publica un aviso de
+  Bandeja con causa de catálogo cerrado, sonido distinto y acceso al chat. El
+  sonido respeta el control existente. El registro conserva solo la causa, no el
+  texto ni el adjunto.
+
+Evidencia: solicitudes del propietario del 2026-12-03 y 2026-12-04.
+
+### Productos sin recordatorio de renovación — preparado para CRM 1.10.133
+
+- No se programan ni envían recordatorios para **ChatGPT Cuenta Personal - Sin
+  garantía**, **YouTube Music** ni **YouTube Premium** (incluye el plan de tres
+  meses). Se conserva la exclusión previa de Paramount y de las suscripciones
+  bloqueadas por ID.
+- Las ventas ya registradas mantienen su historial, pero el recordatorio queda
+  omitido; las filas pendientes o en revisión se marcan omitidas antes del
+  siguiente envío. El worker vuelve a comprobar la exclusión justo antes de
+  enviar para cubrir una carrera con una venta nueva.
+- La regla solo desactiva el recordatorio automático. No oculta compras ni cambia
+  otras plataformas o la API manual de renovaciones.
+
+Evidencia: solicitud del propietario del 2026-12-03.
 
 ### Validación externa de pedidos en recordatorios — CRM 1.10.132
 
@@ -678,6 +716,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
 
+| 2026-12-04 | `1.10.133` / `2.0.2-strbx-commercial.19` (candidato) | Respuestas informativas sustentadas en conocimiento aprobado, claridad ante alternativas, variante «¿me la activas?» como aceptación, límites para imágenes y alertas visibles con motivo al escalar. Conserva los bloqueos de soporte, pagos, stock, comprobantes y datos comerciales sin confirmar. |
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
 | 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |
 

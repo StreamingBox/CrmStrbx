@@ -26,7 +26,11 @@ export function saleReminderExclusionReason(
     .replace(/[^a-z0-9]/g, "");
 
   const excludedPlatform =
-    (normalized.includes("youtube") && normalized.includes("premium")) ||
+    (normalized.includes("youtube") &&
+      (normalized.includes("premium") || normalized.includes("music"))) ||
+    (normalized.includes("chatgpt") &&
+      normalized.includes("cuentapersonal") &&
+      normalized.includes("singarantia")) ||
     normalized.includes("paramount");
 
   return excludedPlatform ? "Recordatorio desactivado para esta plataforma" : null;

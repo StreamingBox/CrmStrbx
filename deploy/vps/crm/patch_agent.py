@@ -107,7 +107,9 @@ if text.count(begin) != 1 or text.count(end) != 1:
 start = text.index(begin)
 finish = text.index(end, start)
 original = text[start:finish]
-guard = '''    from app.commercial_guard import procedural_only_reply
+guard = '''    from app.commercial_guard import handoff_detail, procedural_only_reply
+    if hasattr(ctx.crm, "set_handoff_detail"):
+        ctx.crm.set_handoff_detail(None)
     policy_history = context.get("recentMessages") or history
     policy_text = user_text
     if context.get("recentMessages") is not None:
@@ -152,6 +154,8 @@ guard = '''    from app.commercial_guard import procedural_only_reply
         if final_text is None and not must_handoff:
             return
         if must_handoff:
+            if hasattr(ctx.crm, "set_handoff_detail"):
+                ctx.crm.set_handoff_detail(handoff_detail(profile, policy_text, image_uris, stock_blocks))
             runtime.handoff_reason = "modelo"
     else:
 '''
@@ -170,7 +174,7 @@ turn.write_text(text, encoding="utf-8")
 # El token vive en el contexto async de cada turno, sin mezclar chats concurrentes.
 crm = Path("/app/app/crm.py")
 text = crm.read_text(encoding="utf-8")
-text = text.replace('import logging\n', 'import logging\nfrom contextvars import ContextVar\n_commercial_token = ContextVar("commercial_token", default=None)\n', 1)
+text = text.replace('import logging\n', 'import logging\nfrom contextvars import ContextVar\n_commercial_token = ContextVar("commercial_token", default=None)\n_commercial_handoff_detail = ContextVar("commercial_handoff_detail", default=None)\n', 1)
 anchor = '        data: dict[str, Any] = resp.json()\n        return data\n\n    async def get_profile'
 if text.count(anchor) != 1:
     raise SystemExit("Cambió el contrato de contexto del CRM")
@@ -198,6 +202,9 @@ text = text.replace(anchor, '''    async def record_decision(self, conversation_
         token = _commercial_token.get()
         await self._request("POST", "/api/bot/decision", json={"conversationId": conversation_id, "action": action, **({"contextToken": token[1]} if token and token[0] == conversation_id and token[1] else {})})
 
+    def set_handoff_detail(self, detail: str | None):
+        _commercial_handoff_detail.set(detail)
+
 ''' + anchor, 1)
 anchor = 'json={"conversationId": conversation_id, "text": text},'
 if text.count(anchor) != 1:
@@ -210,7 +217,8 @@ text = text.replace(anchor, '        data: dict[str, Any] = resp.json()\n       
 anchor = '"reason": canonical_handoff_reason(reason),'
 if text.count(anchor) != 1:
     raise SystemExit("Cambió el contrato de escalado del CRM")
-text = text.replace(anchor, anchor+'\n                **({"contextToken": _commercial_token.get()[1]} if _commercial_token.get() and _commercial_token.get()[0] == conversation_id and _commercial_token.get()[1] else {}),', 1)
+safe_reason = '"reason": "modelo:" + _commercial_handoff_detail.get() if _commercial_handoff_detail.get() in {"account_support", "renewal", "payment", "stock", "unsupported_plan", "image_review", "ambiguous", "unconfirmed_offer", "unclassified"} else canonical_handoff_reason(reason),'
+text = text.replace(anchor, safe_reason+'\n                **({"contextToken": _commercial_token.get()[1]} if _commercial_token.get() and _commercial_token.get()[0] == conversation_id and _commercial_token.get()[1] else {}),', 1)
 compile(text, str(crm), "exec")
 crm.write_text(text, encoding="utf-8")
 

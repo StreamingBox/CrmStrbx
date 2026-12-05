@@ -18,7 +18,7 @@ Connection: keep-alive
   - `message.new` — `{ conversationId, message: {...} }` (nunca de conversaciones `is_test`)
   - `message.status` — `{ conversationId, messageId, status }`
   - `message.updated` — `{ conversationId, message }` (edición de texto o actualización de su cita; parchea el mismo ID)
-  - `conversation.updated` — `{ conversation: {...} }` (handoff, unread, last_message_at)
+  - `conversation.updated` — `{ conversation: {...}, attentionRequired?: { reason } }` (handoff, unread, last_message_at). `attentionRequired` solo aparece al crear un nuevo escalado automático y usa una causa cerrada sin texto del chat.
   - `lab.run` — `{ runId, status, progress: {done, total}, score? }`
 - **Catch-up**: el cliente manda `Last-Event-ID` (o el front refetch desde su último
   `last_message_at`) al reconectar; el servidor NO garantiza replay — el cliente hace

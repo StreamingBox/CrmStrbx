@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.133 — Mejor comprensión del agente y recordatorios
+
+- El agente responde preguntas informativas con datos expresos de la guía aprobada, comprende mejor variaciones naturales y aclara opciones ambiguas sin cotizar por suposición.
+- Los escalados automáticos dejan un aviso visible con causa general, botón para abrir el chat y sonido distinto que respeta el control de sonido de la Bandeja.
+- La IA puede leer contenido no sensible de imágenes; comprobantes, accesos, soporte de cuentas y datos comerciales sin confirmar siguen en revisión humana y sin aviso al cliente.
+- No genera recordatorios para ChatGPT Cuenta Personal - Sin garantía, YouTube Music, YouTube Premium ni las suscripciones excluidas por ID.
+- Sin migración de base de datos; requiere recrear `app` y `agent`.
+
 ## 1.10.132 — Validar pedido antes de enviar recordatorios
 
 - Antes de enviar, consulta la API administrativa de Streaming Box y exige que coincidan pedido/suscripción y estado activo.

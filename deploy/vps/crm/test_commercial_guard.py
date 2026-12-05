@@ -273,13 +273,14 @@ class CommercialGuardTest(unittest.TestCase):
                 self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True) if "Nequi" not in text else ("Nequi: ...", True), text)
             self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
 
-    def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
-        for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:
+    def test_unsupported_offers_and_payments_still_handoff_but_questions_reach_the_model(self):
+        for text in ["Spotify", "Disney+", "Netflix y Prime", "Ya pagué"]:
             self.assertEqual(
                 procedural_only_reply(self.profile, text, [], True, []),
                 (None, True),
                 text,
             )
+        self.assertEqual(procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []), (None, False))
 
     def test_missing_template_never_invents_a_message(self):
         self.profile.quick_replies = []
@@ -348,8 +349,9 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertIsNone(procedural_only_reply(self.profile, "Netflix", [], False))
 
     def test_alternatives_never_quote_the_excluded_platforms(self):
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         for text in ["Qué más pantallas vendes aparte de Netflix y Disney", "Otras plataformas excepto Netflix", "Además de esas cuáles más vendes", "A parte de Disney y Netflix"]:
-            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
 
     def test_natural_payment_requests_require_commercial_context(self):
         for text in ["Tienes llave?", "A dónde te giro", "Me regala por fa la llave para depositar", "Dónde puedo depositar", "Pa el pago"]:

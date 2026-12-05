@@ -5,12 +5,13 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.18` añade un guion por rol y consulta
-los códigos Netflix bajo la regla de la versión `1.10.108`. En el flujo
-comercial, las respuestas permitidas salen de atajos guardados y el resto se
-deriva al dueño, sin llamar al modelo. Conserva sin modificar los
-NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
-cambia el punto de extensión esperado de la versión fijada.
+La imagen local `2.0.2-strbx-commercial.19` combina reglas deterministas para
+ofertas, precios, stock, pagos y soporte con el modelo para preguntas
+informativas respondibles desde la guía aprobada. Interpreta ráfagas y lenguaje
+natural; aclara opciones ambiguas sin inventar datos. Los escalados llevan una
+causa interna cerrada y se notifican en la Bandeja. Conserva los límites de
+privacidad y handoff de Nea. La construcción falla si cambia el punto de
+extensión esperado de la versión fijada.
 
 ## Instalación en la VPS
 
@@ -65,7 +66,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-El agente `2.0.2-strbx-commercial.16` deja en silencio y escala solicitudes de
+El agente `2.0.2-strbx-commercial.19` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
@@ -107,9 +108,11 @@ para revisión.
    `/pago` tras una oferta o el proceso; no se interpretan así sin ese contexto
    ni después de haber enviado el pago. Después pausa la IA para que el dueño
    revise la operación.
-6. Para una plataforma sin plantilla, respuestas ambiguas, pagos sin datos
-   configurados o cualquier texto fuera de esos pasos, no inventa una respuesta
-   y pasa el chat al dueño.
+6. En preguntas informativas, responde solo con hechos explícitos del
+   conocimiento aprobado. Si no entiende qué opción se pide, hace una pregunta
+   neutral una vez. Si falta precio, stock o aprobación, o se trata de soporte,
+   pago, entrega, renovación, credenciales o comprobantes, guarda silencio y
+   pasa el chat al dueño; la Bandeja muestra un aviso con el motivo.
 
 En producción el flujo se habilita para conversaciones individuales de todas
 las líneas conectadas. Respeta el interruptor global y el de cada chat; una
@@ -118,10 +121,13 @@ Al devolver el control, el CRM reenvía como turno únicamente la ráfaga entran
 que sigue pendiente para que el agente la evalúe con su contexto previo; no
 reproduce el historial completo ni mensajes ya atendidos. El panel indica si se
 encoló el turno o qué condición impide responder.
-Una respuesta de plataforma no reconocida queda en silencio una vez para
-permitir una corrección. En el rol comercial, el perfil y las tarifas se releen
-antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas.
-El flujo determinista no hace llamadas pagadas al modelo.
+Una plataforma no reconocida nunca se cotiza por aproximación: el modelo puede
+pedir una aclaración neutral y solo responde información explícita del
+conocimiento aprobado. En el rol comercial, el perfil y las tarifas se releen
+antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas. Las
+ofertas con stock y respuesta aprobados siguen siendo deterministas; las
+preguntas informativas seguras sí usan el modelo configurado y consumen sus
+tokens.
 
 La revisión `1.10.68` incorpora las variantes reales y comprobaciones descritas
 en [el análisis del 2 de noviembre](../../../docs/analisis-agente-2026-11-02.md).
