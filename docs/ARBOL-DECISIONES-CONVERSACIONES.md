@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.132` desplegado; candidato `1.10.133` pendiente de aprobación. Agente candidato `2.0.2-strbx-commercial.19`.
+**Estado:** CRM `1.10.133` desplegado; candidato `1.10.134` en verificación. Agente candidato `2.0.2-strbx-commercial.20`.
 **Última actualización:** 2026-12-04
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -14,7 +14,7 @@ al agente y no cambia su configuración.
 
 ## Orden de decisión
 
-### Comprensión segura y aviso de escalado — candidato CRM 1.10.133 / agente 2.0.2-strbx-commercial.19
+### Comprensión segura y aviso de escalado — candidato CRM 1.10.134 / agente 2.0.2-strbx-commercial.20
 
 - El agente usa el modelo para contestar preguntas informativas cuando la guía o
   el conocimiento aprobado contienen explícitamente la respuesta. Interpreta la
@@ -23,6 +23,10 @@ al agente y no cambia su configuración.
 - Si el cliente presenta alternativas incompatibles, se hace una sola pregunta
   neutral y no se cotiza hasta que elija. Después de una oferta, «¿me la
   activas?» cuenta como aceptación y lleva a `/proceso`.
+- Las negaciones de pago, las solicitudes ambiguas de cuenta/número y las
+  preguntas personales de una cuenta se dejan en silencio y se escalan; no se
+  mandan datos de pago ni credenciales por inferencia. Preguntas generales como
+  «¿cuántas pantallas ofrecen?» continúan al modelo si la guía las puede cubrir.
 - Ofertas, precios, stock, pagos, renovaciones, soporte de cuenta, comprobantes,
   credenciales y entregas mantienen las ramas deterministas y sus límites. Sin
   stock o dato comercial aprobado, se guarda silencio y se escala; nunca se
@@ -37,7 +41,7 @@ al agente y no cambia su configuración.
 
 Evidencia: solicitudes del propietario del 2026-12-03 y 2026-12-04.
 
-### Productos sin recordatorio de renovación — preparado para CRM 1.10.133
+### Productos sin recordatorio de renovación — CRM 1.10.133
 
 - No se programan ni envían recordatorios para **ChatGPT Cuenta Personal - Sin
   garantía**, **YouTube Music** ni **YouTube Premium** (incluye el plan de tres
@@ -716,7 +720,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
 
-| 2026-12-04 | `1.10.133` / `2.0.2-strbx-commercial.19` (candidato) | Respuestas informativas sustentadas en conocimiento aprobado, claridad ante alternativas, variante «¿me la activas?» como aceptación, límites para imágenes y alertas visibles con motivo al escalar. Conserva los bloqueos de soporte, pagos, stock, comprobantes y datos comerciales sin confirmar. |
+| 2026-12-04 | `1.10.134` / `2.0.2-strbx-commercial.20` (candidato) | Ajusta los casos ambiguos de número/cuenta y pago negado para escalar en silencio, mantiene las preguntas generales informativas en el modelo y reduce duplicación de reglas en la guía para no superar el límite del editor. Incluye comprensión y avisos del agente de 1.10.133. |
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
 | 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |
 

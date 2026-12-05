@@ -5,7 +5,7 @@ Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM
 El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
 fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.19` combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.20` combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para preguntas
 informativas respondibles desde la guía aprobada. Interpreta ráfagas y lenguaje
 natural; aclara opciones ambiguas sin inventar datos. Los escalados llevan una
@@ -66,7 +66,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-El agente `2.0.2-strbx-commercial.19` deja en silencio y escala solicitudes de
+El agente `2.0.2-strbx-commercial.20` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como

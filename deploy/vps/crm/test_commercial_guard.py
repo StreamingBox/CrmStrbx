@@ -280,7 +280,8 @@ class CommercialGuardTest(unittest.TestCase):
                 (None, True),
                 text,
             )
-        self.assertEqual(procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []), (None, False))
+        # None deja que la pregunta informativa continúe al modelo.
+        self.assertIsNone(procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []))
 
     def test_missing_template_never_invents_a_message(self):
         self.profile.quick_replies = []

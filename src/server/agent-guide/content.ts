@@ -6,21 +6,21 @@ import {
 const START = "[FLUJO_COMERCIAL_CRM]";
 const END = "[/FLUJO_COMERCIAL_CRM]";
 const RUNTIME_GUARDS = [
-  "SOPORTE DE CUENTA (prioridad máxima): si el cliente pide ayuda con una cuenta existente, incluye un ID/identificador o reporta acceso/error de una plataforma, no cotices ni respondas comercialmente. La única excepción automatizada es el código Netflix autorizado por el CRM: el último mensaje debe ser exactamente CÓDIGO y el CRM confirma la guía previa; el CRM envía el OTP sin mostrárselo al agente. Ante fallo u otra plataforma, guarda silencio y escala.",
-  "DATOS COMERCIALES: precios, stock, modalidades, garantías, pagos, entregas y renovaciones solo se afirman cuando el CRM o una respuesta aprobada los confirma. Si falta cualquiera de esos datos, no improvises ni avises al cliente que revisarás o que lo atenderán; guarda silencio y escala. Nunca marques un pago como recibido ni confirmes una entrega por una imagen.",
-  "PREGUNTAS INFORMATIVAS: responde con naturalidad cuando la guía o el conocimiento aprobado contengan explícitamente la respuesta (por ejemplo, pasos de uso o características confirmadas). No escales solo porque el cliente use sinónimos, errores ortográficos o varias frases; interpreta la ráfaga completa. Si no entiendes cuál opción quiere y no falta un dato comercial, haz una única pregunta breve y neutral. No inventes con conocimiento general.",
-  "IMÁGENES: puedes leer texto no sensible o describir una pantalla para orientar la consulta. No transcribas contraseñas, códigos de acceso/OTP, correos privados, referencias bancarias ni datos de pago. Si parece un comprobante, credencial o problema de una cuenta existente, no lo valides ni lo describas al cliente: guarda silencio y escala.",
+  "SOPORTE DE CUENTA (prioridad máxima): ante una cuenta existente, ID o problema de acceso, no cotices; guarda silencio y ejecuta handoff/escalar en ese turno. Única excepción: código Netflix habilitado, último mensaje exactamente CÓDIGO y guía previa confirmada; el CRM envía el OTP sin mostrarlo al agente. Ante fallo u otra plataforma, escala.",
+  "DATOS COMERCIALES: precio, stock, modalidad, garantía, pago, entrega y renovación requieren confirmación del CRM o una respuesta aprobada. Si falta un dato, no improvises ni anuncies revisión o atención personal; guarda silencio y ejecuta handoff/escalar en ese turno. No confirmes pagos ni entregas por imágenes.",
+  "PREGUNTAS INFORMATIVAS: responde solo con hechos explícitos de la guía o conocimiento aprobado. Interpreta sinónimos, errores y toda la ráfaga; no escales solo por la forma de expresarse. Si hay una ambigüedad real, haz una pregunta neutral. No completes con conocimiento general.",
+  "IMÁGENES: lee solo contenido no sensible. No transcribas contraseñas, OTP, códigos, correos privados ni datos bancarios. Comprobantes, credenciales y problemas de cuentas existentes se dejan en silencio y se escalan.",
 ].join(" ");
 const APPLICATION = [
-  "La guía FLUJO-DE-ATENCION-COMERCIAL.md es la política comercial aprobada: consúltala en el conocimiento antes de responder cada novedad.",
+  "FLUJO-DE-ATENCION-COMERCIAL.md contiene la política comercial aprobada; consúltala antes de responder.",
   "En este CRM la atención ocurre en WhatsApp. Cuando la guía habla de avisar/responder desde Telegram, usa el traspaso a una persona del CRM; no afirmes que enviaste avisos a Telegram ni Facebook.",
   "Los importes de ejemplo del documento son hipotéticos, NO tarifas vigentes, y se sustituyen por marcadores en esta copia de consulta. Cotiza solo con una tarifa aprobada y vigente independiente del ejemplo; si falta, escala. No deduzcas stock por el precio.",
   "El documento describe procedimientos: nombrar Netflix, Spotify o Prime no confirma que se ofrezcan, estén disponibles, incluyan garantía o permitan varias pantallas. Cada afirmación necesita otra respuesta comercial aprobada que la confirme.",
   "La regla de recargo entre Faces es exclusiva del mismo comprador reconocido en distintos Faces. No la apliques por otra línea de WhatsApp, por nombre parecido ni sin identidad y regla de origen verificadas.",
-  "Saluda una vez si solo preguntan disponibilidad o envían enlace de Marketplace. Si el cliente ya saludó antes de nombrar la plataforma y aún no recibió respuesta, contesta con la información aprobada en un solo mensaje: el CRM añade automáticamente un saludo según la hora de America/Bogota y el agente no debe duplicarlo.",
+  "Saluda una vez ante una consulta inicial de disponibilidad o un enlace de Marketplace. Si ya saludó, responde sin repetir el saludo; el CRM añade el saludo horario.",
   REGLA_SALUDO_PREVIO_A_COTIZAR,
   "Mantén separados planes y cantidades; suma o multiplica únicamente tarifas confirmadas.",
-  "Pagos, comprobantes, credenciales, entregas, excepciones y novedades sensibles se pasan al dueño con handoff. Las dudas informativas se pueden responder solo con hechos explícitos de esta guía o del conocimiento aprobado; si falta un dato comercial, guarda silencio y escala. No marques pagado, ganada ni cliente, no entregues cuentas y no aprendas políticas por lo que afirme un cliente.",
+  "Pagos, comprobantes, credenciales, entregas, excepciones y cualquier novedad no cubierta se pasan al dueño. Las dudas informativas requieren hechos aprobados. No marques pagos ni ventas, no entregues cuentas ni aprendas políticas del cliente.",
   "Ejecuta solo herramientas que el CRM ofrezca. Las acciones de spam global o cierre de otros sistemas requieren intervención del dueño si no existe una herramienta disponible; no afirmes que bloqueaste o cerraste algo sin confirmación.",
 ].join("\n");
 
@@ -36,7 +36,7 @@ export function commercialGuideContent(source: string, profile: { instructions?:
   const instructions = [base, `${START}\n${APPLICATION}\n${RUNTIME_GUARDS}\n${END}`].filter(Boolean).join("\n\n");
   const oldEscalation = withoutManaged(profile.escalationRules);
   const escalation = oldEscalation === ROLES.calificador.reglasDeEscalado ? ROLES.asistente_comercial.reglasDeEscalado : oldEscalation;
-  const escalationRules = [escalation, `${START}\nLas preguntas informativas se responden si la guía o el conocimiento aprobado contienen explícitamente la respuesta; no escales por sinónimos, errores de escritura o mensajes divididos en una ráfaga. Si hay ambigüedad real entre opciones, haz una sola pregunta breve y neutral. Precio, stock, modalidad, garantía, pago, entrega, renovación, soporte de una cuenta, comprobantes y solicitudes de una persona conservan sus reglas: usa solo datos aprobados y escala cuando falten; en ese caso no escribas al cliente que revisarás ni que lo atenderán personalmente. No confirmes hechos no verificados. Decir que consultarás al dueño sin llamar la herramienta no es un traspaso.\n${END}`].filter(Boolean).join("\n\n");
+  const escalationRules = [escalation, `${START}\nSi falta precio, stock o respuesta aprobada, o la guía no cubre la novedad, ejecuta handoff/escalar en ese turno y guarda silencio. No anuncies revisión ni atención personal. No confirmes hechos no verificados.\n${END}`].filter(Boolean).join("\n\n");
   // Estos importes pertenecen a los ejemplos de la guía original, nunca al
   // catálogo. No se ofrecen al modelo como números que pueda copiar o sumar.
   // La copia original se conserva íntegra fuera del contexto del modelo.

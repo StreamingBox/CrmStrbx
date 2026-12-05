@@ -1,6 +1,6 @@
 # Mejoras del agente comercial
 
-**Estado:** implementado localmente, pendiente de aprobación y despliegue.
+**Estado:** implementado; se está verificando el release correctivo 1.10.134.
 **Carril:** ligero; sin cambios de base de datos. El evento SSE se amplía de forma aditiva.
 
 ## Problema
@@ -21,6 +21,9 @@ el operador podía no enterarse si no tenía abierto el aviso amarillo del chat.
   una pregunta breve y neutral antes de cotizar.
 - Después de una oferta, expresiones claras como «¿me la activas?» avanzan al
   proceso de compra autorizado.
+- Las negaciones de pago y las preguntas ambiguas sobre un número o una cuenta
+  se dejan en silencio para atención humana. Las consultas personales sobre la
+  cuenta no se confunden con preguntas generales de producto.
 - El modelo puede leer imágenes para consultas no sensibles. No transcribe
   claves, OTP, códigos, correos privados ni datos bancarios; no valida pagos ni
   entregas por una imagen. Los comprobantes, credenciales y problemas de una

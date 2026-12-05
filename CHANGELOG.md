@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.134 — Cerrar ambigüedades del agente
+
+- Los pedidos ambiguos de número/cuenta y las frases de pago negadas pasan a revisión humana sin enviar datos ni caer en una respuesta comercial.
+- Las dudas sobre datos personales de una cuenta existente se escalan; las preguntas generales de producto siguen al modelo con el conocimiento aprobado.
+- Se compactaron las instrucciones comerciales para respetar el límite del editor sin quitar las reglas de privacidad ni las condiciones de escalado.
+- Sin migración; recrear `app` y `agent`.
+
 ## 1.10.133 — Mejor comprensión del agente y recordatorios
 
 - El agente responde preguntas informativas con datos expresos de la guía aprobada, comprende mejor variaciones naturales y aclara opciones ambiguas sin cotizar por suposición.

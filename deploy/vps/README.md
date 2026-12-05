@@ -170,20 +170,21 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Comprensión segura del agente y avisos de escalado — 1.10.133
+### Comprensión segura del agente y avisos de escalado — 1.10.134
 
 El agente responde preguntas informativas con datos expresos de la guía
 aprobada, comprende mejor sinónimos y mensajes en ráfaga, y pide aclaración
 antes de cotizar una opción ambigua. Precios, stock, pagos, soporte,
-renovaciones, comprobantes y datos no aprobados conservan sus guardas. La
-Bandeja muestra quién pasó a atención humana y el motivo general, con un aviso
-sonoro que respeta el control de notificaciones. Se mantienen las exclusiones
+renovaciones, comprobantes, preguntas personales de cuenta y pagos ambiguos
+conservan sus guardas. Las preguntas generales de producto siguen al modelo con
+la guía aprobada. La Bandeja muestra quién pasó a atención humana y el motivo,
+con un aviso sonoro que respeta el control de notificaciones. Se mantienen las exclusiones
 de recordatorios para ChatGPT Cuenta Personal - Sin garantía, YouTube Music,
 YouTube Premium y las suscripciones bloqueadas por ID. Sin migración; recrea
 `app` y `agent`:
 
 ```bash
-cd /opt/strbx/releases/strbx-crm-v1.10.133
+cd /opt/strbx/releases/strbx-crm-v1.10.134
 docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \

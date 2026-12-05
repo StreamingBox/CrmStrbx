@@ -158,7 +158,9 @@ PAYMENT_DESTINATION_QUESTION = re.compile(
 PAYMENT_NUMBER_CONFIRMATION = re.compile(
     r"(?:si |y )?(?:(?:te )?(?:el pago|consigno|pago|transfiero|envio|mando|cancelo) (?:a|al) "
     r"(?:este|ese|el mismo|mismo|este mismo) numero|"
-    r"(?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo))"
+    r"(?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo)|"
+    r"(?:a|al) (?:que|q|cual) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo)|"
+    r"(?:te )?cancelo (?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero)"
     r"(?: por favor| porfa)?"
 )
 PAYMENT_ACCOUNT_QUESTION = re.compile(
@@ -667,6 +669,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     normalized_text = _normalized(text)
     if PAID.search(normalized_text) or PAYMENT_PROOF.search(normalized_text):
         return (None, True)  # Validación del dueño antes de saludo, confianza u oferta.
+    if NEGATED_PAYMENT_REQUEST.search(normalized_text) or re.search(
+        r"\b(?:dato|datos) de acceso ocult[oa]s?\b|\bdatos ocultos\b", normalized_text
+    ):
+        return (None, True)  # No inferir intención ni aprender del texto redactado.
 
     if images and not normalized_text:
         return (None, True)  # Imagen sin contexto: no asumir si es soporte o comprobante.
@@ -724,6 +730,13 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             CATALOG_REQUEST.search(_normalized(line)) and not _platforms_in_text(line, profile)))
         normalized_text = _normalized(text)
     commercial_step = _last_commercial_step(profile, history)
+    if PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized_text) and commercial_step != "process":
+        return (None, True)  # «La cuenta» puede ser una credencial, no un medio de pago.
+    if (re.search(r"\b(?:numero|numer|cuentas?|pantallas?)\b", normalized_text)
+            and re.search(r"\b(?:tengo|mi|llamo|escribo|soporte|ayuda)\b", normalized_text)
+            and not _requests_payment(text, commercial_step)
+            and not NEW_PURCHASE.search(normalized_text)):
+        return (None, True)  # Consultas personales/de soporte sobre números o cuentas.
     platforms = _platforms_in_text(normalized_text, profile)
     if re.search(r"(?:[-−]\s*\d+|\b\d+[.,/]\d+)\s+(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)\b", text, re.I):
         return (None, True)
@@ -734,6 +747,9 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
     clarification = _last_quantity(profile, history, clarification=True)
     relevant = platforms or ([clarification[0]] if clarification else list(_last_quoted_platforms(profile, history)))
+    if (clarification and not platforms
+            and not re.fullmatch(r"(?:si )?(?:quiero )?(?:las )?(?:cuentas )?independientes(?: por favor| porfa)?", normalized_text)):
+        return (None, True)  # No inferir modalidad tras preguntar por cuentas o dispositivos.
     if (PRICE_REQUEST.search(normalized_text) and not relevant
             and not CATALOG_REQUEST.search(normalized_text)):
         return ("¿De qué plataforma quieres consultar el precio?", False)
@@ -822,9 +838,6 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
                 if reply is None:
                     record_stock_blocks([key])
                 return (reply, reply is None)
-    if clarification and not platforms:
-        return (None, True)  # Un «sí» no distingue cuentas frente a dispositivos.
-
     if CATALOG_REQUEST.search(normalized_text) and not re.search(r"\b(?:pago|pagar|nequi|daviplata|llave)\b", normalized_text):
         reply = _catalogue_reply(profile)
         return (None, False) if reply and _same_message(last, reply) else (reply, reply is None)
