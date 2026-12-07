@@ -31,6 +31,7 @@ export function saleReminderExclusionReason(
     (normalized.includes("chatgpt") &&
       normalized.includes("cuentapersonal") &&
       normalized.includes("singarantia")) ||
+    normalized.includes("capcutpro1dispositivo") ||
     normalized.includes("paramount");
 
   return excludedPlatform ? "Recordatorio desactivado para esta plataforma" : null;

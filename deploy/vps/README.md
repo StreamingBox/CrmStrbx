@@ -170,6 +170,28 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Excluir recordatorios de CapCut Pro (1 Dispositivo) — 1.10.136
+
+No se programan ni envían recordatorios de renovación para **CapCut Pro - (1 Dispositivo)**. El worker omite los existentes pendientes o en revisión antes de tomar otro envío. No requiere migración ni cambios del agente; recrea solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.136
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Comprensión segura del agente y avisos de escalado — 1.10.134
 
 El agente responde preguntas informativas con datos expresos de la guía

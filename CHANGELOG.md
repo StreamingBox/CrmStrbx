@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.136 — Excluir CapCut Pro de recordatorios
+
+- No se generan ni envían recordatorios automáticos para **CapCut Pro - (1 Dispositivo)**. Los recordatorios pendientes o en revisión de ese plan se omiten antes del siguiente envío.
+- Otras variantes de CapCut conservan su comportamiento.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.134 — Cerrar ambigüedades del agente
 
 - Los pedidos ambiguos de número/cuenta y las frases de pago negadas pasan a revisión humana sin enviar datos ni caer en una respuesta comercial.

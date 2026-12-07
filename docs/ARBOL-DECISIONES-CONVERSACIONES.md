@@ -5,14 +5,22 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.133` desplegado; candidato `1.10.134` en verificación. Agente candidato `2.0.2-strbx-commercial.20`.
-**Última actualización:** 2026-12-04
+**Estado:** CRM `1.10.136` desplegado; agente candidato `2.0.2-strbx-commercial.20`.
+**Última actualización:** 2026-12-07
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
 ## Orden de decisión
+
+### CapCut Pro (1 Dispositivo) sin recordatorio — CRM 1.10.136
+
+- Las ventas de **CapCut Pro - (1 Dispositivo)** no generan recordatorio automático de renovación. La regla reconoce variaciones de mayúsculas, acentos, espacios y signos del mismo nombre comercial; otras variantes de CapCut no se excluyen.
+- Los recordatorios existentes pendientes o en revisión se marcan omitidos antes de seleccionar el siguiente envío. La comprobación previa al envío también bloquea el mensaje si el trabajador ya había tomado la fila.
+- Se conserva el historial de ventas y recordatorios; no cambia la renovación manual ni se envían avisos al cliente.
+
+Evidencia: solicitud del propietario del 2026-12-07.
 
 ### Comprensión segura y aviso de escalado — candidato CRM 1.10.134 / agente 2.0.2-strbx-commercial.20
 
@@ -736,6 +744,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-12-07 | `1.10.136` | Excluye CapCut Pro (1 Dispositivo) de los recordatorios nuevos y omite los ya pendientes o en revisión; conserva las demás variantes de CapCut. |
 | 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |
 | 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |
 | 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |

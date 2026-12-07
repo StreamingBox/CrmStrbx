@@ -80,6 +80,7 @@ async function skipExcludedReminders(organizationId: string, now: Date) {
           inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS]),
           like(sql`LOWER(${schema.saleReminder.platformName})`, "%chatgpt%"),
           like(sql`LOWER(${schema.saleReminder.platformName})`, "%youtube%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%capcut%"),
           like(sql`LOWER(${schema.saleReminder.platformName})`, "%paramount%")
         )
       )
