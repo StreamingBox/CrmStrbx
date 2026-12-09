@@ -29,6 +29,11 @@ export const envSchema = z.object({
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
   /** Transporte fijo del canal WhatsApp: `web` usa QR + sesión persistente. */
   WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
+  /** 094: conector QR Rust experimental, apagado salvo activación explícita. */
+  WHATSAPP_RUST_ENABLED: z.string().optional(),
+  WHATSAPP_RUST_URL: z.string().optional(),
+  WHATSAPP_RUST_API_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_CRM_TOKEN: z.string().optional(),
   /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
   WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
   COMMERCIAL_STOCK_PATH: z.string().optional(),

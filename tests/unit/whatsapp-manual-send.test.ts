@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendText } from "@/server/inbox/send";
 
-const state = vi.hoisted(() => ({ rows: [] as unknown[][], inserts: [] as unknown[], send: vi.fn() }));
+const state = vi.hoisted(() => ({ rows: [] as unknown[][], inserts: [] as unknown[], send: vi.fn(), rustSend: vi.fn() }));
 const availability = vi.hoisted(() => vi.fn());
 vi.mock("@/server/away/settings", () => ({ getAwaySettings: availability }));
 vi.mock("@/server/whatsapp-web/client", () => ({ sendWhatsappWebText: state.send }));
+vi.mock("@/server/whatsapp-rust/client", () => ({
+  sendWhatsappRustText: state.rustSend,
+  whatsappRustEnabled: () => true,
+}));
 vi.mock("@/server/inbox/ingest", () => ({ serializeMessage: (message: unknown) => message }));
 vi.mock("@/server/events/bus", () => ({ publish: vi.fn() }));
 vi.mock("@/server/dispatch/audit", () => ({ auditAutomation: vi.fn(), takeHumanControl: vi.fn(), automationState: async () => ({ reason: null }), automationToken: async () => "0:0" }));
@@ -22,20 +26,20 @@ vi.mock("@/lib/db", async (original) => {
   }) };
 });
 
-function target(overrides: { lastInboundAt?: Date | null; isGroup?: boolean; accountId?: string; accountPhone?: string; phone?: string | null; waIdentity?: string } = {}) {
+function target(overrides: { lastInboundAt?: Date | null; isGroup?: boolean; accountId?: string; accountPhone?: string; accountConnector?: "web" | "rust"; phone?: string | null; waIdentity?: string } = {}) {
   const id = overrides.accountId ?? "wa3";
   state.rows.push([{
     conversation: { id: "cv", organizationId: "org", channel: "whatsapp", isTest: false,
       whatsappWebAccountId: id, lastInboundAt: overrides.lastInboundAt === undefined ? new Date() : overrides.lastInboundAt },
     contact: { id: "ct", isGroup: !!overrides.isGroup, phone: overrides.isGroup ? null : overrides.phone === undefined ? "573001234567" : overrides.phone,
       waIdentity: overrides.isGroup ? "120363012345678901@g.us" : overrides.waIdentity ?? "573001234567" },
-  }], [{ id, phone: overrides.accountPhone ?? "573247708187" }], [{ id: "msg_sent" }]);
+  }], [{ id, phone: overrides.accountPhone ?? "573247708187", connector: overrides.accountConnector ?? "web" }], [{ id: "msg_sent" }]);
 }
 beforeEach(() => {
   availability.mockReset().mockResolvedValue({ enabled: false, activationId: null, activatedAt: null, resumedAt: null });
   vi.stubEnv("WHATSAPP_TRANSPORT", "web");
   vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa3,573247708187");
-  state.rows = []; state.inserts = []; state.send.mockReset().mockResolvedValue("web:wa3:true_chat_msg");
+  state.rows = []; state.inserts = []; state.send.mockReset().mockResolvedValue("web:wa3:true_chat_msg"); state.rustSend.mockReset().mockResolvedValue("rust:msg");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -78,6 +82,20 @@ describe("puerta real de envío en atención manual", () => {
     expect(state.send).toHaveBeenCalledWith("wa3", "573001234567", "Hola");
     expect(state.inserts[0]).toMatchObject({ aiGenerated: false, origin: "operator" });
   });
+  it("responde por la misma línea Rust aunque el transporte global sea Meta", async () => {
+    vi.stubEnv("WHATSAPP_TRANSPORT", "meta");
+    target({ accountId: "waweb_rust_pilot", accountPhone: "573247760836", accountConnector: "rust" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Hola" })).resolves.toEqual({ messageId: "msg_sent" });
+    expect(state.rustSend).toHaveBeenCalledExactlyOnceWith({ accountId: "waweb_rust_pilot", recipient: "573001234567", text: "Hola" });
+    expect(state.send).not.toHaveBeenCalled();
+    expect(state.inserts[0]).toMatchObject({ aiGenerated: false, origin: "operator" });
+  });
+  it.each([{ aiGenerated: true }, { automated: true }, { origin: "template" as const }])(
+    "no envía respuestas automáticas desde la línea Rust (%j)", async (flags) => {
+      target({ accountId: "waweb_rust_pilot", accountPhone: "573247760836", accountConnector: "rust" });
+      await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Automático", ...flags })).rejects.toMatchObject({ code: "message_limit" });
+      expect(state.rustSend).not.toHaveBeenCalled();
+    });
   it.each([{ aiGenerated: true }, { automated: true }, { origin: "template" as const }])(
     "rechaza tareas automáticas antes de emitir o guardar un saliente (%j)", async (flags) => {
       target();

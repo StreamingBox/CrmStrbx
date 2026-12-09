@@ -1,0 +1,1 @@
+ALTER TABLE `whatsapp_web_account` ADD `connector` varchar(191) DEFAULT 'web' NOT NULL;

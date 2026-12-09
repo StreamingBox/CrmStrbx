@@ -5,12 +5,23 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.136` desplegado; agente candidato `2.0.2-strbx-commercial.20`.
-**Última actualización:** 2026-12-07
+**Estado:** CRM `1.10.136` desplegado; piloto WhatsApp Rust candidato `1.10.137`; agente candidato `2.0.2-strbx-commercial.20`.
+**Última actualización:** 2026-12-09
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+## Reglas del piloto de WhatsApp sin Chromium
+
+### Línea manual +57 324 776 0836 — candidato CRM 1.10.137
+
+- Disparador: mensaje individual de texto recibido en la sesión Rust asociada a esta línea y a su cuenta CRM.
+- Acción: guardar una sola vez el mensaje en la Bandeja, mantener el hilo ligado a la línea y permitir que el operador envíe texto manual desde ese chat por la misma sesión.
+- Silencio obligatorio: no ejecutar IA, saludo de Marketplace, aviso de ausencia, códigos, recordatorios ni mensajes iniciados por el CRM. No abrir conversaciones desde Contactos ni responder grupos, adjuntos o mensajes propios/históricos. El QR y el servicio requieren habilitación explícita; el número vinculado se comprueba antes de habilitar el envío.
+- Ante teléfono distinto, caída del conector o identidad no compatible, no enviar: dejar el estado visible en Configuración para revisión.
+
+Evidencia: solicitud del propietario del 2026-12-09.
 
 ## Orden de decisión
 

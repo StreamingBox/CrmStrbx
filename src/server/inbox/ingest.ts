@@ -247,6 +247,8 @@ export async function getOrCreateConversation(
     threadRef?: string | null;
     whatsappWebAccountId?: string | null;
     isGroup?: boolean;
+    /** 094: la línea piloto solo ingresa mensajes a la Bandeja, sin automatizaciones. */
+    manualOnly?: boolean;
   }
 ) {
   const db = getDb();
@@ -266,14 +268,18 @@ export async function getOrCreateConversation(
       // 027: hereda la pausa del contacto en el mismo INSERT. Si se leyera
       // antes, cada mensaje entrante pagaría una consulta más, y entre la
       // lectura y la inserción cabría el primer turno del agente.
-      aiEnabled: opts?.isGroup
+      aiEnabled: opts?.manualOnly || opts?.isGroup
         ? false
         : sql<boolean>`coalesce((select not c.ai_paused from contact c where c.id = ${contactId}), true)`,
     });
   const inserted = await db
     .select()
     .from(schema.conversation)
-    .where(eq(schema.conversation.id, id))
+    .where(scoped(
+      schema.conversation.organizationId,
+      organizationId,
+      eq(schema.conversation.id, id)
+    ))
     .limit(1);
   if (inserted[0]) return inserted[0];
 
@@ -294,11 +300,15 @@ export async function getOrCreateConversation(
     .limit(1);
   const existing = rows[0];
   if (!existing) throw new Error("conversación no encontrada tras upsert");
-  if (opts?.isGroup && existing.aiEnabled) {
+  if ((opts?.manualOnly || opts?.isGroup) && existing.aiEnabled) {
     await db
       .update(schema.conversation)
       .set({ aiEnabled: false, updatedAt: new Date() })
-      .where(eq(schema.conversation.id, existing.id));
+      .where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id)
+      ));
     existing.aiEnabled = false;
   }
   // 014: el hilo de la plataforma puede aparecer despues (o cambiar); se
@@ -307,7 +317,11 @@ export async function getOrCreateConversation(
     await db
       .update(schema.conversation)
       .set({ channelThreadRef: opts.threadRef, updatedAt: new Date() })
-      .where(eq(schema.conversation.id, existing.id));
+      .where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id)
+      ));
     existing.channelThreadRef = opts.threadRef;
   }
   return existing;
@@ -496,7 +510,11 @@ export async function ingestManualOutboundMessage(input: {
   const inserted = await db
     .select()
     .from(schema.message)
-    .where(eq(schema.message.id, messageId))
+    .where(scoped(
+      schema.message.organizationId,
+      input.organizationId,
+      eq(schema.message.id, messageId)
+    ))
     .limit(1);
   const message = inserted[0];
   if (!message) {
@@ -685,6 +703,8 @@ export async function syncWhatsappWebUnreadCount(input: {
 export async function ingestInboundMessage(input: {
   organizationId: string;
   whatsappWebAccountId?: string | null;
+  /** 094: no activar soporte, saludos, códigos, recordatorios ni despacho IA. */
+  manualOnly?: boolean;
   identity: ResolvedIdentity;
   waMessageId: string;
   type: string;
@@ -720,9 +740,11 @@ export async function ingestInboundMessage(input: {
       threadRef: input.threadRef ?? null,
       whatsappWebAccountId: input.whatsappWebAccountId,
       isGroup: input.identity.isGroup,
+      manualOnly: input.manualOnly,
     }
   );
   const supportRequest =
+    !input.manualOnly &&
     !input.historicalSync &&
     !contact.isGroup &&
     esSolicitudSoporteCuenta(input.text);
@@ -804,6 +826,9 @@ export async function ingestInboundMessage(input: {
     .limit(1);
   const message = inserted[0];
   if (!message) {
+    // Los reintentos durables del conector Rust no deben volver a disparar
+    // automatizaciones; la clave de WhatsApp hace idempotente el guardado.
+    if (input.manualOnly) return;
     if (await restoreEmptyWhatsappWebMessageText(input)) return;
     if (supportRequest) {
       try {
@@ -840,9 +865,14 @@ export async function ingestInboundMessage(input: {
       ...(input.historicalSync
         ? {}
         : { unreadCount: sql`${schema.conversation.unreadCount} + 1` }),
+      ...(input.manualOnly ? { aiEnabled: false } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(schema.conversation.id, conversation.id));
+    .where(scoped(
+      schema.conversation.organizationId,
+      organizationId,
+      eq(schema.conversation.id, conversation.id)
+    ));
 
   if (supportRequest) {
     try {
@@ -909,6 +939,10 @@ export async function ingestInboundMessage(input: {
       data: { conversation: { id: conversation.id } },
     });
   }
+
+  // El piloto Rust recibe y permite responder desde Bandeja, pero no ejecuta
+  // las ramas automáticas de ausencia, códigos, saludos ni despacho al agente.
+  if (input.manualOnly) return;
 
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
   if (await handleAwayInbound({ organizationId, conversationId: conversation.id,

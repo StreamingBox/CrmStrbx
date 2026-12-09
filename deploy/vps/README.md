@@ -170,6 +170,59 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Conectar la nueva línea sin Chromium — 1.10.137
+
+La función añade una tarjeta en **Configuración → WhatsApp** para vincular
+**+57 324 776 0836** por el servicio aislado WhatsApp-Rust. La Bandeja recibe
+mensajes directos de texto y las respuestas manuales salen por la sesión de esa
+línea. El agente, los saludos y los recordatorios quedan apagados para ella.
+Las sesiones Chromium existentes siguen con su conector `web`.
+
+Antes de iniciar el servicio, crea su directorio privado y una llave SQLCipher
+única. Agrega dos secretos distintos al `.env` del CRM: el primero autoriza al
+CRM a llamar al servicio; el segundo autoriza al servicio a enviar entrantes al
+CRM. No reutilices ni publiques estos secretos.
+
+```bash
+cd /opt/strbx/sites/crm
+install -d -m 0700 -o 65532 -g 65532 /srv/strbx/data/crm/whatsapp-rust
+install -d -m 0700 /srv/strbx/sites/crm/whatsapp-rust
+umask 077
+openssl rand -hex 32 > /srv/strbx/sites/crm/whatsapp-rust/sesion.key
+chown 65532:65532 /srv/strbx/sites/crm/whatsapp-rust/sesion.key
+chmod 0400 /srv/strbx/sites/crm/whatsapp-rust/sesion.key
+```
+
+En `/opt/strbx/sites/crm/.env` configura `WHATSAPP_RUST_ENABLED=on`,
+`WHATSAPP_RUST_URL=http://whatsapp-rust:8080`, y agrega valores distintos para
+`WHATSAPP_RUST_API_TOKEN` y `WHATSAPP_RUST_CRM_TOKEN` (cada uno debe tener 32 o
+más caracteres aleatorios). Después valida y levanta la app con el perfil del
+servicio:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.137
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust up -d --build app whatsapp-rust
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
+La primera construcción Rust puede tardar. En el CRM abre **Configuración →
+WhatsApp**, elige **Conectar esta línea** y escanea el QR desde **WhatsApp →
+Dispositivos vinculados** del teléfono **+57 324 776 0836**. El panel verifica
+el número antes de aceptarlo. Solo los mensajes nuevos posteriores al vínculo
+aparecen en la Bandeja; el piloto no sincroniza historial, multimedia ni grupos.
+
+No inicies la app si no se configuraron los dos tokens y el archivo de llave.
+Conserva ese archivo: sin él no puede abrirse la sesión guardada.
+
 ### Excluir recordatorios de CapCut Pro (1 Dispositivo) — 1.10.136
 
 No se programan ni envían recordatorios de renovación para **CapCut Pro - (1 Dispositivo)**. El worker omite los existentes pendientes o en revisión antes de tomar otro envío. No requiere migración ni cambios del agente; recrea solo `app`:

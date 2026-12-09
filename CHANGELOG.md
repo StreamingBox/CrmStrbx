@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.10.137 — Conectar la nueva línea sin Chromium
+
+- Configuración → WhatsApp muestra un panel separado para vincular +57 324 776 0836 con el piloto WhatsApp-Rust.
+- Los textos entrantes aparecen en la Bandeja y las respuestas manuales salen por la misma línea. La cuenta queda bloqueada para IA y automatizaciones, incluidos saludos, códigos y recordatorios.
+- Chromium no inicia, administra ni elimina la cuenta Rust. Se conserva una sesión cifrada SQLCipher en un volumen separado.
+- Migración aditiva: añade el conector de transporte a las cuentas WhatsApp existentes con valor predeterminado `web`.
+- La función se habilita explícitamente en el servidor con el perfil Compose `whatsapp-rust`; el QR real se vincula desde Configuración → WhatsApp.
+
 ## 1.10.136 — Excluir CapCut Pro de recordatorios
 
 - No se generan ni envían recordatorios automáticos para **CapCut Pro - (1 Dispositivo)**. Los recordatorios pendientes o en revisión de ese plan se omiten antes del siguiente envío.
