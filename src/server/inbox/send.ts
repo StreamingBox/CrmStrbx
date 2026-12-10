@@ -348,7 +348,7 @@ async function prepareSend(
       if (rawRecipient.includes("@") || !/^\d{7,15}$/.test(recipient)) {
         throw new SendError("meta_error", "Este chat no tiene un número compatible con la línea piloto");
       }
-      if (!canSendOnManualWhatsappLine({
+      if (isWhatsappWebManualOnly(account.id, account.phone) && !canSendOnManualWhatsappLine({
         automated: aiGenerated,
         isGroup: row.contact.isGroup,
         lastInboundAt: row.conversation.lastInboundAt,

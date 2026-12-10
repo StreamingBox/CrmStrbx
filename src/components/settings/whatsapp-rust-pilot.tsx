@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { AlertTriangle, CheckCircle2, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
+import { CheckCircle2, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,7 +80,7 @@ export function WhatsappRustPilot() {
         <div>
           <CardTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5" /> Vincular sin Chromium</CardTitle>
           <CardDescription className="mt-2">
-            Línea piloto dedicada: +57 324 776 0836. Sus chats aparecerán en la Bandeja y las respuestas manuales saldrán por esta misma línea.
+            +57 324 776 0836. Sus chats usan el flujo habitual del CRM y las respuestas salen por esta misma línea.
           </CardDescription>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -92,10 +92,10 @@ export function WhatsappRustPilot() {
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rounded-md border border-warning-soft bg-warning-tint p-3 text-sm text-warning-text">
+        <div className="rounded-md border border-success-soft bg-success-tint p-3 text-sm text-success-text">
           <div className="flex gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>Esta línea queda en atención manual. El agente, los saludos y los recordatorios automáticos no se ejecutan aquí. El piloto admite mensajes de texto individuales.</p>
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>Esta línea usa las automatizaciones activas del CRM: agente, saludo, aviso de ausencia, códigos y recordatorios. Procesa mensajes individuales de texto; grupos y archivos siguen fuera del piloto.</p>
           </div>
         </div>
         {loading ? <p className="text-sm text-muted-foreground">Consultando el estado de la línea…</p> : null}

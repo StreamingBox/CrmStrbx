@@ -48,7 +48,6 @@ export async function POST(req: Request) {
     await ingestInboundMessage({
       organizationId,
       whatsappWebAccountId: account.id,
-      manualOnly: true,
       identity: {
         identity: phone,
         phone,

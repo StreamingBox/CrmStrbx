@@ -15,8 +15,9 @@ import {
   saleReminderExclusionReason,
 } from "@/server/sales-reminders/exclusions";
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
-import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
+import { listWhatsappWebAccounts, WHATSAPP_RUST_PILOT_ACCOUNT_ID } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
+import { getWhatsappRustSnapshot, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
 import { streamingBoxOrderIsActive } from "@/server/streaming-box-codes/automation";
 import {
   SALE_REMINDER_ORDER_CHECK_FAILED_REASON,
@@ -280,18 +281,30 @@ async function reactivateFutureReminders(organizationId: string, today: string, 
   if (!usesWhatsappWeb()) return;
 
   const accounts = await listWhatsappWebAccounts(organizationId);
-  const readyAccountIds = accounts
-    .filter((account) => {
-      if (!account.autoConnect || isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
-      const snapshot = whatsappWebSnapshot(account.id, account.phone);
-      return snapshot.state === "ready" && !snapshot.error && !snapshot.manualOnly;
-    })
-    .map((account) => account.id);
+  const rustAccount = accounts.find((account) => account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID && account.connector === "rust");
+  const rustSnapshot = rustAccount && whatsappRustEnabled()
+    ? await getWhatsappRustSnapshot().catch(() => null)
+    : null;
+  const readyAccountIds = accounts.filter((account) => {
+    if (isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
+    if (account.connector === "rust") {
+      return account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID &&
+        rustSnapshot?.state === "ready" &&
+        rustSnapshot.phone?.replace(/\D/g, "") === account.phone?.replace(/\D/g, "");
+    }
+    if (!account.autoConnect) return false;
+    const snapshot = whatsappWebSnapshot(account.id, account.phone);
+    return snapshot.state === "ready" && !snapshot.error && !snapshot.manualOnly;
+  }).map((account) => account.id);
   if (readyAccountIds.length === 0) return;
 
   const pauseReason = or(
     like(schema.saleReminder.lastError, "%Automatizaciones pausadas en esta línea%"),
-    like(schema.saleReminder.lastError, "%restricciones de WhatsApp%")
+    like(schema.saleReminder.lastError, "%restricciones de WhatsApp%"),
+    and(
+      eq(schema.saleReminder.sourceWhatsappWebAccountId, WHATSAPP_RUST_PILOT_ACCOUNT_ID),
+      like(schema.saleReminder.lastError, "%message_limit%")
+    )
   );
   await getDb()
     .update(schema.saleReminder)

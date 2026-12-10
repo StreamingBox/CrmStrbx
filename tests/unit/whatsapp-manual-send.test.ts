@@ -91,11 +91,17 @@ describe("puerta real de envío en atención manual", () => {
     expect(state.inserts[0]).toMatchObject({ aiGenerated: false, origin: "operator" });
   });
   it.each([{ aiGenerated: true }, { automated: true }, { origin: "template" as const }])(
-    "no envía respuestas automáticas desde la línea Rust (%j)", async (flags) => {
+    "permite las automatizaciones del piloto Rust (%j)", async (flags) => {
       target({ accountId: "waweb_rust_pilot", accountPhone: "573247760836", accountConnector: "rust" });
-      await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Automático", ...flags })).rejects.toMatchObject({ code: "message_limit" });
-      expect(state.rustSend).not.toHaveBeenCalled();
+      await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Automático", ...flags })).resolves.toEqual({ messageId: "msg_sent" });
+      expect(state.rustSend).toHaveBeenCalledOnce();
     });
+  it("conserva el modo manual si la cuenta Rust está expresamente protegida", async () => {
+    vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "waweb_rust_pilot");
+    target({ accountId: "waweb_rust_pilot", accountPhone: "573247760836", accountConnector: "rust" });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Automático", aiGenerated: true })).rejects.toMatchObject({ code: "message_limit" });
+    expect(state.rustSend).not.toHaveBeenCalled();
+  });
   it.each([{ aiGenerated: true }, { automated: true }, { origin: "template" as const }])(
     "rechaza tareas automáticas antes de emitir o guardar un saliente (%j)", async (flags) => {
       target();

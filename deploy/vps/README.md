@@ -170,12 +170,48 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Conectar la nueva línea sin Chromium — 1.10.137
+### Línea sin Chromium: automatizaciones — 1.10.138
+
+Los mensajes individuales de texto de **+57 324 776 0836** ahora usan las
+automatizaciones que ya estén activas en el CRM: agente, saludo, aviso de
+ausencia, códigos y recordatorios. Se respetan pausas por chat/contacto,
+atención humana, reglas comerciales y validación de pedido por API. Los
+recordatorios fallidos por la restricción del modo manual solo se recuperan si
+son futuros, la sesión Rust confirma el número vinculado y la API confirma el
+pedido activo.
+
+Para aplicar el cambio, actualiza la app únicamente. No recrees ni reinicies
+`whatsapp-rust`: su sesión cifrada y el QR ya vinculado permanecen intactos.
+No requiere migración. Los grupos y archivos siguen fuera del piloto.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.138
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust up -d --no-deps app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
+### Conectar la nueva línea sin Chromium — 1.10.137 (versión inicial)
 
 La función añade una tarjeta en **Configuración → WhatsApp** para vincular
 **+57 324 776 0836** por el servicio aislado WhatsApp-Rust. La Bandeja recibe
 mensajes directos de texto y las respuestas manuales salen por la sesión de esa
-línea. El agente, los saludos y los recordatorios quedan apagados para ella.
+línea. En la versión inicial, el agente, los saludos y los recordatorios estaban
+apagados para ella; 1.10.138 integra sus chats al flujo habitual del CRM.
 Las sesiones Chromium existentes siguen con su conector `web`.
 
 Antes de iniciar el servicio, crea su directorio privado y una llave SQLCipher

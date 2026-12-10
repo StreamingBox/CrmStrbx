@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.138 — Automatizaciones en la línea sin Chromium
+
+- Los mensajes individuales de texto de +57 324 776 0836 pasan por el flujo normal: IA, saludo, ausencia, códigos y automatizaciones configuradas.
+- Se respetan la pausa del contacto/chat, la atención humana y las reglas comerciales existentes. Los chats apagados únicamente por el modo manual anterior se rehabilitan al recibir el próximo mensaje; las pausas explícitas se conservan.
+- Los recordatorios futuros que fallaron por la restricción anterior pueden reintentarse cuando la sesión Rust está conectada y el pedido sigue activo según la API.
+- Grupos y adjuntos continúan fuera del piloto. Sin migración; recrear solo `app`, conservando el contenedor y la sesión Rust.
+
 ## 1.10.137 — Conectar la nueva línea sin Chromium
 
 - Configuración → WhatsApp muestra un panel separado para vincular +57 324 776 0836 con el piloto WhatsApp-Rust.
