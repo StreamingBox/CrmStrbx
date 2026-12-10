@@ -170,6 +170,28 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Inicio y resultados resumidos — 1.10.144
+
+El CRM abre en un resumen del negocio. Resultados ofrece pestañas para ventas,
+renovaciones, anuncios y actividad del agente, conservando el filtro de periodo.
+No requiere migración ni cambios al agente. Actualiza solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.144
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d --build app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml ps app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Reacciones visibles al volver al chat — 1.10.143
 
 Al abrir un chat, el CRM vuelve a consultar en bloque las reacciones de los

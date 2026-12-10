@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.144 — Inicio y resultados resumidos
+
+- La entrada del CRM muestra un resumen con ventas confirmadas, renovaciones observadas, conversaciones y escalados; cada indicador abre su detalle.
+- Resultados separa Resumen, Ventas, Renovaciones, Anuncios y Agente en pestañas con el mismo filtro de periodo.
+- Conserva los tokens y la paleta actual. Sin migración; recrear solo `app`.
+
 ## 1.10.143 — Reacciones visibles al volver al chat
 
 - Al abrir una conversación se consultan en lote las reacciones de los mensajes cargados y se vuelven a mostrar desde WhatsApp Web.

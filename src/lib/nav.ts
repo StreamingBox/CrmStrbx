@@ -92,7 +92,7 @@ export function appNavGroups({
     { title: "Trabajo", items: trabajo },
     { title: "Agente", items: agente },
     // 019 — Se mide al final: primero se atiende y se organiza.
-    { items: [{ href: "/results", label: "Resultados", icon: ChartColumn }] },
+    { items: [{ href: "/results", label: "Inicio", icon: ChartColumn }] },
   ];
 }
 

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-/** La Bandeja es la entrada del CRM; el onboarding ya no es un paso obligatorio. */
+/** Resultados es el resumen inicial; la Bandeja permanece disponible en el menú. */
 export default function Home() {
-  redirect("/inbox");
+  redirect("/results");
 }

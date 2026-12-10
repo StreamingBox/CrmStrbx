@@ -24,13 +24,13 @@ describe("barra lateral agrupada", () => {
     expect(url.searchParams.get("v")).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
+  it("con todo apagado y como miembro: Trabajo, Agente e Inicio", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
     expect(labels(groups)).toEqual([
       ["Bandeja", "Contactos"],
       ["Agente", "Laboratorio"],
-      ["Resultados"],
+      ["Inicio"],
     ]);
   });
 
