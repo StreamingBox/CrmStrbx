@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.10.139 — Recuperar chats sin revertir pausas
+
+- La reactivación de chats antiguos de la línea Rust distingue las pausas por conversación de los cambios globales del agente.
+- Conserva una pausa individual explícita como último control, el handoff, la pausa del contacto y cambios concurrentes.
+
 ## 1.10.138 — Automatizaciones en la línea sin Chromium
 
 - Los mensajes individuales de texto de +57 324 776 0836 pasan por el flujo normal: IA, saludo, ausencia, códigos y automatizaciones configuradas.

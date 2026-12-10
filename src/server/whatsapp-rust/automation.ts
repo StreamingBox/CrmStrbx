@@ -4,17 +4,17 @@ import { WHATSAPP_RUST_PILOT_ACCOUNT_ID } from "@/server/whatsapp-web/accounts";
 export function shouldEnableLegacyRustConversation(input: {
   accountId: string | null | undefined;
   aiEnabled: boolean;
-  aiControlVersion: number;
   handoffAt: Date | null;
   contactAiPaused: boolean;
   isGroup: boolean;
   inboundTurn: boolean;
+  lastExplicitControl: "paused" | "resumed" | null;
 }): boolean {
   return input.inboundTurn &&
     input.accountId === WHATSAPP_RUST_PILOT_ACCOUNT_ID &&
     !input.isGroup &&
     !input.contactAiPaused &&
     !input.aiEnabled &&
-    input.aiControlVersion === 0 &&
+    input.lastExplicitControl !== "paused" &&
     input.handoffAt === null;
 }

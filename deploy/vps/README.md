@@ -170,6 +170,34 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Línea sin Chromium: recuperación de chats — 1.10.139
+
+La recuperación de conversaciones creadas en la versión manual comprueba el
+último control explícito del chat. Un cambio global del agente no cuenta como
+pausa individual. El despliegue actualiza solo `app` y conserva el respaldo de
+la imagen `strbx-crm:pre-1.10.139` y la sesión del conector Rust.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.139
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  --profile whatsapp-rust up -d --no-deps app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Línea sin Chromium: automatizaciones — 1.10.138
 
 Los mensajes individuales de texto de **+57 324 776 0836** ahora usan las

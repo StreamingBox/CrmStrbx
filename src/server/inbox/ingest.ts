@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -312,25 +312,39 @@ export async function getOrCreateConversation(
       ));
     existing.aiEnabled = false;
   }
-  if (shouldEnableLegacyRustConversation({
+  const legacyRustChatCandidate = shouldEnableLegacyRustConversation({
     accountId: whatsappWebAccountId,
     aiEnabled: existing.aiEnabled,
-    aiControlVersion: existing.aiControlVersion,
     handoffAt: existing.handoffAt,
     contactAiPaused: opts?.contactAiPaused ?? false,
     isGroup: opts?.isGroup ?? false,
     inboundTurn: opts?.restorePilotAi ?? false,
-  })) {
-    const enabled = !opts?.contactAiPaused;
-    await db.update(schema.conversation).set({ aiEnabled: enabled, updatedAt: new Date() }).where(scoped(
-      schema.conversation.organizationId,
-      organizationId,
-      eq(schema.conversation.id, existing.id),
-      eq(schema.conversation.aiEnabled, false),
-      eq(schema.conversation.aiControlVersion, 0),
-      isNull(schema.conversation.handoffAt)
-    ));
-    existing.aiEnabled = enabled;
+    lastExplicitControl: null,
+  });
+  if (legacyRustChatCandidate) {
+    const [lastControl] = await db.select({ reason: schema.automationEvent.reason })
+      .from(schema.automationEvent)
+      .where(scoped(
+        schema.automationEvent.organizationId,
+        organizationId,
+        eq(schema.automationEvent.conversationId, existing.id),
+        eq(schema.automationEvent.kind, "control"),
+        inArray(schema.automationEvent.reason, ["paused", "resumed"])
+      ))
+      .orderBy(desc(schema.automationEvent.createdAt))
+      .limit(1);
+    if (lastControl?.reason !== "paused") {
+      const [updated] = await db.update(schema.conversation).set({ aiEnabled: true, updatedAt: new Date() }).where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id),
+        eq(schema.conversation.aiEnabled, false),
+        eq(schema.conversation.aiControlVersion, existing.aiControlVersion),
+        isNull(schema.conversation.handoffAt),
+        sql`not exists (select 1 from contact c where c.id = ${contactId} and c.organization_id = ${organizationId} and c.ai_paused = true)`
+      ));
+      if (updated.affectedRows === 1) existing.aiEnabled = true;
+    }
   }
   // 014: el hilo de la plataforma puede aparecer despues (o cambiar); se
   // guarda en cuanto se conoce para poder responder.
