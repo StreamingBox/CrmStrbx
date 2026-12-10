@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.142 — Paleta azul cálida
+
+- Sustituye las superficies verdes por una paleta azul pizarra suave en los temas claro y oscuro.
+- Suaviza el azul principal y las burbujas de chat para reducir el brillo sin perder contraste ni los colores semánticos de estado. El azul predeterminado anterior adopta el tono nuevo.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.141 — Colores y lectura de la bandeja
 
 - Renueva los tonos claros y oscuros con superficies cálidas y verdes suaves; mantiene el acento configurable y el contraste de estados y navegación.

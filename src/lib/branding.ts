@@ -46,19 +46,23 @@ export type Branding = {
 
 export const DEFAULT_BRANDING: Branding = {
   name: "Strbx CRM",
-  // El azul eléctrico de vocerocrm.com: la instancia recién instalada se ve
-  // igual que la landing. Una agencia lo cambia en Configuración → Marca.
-  accent: "#0d5bff",
+  // Azul cálido y moderado para reducir el brillo en jornadas largas.
+  accent: "#4f6f98",
   currency: DEFAULT_CURRENCY,
   favicon: null,
 };
 
+const PREVIOUS_DEFAULT_ACCENT = "#0d5bff";
+
 /**
- * Presets. El primero es la marca Vocero (valores exactos de la landing); los
- * demás son los tonos sobrios del handoff Atlas, que siguen disponibles para
- * quien quiera un CRM más discreto.
+ * Presets de acento. El primero es el azul pizarra del CRM; los demás se
+ * conservan para organizaciones que ya usan esos colores de marca.
  */
 export const ACCENT_PRESETS: Record<string, { label: string; set: AccentSet }> = {
+  "#4f6f98": {
+    label: "Azul cálido",
+    set: { accent: "#4f6f98", hover: "#405b7d", soft: "#dbe4ef", tint: "#f0f4f8", text: "#385473", fg: "#ffffff" },
+  },
   "#0d5bff": {
     label: "Azul principal",
     set: { accent: "#0d5bff", hover: "#0a4de6", soft: "#d3e2ff", tint: "#ebf1ff", text: "#0038d8", fg: "#ffffff" },
@@ -132,7 +136,7 @@ function contrast(a: Rgb, b: Rgb): number {
 }
 
 /** Fondo de referencia del tema oscuro (debe seguir a `--bg` de globals.css). */
-const DARK_BG: Rgb = { r: 0x20, g: 0x2a, b: 0x28 };
+const DARK_BG: Rgb = { r: 0x20, g: 0x2b, b: 0x3b };
 
 /**
  * Fondo de referencia de la barra lateral (debe seguir a `--bg` de `.nav-dark`).
@@ -140,7 +144,7 @@ const DARK_BG: Rgb = { r: 0x20, g: 0x2a, b: 0x28 };
  * contra ella y no contra la página: si siguiera a DARK_BG, cambiar el tema
  * oscuro repintaría también la barra del tema claro.
  */
-const NAV_BG: Rgb = { r: 0x12, g: 0x1c, b: 0x19 };
+const NAV_BG: Rgb = { r: 0x12, g: 0x1b, b: 0x29 };
 
 /** Tinta ENCIMA del acento: blanco solo si pasa AA (4.5:1), si no, casi negro. */
 const INK_ON_LIGHT = "#0f1419";
@@ -166,7 +170,7 @@ function inkPasses(base: Rgb): boolean {
  */
 type DarkRecipe = { bg: Rgb; minContrast: number; soft: number; tint: number; text: number };
 
-// Página oscura: con 3:1 el azul Vocero conserva la tinta blanca (4.5:1); el
+// Página oscura: con 3:1 el acento conserva una tinta accesible; el
 // tint más denso (0.76) hace que la fila seleccionada se vea sin leer el color
 // del texto (≥ 1.25:1 contra el fondo).
 const PAGE_DARK: DarkRecipe = { bg: DARK_BG, minContrast: 3, soft: 0.62, tint: 0.76, text: 0.34 };
@@ -276,10 +280,13 @@ export function accentCssVariables(accentHex: string): string {
 
 export function normalizeBranding(input: Partial<Branding> | null): Branding {
   const name = input?.name?.trim().slice(0, 30) || DEFAULT_BRANDING.name;
+  const configuredAccent = input?.accent?.toLowerCase();
   const accent =
-    input?.accent && isValidHex(input.accent)
-      ? input.accent.toLowerCase()
-      : DEFAULT_BRANDING.accent;
+    configuredAccent === PREVIOUS_DEFAULT_ACCENT
+      ? DEFAULT_BRANDING.accent
+      : configuredAccent && isValidHex(configuredAccent)
+        ? configuredAccent
+        : DEFAULT_BRANDING.accent;
   const currency = isCurrency(input?.currency)
     ? input.currency
     : DEFAULT_BRANDING.currency;

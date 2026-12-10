@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Paleta azul cálida — 1.10.142
+
+La paleta reemplaza los tonos verdes de las superficies por azules pizarra
+suaves y reduce la saturación del acento y las burbujas. Conserva los colores
+semánticos de estados. No requiere migración; respalda la imagen anterior y
+recrea solo `app`, sin reiniciar WhatsApp-Rust ni tocar sus sesiones.
+
 ### Colores y lectura de la bandeja — 1.10.141
 
 La actualización renueva la paleta clara y oscura, la presentación de la

@@ -232,15 +232,15 @@ describe("tema claro: contraste y coherencia", () => {
   it("la barra (.nav-dark) conserva sus valores: se ve igual en los dos temas", () => {
     // La barra mantiene sus tokens propios en ambos temas.
     expect(nav).toMatchObject({
-      "--bg": "#121c19",
-      "--bg-subtle": "#0a120f",
-      "--bg-panel": "#1c2c25",
-      "--bg-hover": "#23362c",
-      "--text": "#e7f1ea",
-      "--text-2": "#b2c6b9",
-      "--text-3": "#91aa9a",
-      "--border": "#344e40",
-      "--border-strong": "#4b6b59",
+      "--bg": "#121b29",
+      "--bg-subtle": "#0b121d",
+      "--bg-panel": "#1b293a",
+      "--bg-hover": "#233349",
+      "--text": "#e9eff8",
+      "--text-2": "#b9c7d9",
+      "--text-3": "#9bacc2",
+      "--border": "#354860",
+      "--border-strong": "#4e6683",
       "--ring": "var(--accent)",
     });
     expect(css).toMatch(/\.nav-dark \{\s*color-scheme: dark;/);

@@ -618,7 +618,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     // En el teléfono la burbuja necesita casi todo el renglón:
                     // con 64% cada mensaje se parte en tres líneas.
                     // Burbujas del mockup de la landing: el cliente entra en
-                    // verde WhatsApp, el CRM contesta con el lavado del acento.
+                    // azul suave; la salida usa el acento de marca.
                     "relative max-w-[90%] rounded-[18px] border px-3.5 pb-2 pt-2.5 text-[14px] leading-[1.5] shadow-sm sm:max-w-[70%]",
                     m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
