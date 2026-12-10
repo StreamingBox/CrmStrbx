@@ -178,6 +178,10 @@ describe("envío QR sin duplicados ni falsos errores", () => {
   });
 
   it("consulta las reacciones sin exponer los remitentes", async () => {
+    evaluate.mockResolvedValueOnce(undefined).mockResolvedValueOnce([{
+      id: "true_chat_MESSAGE1",
+      reactions: [{ aggregateEmoji: "👍", senders: [{}, {}], hasReactionByMe: true }],
+    }]);
     await expect(getWhatsappWebMessageReactions({
       organizationId: "org_test",
       accountId: "strbx-crm",
@@ -186,8 +190,8 @@ describe("envío QR sin duplicados ni falsos errores", () => {
       { emoji: "👍", count: 2, hasReactionByMe: true },
     ]);
 
-    expect(getMessageById).toHaveBeenCalledWith("true_chat_MESSAGE1");
-    expect(evaluate).toHaveBeenCalledOnce();
+    expect(getReactions).not.toHaveBeenCalled();
+    expect(evaluate).toHaveBeenCalledTimes(2);
   });
 
   it("envía una reacción al mensaje de la sesión correcta", async () => {
@@ -272,7 +276,10 @@ describe("envío QR sin duplicados ni falsos errores", () => {
   });
 
   it("trata una lista de reacciones ausente como vacía", async () => {
-    getReactions.mockResolvedValueOnce(undefined);
+    evaluate.mockResolvedValueOnce(undefined).mockResolvedValueOnce([{
+      id: "true_chat_MESSAGE1",
+      reactions: undefined,
+    }]);
     await expect(getWhatsappWebMessageReactions({
       organizationId: "org_test",
       accountId: "strbx-crm",

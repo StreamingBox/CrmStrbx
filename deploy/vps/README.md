@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Reacciones visibles al volver al chat — 1.10.143
+
+Al abrir un chat, el CRM vuelve a consultar en bloque las reacciones de los
+mensajes cargados directamente en WhatsApp Web. No requiere migración ni
+reiniciar el conector; respalda la imagen anterior y recrea solo `app`,
+conservando las sesiones.
+
 ### Paleta azul cálida — 1.10.142
 
 La paleta reemplaza los tonos verdes de las superficies por azules pizarra

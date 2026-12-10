@@ -1,7 +1,7 @@
 "use client";
 import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -307,7 +307,15 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
-  const visibleMessages = messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m));
+  const reactionLoadStateRef = useRef({
+    conversationId,
+    loaded: new Set<string>(),
+    pending: new Set<string>(),
+  });
+  const visibleMessages = useMemo(
+    () => messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m)),
+    [messages, conversationId]
+  );
   const imagePreviewOpen = imagePreview !== null;
   const imagePreviewCurrent = imagePreview?.images[imagePreview.index] ?? null;
   const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
@@ -413,6 +421,66 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
     window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 2200);
     onFocusMessageHandled?.(focusMessageId);
   }, [focusMessageId, messages, onFocusMessageHandled]);
+
+  useEffect(() => {
+    let loadState = reactionLoadStateRef.current;
+    if (loadState.conversationId !== conversationId) {
+      loadState = { conversationId, loaded: new Set(), pending: new Set() };
+      reactionLoadStateRef.current = loadState;
+      setReactionsByMessage({});
+    }
+    if (!reactionsEnabled) return;
+
+    const messageIds = visibleMessages
+      .filter((message) => message.type !== "revoked" && message.status !== "pending" && message.status !== "failed")
+      .map((message) => message.id)
+      .filter((messageId) => !loadState.loaded.has(messageId) && !loadState.pending.has(messageId));
+    if (messageIds.length === 0) return;
+    for (const messageId of messageIds) loadState.pending.add(messageId);
+
+    const controller = new AbortController();
+    const loadReactions = async () => {
+      for (let offset = 0; offset < messageIds.length; offset += 80) {
+        const batch = messageIds.slice(offset, offset + 80);
+        const params = new URLSearchParams();
+        for (const messageId of batch) params.append("messageId", messageId);
+        try {
+          const response = await fetch(
+            `/api/conversations/${encodeURIComponent(conversationId)}/messages/reactions?${params}`,
+            { signal: controller.signal, cache: "no-store" }
+          );
+          const body = await response.json().catch(() => null) as
+            | { reactionsByMessage?: Record<string, WhatsappMessageReactionDto[]>; error?: { message?: string } }
+            | null;
+          if (!response.ok) throw new Error(body?.error?.message ?? "No se pudieron cargar las reacciones");
+          if (controller.signal.aborted) return;
+
+          const received = body?.reactionsByMessage ?? {};
+          setReactionsByMessage((current) => {
+            const next = { ...current };
+            for (const messageId of batch) {
+              next[messageId] = Array.isArray(received[messageId]) ? received[messageId]! : [];
+            }
+            return next;
+          });
+          for (const messageId of batch) {
+            loadState.pending.delete(messageId);
+            loadState.loaded.add(messageId);
+          }
+        } catch {
+          for (const messageId of batch) loadState.pending.delete(messageId);
+          if (controller.signal.aborted) return;
+          // Las reacciones son complementarias; el hilo sigue disponible si WhatsApp tarda.
+        }
+      }
+    };
+    void loadReactions();
+
+    return () => {
+      controller.abort();
+      for (const messageId of messageIds) loadState.pending.delete(messageId);
+    };
+  }, [conversationId, visibleMessages, reactionsEnabled]);
 
   useEffect(() => {
     if (!reactionMessageId || !reactionsEnabled) return;

@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.143 — Reacciones visibles al volver al chat
+
+- Al abrir una conversación se consultan en lote las reacciones de los mensajes cargados y se vuelven a mostrar desde WhatsApp Web.
+- La lectura consulta directamente la colección de reacciones de WhatsApp y no depende del indicador `hasReaction` que puede quedar desactualizado en un objeto de mensaje.
+- Sin migración; recrear solo `app` y conservar las sesiones WhatsApp Web.
+
 ## 1.10.142 — Paleta azul cálida
 
 - Sustituye las superficies verdes por una paleta azul pizarra suave en los temas claro y oscuro.
