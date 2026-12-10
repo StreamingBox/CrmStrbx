@@ -170,6 +170,17 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Archivos entrantes de la línea Rust — 1.10.140
+
+La línea recibe imágenes, audios, videos, documentos y stickers individuales de
+hasta 16 MiB. Los archivos disponibles pueden ser entregados al agente según
+sus capacidades y reglas. Permite enviar imágenes, audios, videos y documentos
+de hasta 16 MiB; los stickers salientes permanecen pendientes.
+
+Esta versión requiere reconstruir `app` y `whatsapp-rust`. Respaldar ambas
+imágenes y la base cifrada de la sesión antes de recrear los dos contenedores.
+No borrar ni reemplazar el volumen `/srv/strbx/data/crm/whatsapp-rust`.
+
 ### Línea sin Chromium: recuperación de chats — 1.10.139
 
 La recuperación de conversaciones creadas en la versión manual comprueba el

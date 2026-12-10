@@ -37,7 +37,7 @@ function serviceConfig() {
 }
 
 export async function callWhatsappRust<T>(
-  path: "/status" | "/connect" | "/stop" | "/send",
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media",
   method: "GET" | "POST",
   body?: unknown
 ): Promise<T> {
@@ -55,7 +55,9 @@ export async function callWhatsappRust<T>(
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(5_000),
+      // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
+      // como fallido un mensaje que sí termina entregándose.
+      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" ? 30_000 : 5_000),
     });
   } catch {
     throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
@@ -68,6 +70,16 @@ export async function callWhatsappRust<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+export async function sendWhatsappRustMedia(input: {
+  accountId: string; recipient: string; kind: string; mimeType: string;
+  fileName?: string; caption?: string; dataBase64: string;
+}): Promise<string> {
+  const result = await callWhatsappRust<unknown>("/send-media", "POST", input);
+  const parsed = z.object({ messageId: z.string().min(1) }).safeParse(result);
+  if (!parsed.success) throw new WhatsappRustError("El servicio no confirmó el envío del archivo.");
+  return parsed.data.messageId;
 }
 
 const snapshotSchema = z.object({

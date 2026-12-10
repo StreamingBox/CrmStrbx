@@ -1,5 +1,8 @@
 # Tareas — Línea WhatsApp Rust desde la Bandeja
 
+Actualización 1.10.140: recibir adjuntos individuales, mostrar su estado,
+entregar los archivos disponibles al agente bajo las reglas existentes.
+
 ## Especificación y persistencia
 
 - [x] T001 Revisar árbol de conversaciones y documentar reglas/alcance.

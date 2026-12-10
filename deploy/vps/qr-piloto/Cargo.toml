@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 axum = { version = "0.8", features = ["json"] }
 async-trait = "0.1"
 diesel = { version = "2.3", default-features = false, features = ["sqlite"] }

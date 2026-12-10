@@ -1,22 +1,14 @@
 import { timingSafeEqual } from "node:crypto";
-import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { getEnv } from "@/lib/env";
 import { normalizeMx } from "@/lib/meta/client";
 import { ingestInboundMessage } from "@/server/inbox/ingest";
 import { resolveInstanceOrg } from "@/server/bot/auth";
-import { getOrCreateWhatsappRustPilotAccount, WHATSAPP_RUST_PILOT_ACCOUNT_ID } from "@/server/whatsapp-web/accounts";
+import { getOrCreateWhatsappRustPilotAccount } from "@/server/whatsapp-web/accounts";
+import { whatsappRustInboundSchema } from "@/server/whatsapp-rust/inbound";
+import type { MediaInput } from "@/server/inbox/ingest";
 
 export const dynamic = "force-dynamic";
-
-const bodySchema = z.object({
-  accountId: z.literal(WHATSAPP_RUST_PILOT_ACCOUNT_ID),
-  remoteJid: z.string().regex(/^\d{7,15}@s\.whatsapp\.net$/),
-  waMessageId: z.string().min(1).max(256),
-  senderName: z.string().max(200),
-  timestamp: z.number().int().positive(),
-  text: z.string().min(1).max(4096),
-}).strict();
 
 function autorizado(req: Request, expected: string | undefined): boolean {
   if (!expected || expected.length < 32) return false;
@@ -35,7 +27,7 @@ export async function POST(req: Request) {
   if (!autorizado(req, env.WHATSAPP_RUST_CRM_TOKEN)) {
     return apiError(401, "unauthorized", "No autorizado");
   }
-  const body = await parseBody(req, bodySchema);
+  const body = await parseBody(req, whatsappRustInboundSchema);
   if (!body.ok) return body.response;
   const organizationId = await resolveInstanceOrg();
   if (!organizationId) return apiError(503, "organization_unavailable", "El CRM no está listo.");
@@ -56,8 +48,24 @@ export async function POST(req: Request) {
         isGroup: false,
       },
       waMessageId: body.data.waMessageId,
-      type: "text",
+      type: body.data.media?.kind ?? "text",
       text: body.data.text,
+      media: body.data.media
+        ? {
+            kind: body.data.media.kind,
+            waMediaId: null,
+            mimeType: body.data.media.mimeType,
+            fileName: body.data.media.fileName,
+            caption: body.data.media.caption,
+            payload: null,
+            fetchStatus: body.data.media.dataBase64 ? "available" : "failed",
+            fetchError: body.data.media.fetchError,
+            ...(body.data.media.dataBase64
+              ? { data: Buffer.from(body.data.media.dataBase64, "base64") }
+              : {}),
+          } satisfies MediaInput
+        : null,
+      requireAvailableMedia: Boolean(body.data.media),
       senderName: body.data.senderName.trim() || null,
       timestamp: String(body.data.timestamp),
     });

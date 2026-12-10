@@ -63,7 +63,7 @@ import {
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
-import { sendWhatsappRustText, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
+import { sendWhatsappRustMedia, sendWhatsappRustText, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
 import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
 import { whatsappWebIndividualRecipient } from "@/lib/whatsapp-web-recipient";
 import { canSendOnManualWhatsappLine, isWhatsappWebManualOnly, WHATSAPP_MANUAL_ONLY_MESSAGE } from "@/server/whatsapp-web/suspension";
@@ -746,8 +746,8 @@ export async function sendMediaMessage(input: {
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
-  if (target.whatsappConnector === "rust") {
-    throw new SendError("meta_error", "La línea piloto por ahora permite enviar mensajes de texto solamente");
+  if (target.whatsappConnector === "rust" && (input.sendAsSticker || input.file.data.byteLength > 16 * 1024 * 1024)) {
+    throw new SendError("meta_error", "Esta línea admite archivos de hasta 16 MB; los stickers aún no están disponibles");
   }
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
@@ -832,7 +832,13 @@ export async function sendMediaMessage(input: {
 
   try {
     let waMessageId: string;
-    if (usesWhatsappWeb()) {
+    if (target.whatsappConnector === "rust") {
+      waMessageId = await sendWhatsappRustMedia({
+        accountId: target.whatsappWebAccountId!, recipient: target.recipient,
+        kind, mimeType: input.file.mimeType, fileName: input.file.fileName,
+        caption: input.caption, dataBase64: input.file.data.toString("base64"),
+      });
+    } else if (usesWhatsappWeb()) {
       waMessageId = await sendWhatsappWebMedia({
         accountId: target.whatsappWebAccountId!,
         recipient: target.recipient,

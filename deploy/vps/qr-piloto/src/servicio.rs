@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, ensure};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode, header::AUTHORIZATION},
     response::IntoResponse,
     routing::{get, post},
@@ -22,6 +23,8 @@ use tokio::{
     sync::{Mutex, RwLock, watch},
 };
 use whatsapp_rust::wacore_binary::JidExt;
+use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
+use whatsapp_rust::media::{self, AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
 use whatsapp_rust::{InboundDurabilityHook, client::Client, prelude::*};
 use whatsapp_rust_sqlite_storage::{SqliteDatabase, SqliteDatabaseConfig};
 use zeroize::Zeroizing;
@@ -29,6 +32,7 @@ use zeroize::Zeroizing;
 const LINEA_AUTORIZADA: &str = "573247760836";
 const CUENTA_CRM: &str = "waweb_rust_pilot";
 const DATOS: &str = "/datos";
+const MAX_ARCHIVO_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(diesel::QueryableByName)]
 struct VersionCifrador {
@@ -79,20 +83,97 @@ struct EntregarAlCrm {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MensajeEntrante<'a> {
+struct AdjuntoEntrante {
+    kind: &'static str,
+    mime_type: Option<String>,
+    file_name: Option<String>,
+    caption: Option<String>,
+    data_base64: Option<String>,
+    fetch_error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MensajeEntrante {
     account_id: &'static str,
-    remote_jid: &'a str,
-    wa_message_id: &'a str,
+    remote_jid: String,
+    wa_message_id: String,
     sender_name: String,
     timestamp: u64,
-    text: &'a str,
+    text: Option<String>,
+    media: Option<AdjuntoEntrante>,
+}
+
+struct Adjunto<'a> {
+    kind: &'static str,
+    downloadable: &'a dyn Downloadable,
+    mime_type: Option<String>,
+    file_name: Option<String>,
+}
+
+fn adjunto_de(mensaje: &InboundMessage) -> Option<Adjunto<'_>> {
+    let base = mensaje.message.get_base_message();
+    if let Some(media) = base.image_message.as_option() {
+        return Some(Adjunto { kind: "image", downloadable: media, mime_type: media.mimetype.clone(), file_name: None });
+    }
+    if let Some(media) = base.audio_message.as_option() {
+        return Some(Adjunto { kind: "audio", downloadable: media, mime_type: media.mimetype.clone(), file_name: None });
+    }
+    if let Some(media) = base.video_message.as_option() {
+        return Some(Adjunto { kind: "video", downloadable: media, mime_type: media.mimetype.clone(), file_name: None });
+    }
+    if let Some(media) = base.document_message.as_option() {
+        return Some(Adjunto { kind: "document", downloadable: media, mime_type: media.mimetype.clone(), file_name: media.file_name.clone() });
+    }
+    if let Some(media) = base.sticker_message.as_option() {
+        return Some(Adjunto { kind: "sticker", downloadable: media, mime_type: media.mimetype.clone(), file_name: None });
+    }
+    None
+}
+
+async fn adjunto_para_crm(cliente: &Client, mensaje: &InboundMessage) -> Result<Option<AdjuntoEntrante>> {
+    let Some(adjunto) = adjunto_de(mensaje) else { return Ok(None) };
+    let caption = mensaje.message.get_caption().map(str::to_owned);
+    let fetch_error = || Some("El archivo supera el límite de 16 MB de esta línea.".into());
+    if adjunto.downloadable.file_length().is_some_and(|size| size > MAX_ARCHIVO_BYTES) {
+        return Ok(Some(AdjuntoEntrante {
+            kind: adjunto.kind,
+            mime_type: adjunto.mime_type,
+            file_name: adjunto.file_name,
+            caption,
+            data_base64: None,
+            fetch_error: fetch_error(),
+        }));
+    }
+    let bytes = cliente.download(
+        adjunto.downloadable,
+        DownloadLimits::new(MAX_ARCHIVO_BYTES + 1024 * 1024, MAX_ARCHIVO_BYTES),
+    ).await?;
+    if bytes.len() as u64 > MAX_ARCHIVO_BYTES {
+        return Ok(Some(AdjuntoEntrante {
+            kind: adjunto.kind,
+            mime_type: adjunto.mime_type,
+            file_name: adjunto.file_name,
+            caption,
+            data_base64: None,
+            fetch_error: fetch_error(),
+        }));
+    }
+    Ok(Some(AdjuntoEntrante {
+        kind: adjunto.kind,
+        mime_type: adjunto.mime_type,
+        file_name: adjunto.file_name,
+        caption,
+        data_base64: Some(BASE64.encode(bytes)),
+        fetch_error: None,
+    }))
 }
 
 #[async_trait::async_trait]
 impl InboundDurabilityHook for EntregarAlCrm {
     async fn on_messages(
         &self,
-        _: Arc<Client>,
+        cliente: Arc<Client>,
         lote: &[InboundMessage],
     ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
         for mensaje in lote {
@@ -112,20 +193,21 @@ impl InboundDurabilityHook for EntregarAlCrm {
             if !(7..=15).contains(&numero.len()) || !numero.bytes().all(|b| b.is_ascii_digit()) {
                 continue;
             }
-            let Some(texto) = mensaje.message.text_content() else {
-                continue;
-            };
-            if texto.trim().is_empty() || mensaje.info.id.as_str().is_empty() {
+            let texto = mensaje.message.text_content().map(str::to_owned)
+                .filter(|text| !text.trim().is_empty());
+            let media = adjunto_para_crm(&cliente, mensaje).await?;
+            if (texto.is_none() && media.is_none()) || mensaje.info.id.as_str().is_empty() {
                 continue;
             }
 
             let cuerpo = MensajeEntrante {
                 account_id: CUENTA_CRM,
-                remote_jid: &remote_jid,
-                wa_message_id: mensaje.info.id.as_str(),
+                remote_jid,
+                wa_message_id: mensaje.info.id.as_str().to_owned(),
                 sender_name: mensaje.info.push_name.to_string(),
                 timestamp: mensaje.info.timestamp.as_secs().try_into().unwrap_or_default(),
                 text: texto,
+                media,
             };
             let respuesta = self
                 .cliente
@@ -227,7 +309,7 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
     let detener_error = detener.clone();
     let entrega = EntregarAlCrm {
         cliente: reqwest::Client::builder()
-            .timeout(Duration::from_secs(12))
+            .timeout(Duration::from_secs(60))
             .build()
             .unwrap_or_default(),
         endpoint: servicio.crm_endpoint.as_str().to_owned(),
@@ -442,6 +524,65 @@ async fn enviar(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvioArchivo {
+    account_id: String,
+    recipient: String,
+    kind: String,
+    mime_type: String,
+    file_name: Option<String>,
+    caption: Option<String>,
+    data_base64: String,
+}
+
+async fn enviar_archivo(
+    State(servicio): State<Servicio>, headers: HeaderMap, Json(envio): Json<EnvioArchivo>,
+) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) {
+        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"unauthorized"}))).into_response();
+    }
+    if envio.account_id != CUENTA_CRM || !(7..=15).contains(&envio.recipient.len())
+        || !envio.recipient.bytes().all(|b| b.is_ascii_digit())
+        || envio.data_base64.len() > 4 * ((MAX_ARCHIVO_BYTES as usize + 2) / 3)
+        || envio.mime_type.len() > 200 || envio.caption.as_ref().is_some_and(|s| s.chars().count() > 4096)
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response();
+    }
+    let Ok(bytes) = BASE64.decode(&envio.data_base64) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response();
+    };
+    if bytes.is_empty() || bytes.len() as u64 > MAX_ARCHIVO_BYTES {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response();
+    }
+    let tipo = match envio.kind.as_str() {
+        "image" => MediaType::Image, "audio" => MediaType::Audio,
+        "video" => MediaType::Video, "document" => MediaType::Document,
+        _ => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response(),
+    };
+    let client = servicio.sesion.lock().await.client.clone();
+    let Some(client) = client.filter(|client| client.is_session_ready() && numero_conectado(client)) else {
+        return (StatusCode::CONFLICT, Json(serde_json::json!({"error":"line_not_ready"}))).into_response();
+    };
+    let Ok(destino) = format!("{}@s.whatsapp.net", envio.recipient).parse::<whatsapp_rust::Jid>() else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_recipient"}))).into_response();
+    };
+    let resultado = tokio::time::timeout(Duration::from_secs(90), async {
+        let upload = client.upload(bytes, tipo, Default::default()).await?;
+        let mensaje = match envio.kind.as_str() {
+            "image" => { let mut o = ImageOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; media::image_message(upload, o) },
+            "audio" => media::audio_message(upload, AudioOptions::default().with_mimetype(envio.mime_type)),
+            "video" => { let mut o = VideoOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; media::video_message(upload, o) },
+            _ => { let mut o = DocumentOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; o.file_name = envio.file_name; media::document_message(upload, o) },
+        };
+        client.send_message(destino, mensaje).await.map_err(anyhow::Error::from)
+    }).await;
+    match resultado {
+        Ok(Ok(enviado)) => (StatusCode::OK, Json(serde_json::json!({"messageId":enviado.message_id.as_str()}))).into_response(),
+        _ => (StatusCode::BAD_GATEWAY, Json(serde_json::json!({"error":"send_unconfirmed"}))).into_response(),
+    }
+}
+
 pub async fn servir() -> Result<()> {
     let token =
         env::var("WHATSAPP_RUST_API_TOKEN").context("Falta el token interno del servicio")?;
@@ -472,6 +613,8 @@ pub async fn servir() -> Result<()> {
         .route("/connect", post(conectar))
         .route("/stop", post(desconectar))
         .route("/send", post(enviar))
+        .route("/send-media", post(enviar_archivo))
+        .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(servicio);
     let listener = TcpListener::bind("0.0.0.0:8080").await?;
     axum::serve(listener, app)

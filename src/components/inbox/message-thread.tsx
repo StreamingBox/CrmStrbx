@@ -147,14 +147,15 @@ function MediaBlock({ media, onImageOpen }: {
   }
 
   if ((media.fetchStatus !== "available" && !recovered) || imageError) {
+    const permanentlyUnavailable = media.fetchStatus === "failed" && Boolean(media.fetchError);
     return (
       <span className="inline-flex max-w-56 flex-wrap items-center gap-1.5 text-text-3">
         {media.kind === "sticker" ? <Sticker className="h-6 w-6" /> : <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />}
         {mediaLabel(media.kind)}
         {media.fetchStatus === "failed" || imageError
-          ? " — contenido no disponible"
+          ? ` — ${media.fetchError ?? "contenido no disponible"}`
           : " — descargando…"}
-        <button type="button" disabled={retrying} className="text-xs underline disabled:opacity-50"
+        {!permanentlyUnavailable && <button type="button" disabled={retrying} className="text-xs underline disabled:opacity-50"
           onClick={() => {
             setRetrying(true); setRetryError(false);
             void fetch(`/api/media/${media.assetId}`, { cache: "no-store" }).then(async (response) => {
@@ -162,7 +163,7 @@ function MediaBlock({ media, onImageOpen }: {
               await response.arrayBuffer();
               setRecovered(true); setImageError(false); setRevision(Date.now());
             }).catch(() => setRetryError(true)).finally(() => setRetrying(false));
-          }}>{retrying ? "Recuperando…" : "Reintentar descarga"}</button>
+          }}>{retrying ? "Recuperando…" : "Reintentar descarga"}</button>}
         {retryError && <span role="alert" className="text-xs text-danger-text">WhatsApp todavía no entregó el archivo.</span>}
       </span>
     );

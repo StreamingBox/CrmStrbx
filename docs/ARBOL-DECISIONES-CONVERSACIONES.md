@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.138` desplegado; automatizaciones de WhatsApp Rust candidatas `1.10.139`; agente candidato `2.0.2-strbx-commercial.20`.
+**Estado:** CRM `1.10.139` desplegado; recepción de archivos Rust candidata `1.10.140`; agente `2.0.2-strbx-commercial.20`.
 **Última actualización:** 2026-12-09
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -14,11 +14,12 @@ al agente y no cambia su configuración.
 
 ## Reglas del piloto de WhatsApp sin Chromium
 
-### Línea sin Chromium +57 324 776 0836 — candidato CRM 1.10.139
+### Línea sin Chromium +57 324 776 0836 — candidato CRM 1.10.140
 
 - Disparador: mensaje individual de texto recibido en la sesión Rust asociada a +57 324 776 0836.
 - Acción: ingresar una vez a la Bandeja y ejecutar el mismo flujo configurado para el resto de líneas: soporte, ausencia, códigos, saludo de Marketplace y despacho al agente. Todo envío conserva la línea de origen; los recordatorios siguen su programación, validan el pedido activo por API y solo se reactivan automáticamente si son futuros y la sesión Rust confirma el mismo número.
-- Controles y silencio: conservar la pausa del contacto/chat, el handoff humano, el estado global del agente, las exclusiones comerciales, la disponibilidad y el resto de reglas canónicas. Si falta stock/información aprobada, hay una pausa o la sesión no confirma la línea, no enviar una respuesta comercial; dejar el chat para atención humana/revisión. No iniciar chats ni enviar a grupos. El piloto sigue limitado a mensajes individuales de texto; adjuntos y grupos no se procesan.
+- Controles y silencio: conservar la pausa del contacto/chat, el handoff humano, el estado global del agente, las exclusiones comerciales, la disponibilidad y el resto de reglas canónicas. Si falta stock/información aprobada, hay una pausa o la sesión no confirma la línea, no enviar una respuesta comercial; dejar el chat para atención humana/revisión. No iniciar chats ni enviar a grupos.
+- Desde 1.10.140, recibe imágenes, audios, videos, documentos y stickers individuales hasta 16 MiB. Los archivos descargados se entregan al agente con sus controles habituales. Los que superen el límite quedan visibles para revisión humana sin disparar una respuesta automática. Los grupos siguen fuera del piloto.
 - Compatibilidad: los chats que el modo manual anterior apagó se reactivan al siguiente mensaje entrante si no tienen handoff, pausa del contacto ni una pausa explícita por chat como último control registrado. Los cambios globales del agente no se confunden con una pausa individual. Una pausa/handoff explícitos nunca se revierten.
 
 Evidencia: solicitud del propietario del 2026-12-09.
@@ -755,6 +756,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-12-09 | `1.10.140` (candidato) | Recepción y visualización de adjuntos individuales en la línea Rust; archivos disponibles para el agente bajo las reglas habituales. |
 | 2026-12-07 | `1.10.136` | Excluye CapCut Pro (1 Dispositivo) de los recordatorios nuevos y omite los ya pendientes o en revisión; conserva las demás variantes de CapCut. |
 | 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |
 | 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |

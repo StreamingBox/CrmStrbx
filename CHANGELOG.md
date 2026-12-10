@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.140 — Archivos entrantes en la línea Rust
+
+- La línea sin Chromium recibe imágenes, audios, videos, documentos y stickers individuales de hasta 16 MiB y los muestra en la Bandeja; permite enviar imágenes, audios, videos y documentos de ese tamaño.
+- Los archivos disponibles se comparten con el agente mediante el acceso protegido del CRM y siguen las reglas existentes. Si un archivo supera el límite, se muestra el motivo y se deja pendiente.
+- El CRM espera la confirmación del servicio de envío durante el tiempo que este concede a WhatsApp, evitando cortar la consulta a los cinco segundos.
+- Requiere actualizar el CRM y el servicio Rust, conservando la sesión cifrada. Las citas, los grupos y los stickers salientes siguen pendientes.
+
 ## 1.10.139 — Recuperar chats sin revertir pausas
 
 - La reactivación de chats antiguos de la línea Rust distingue las pausas por conversación de los cambios globales del agente.

@@ -104,7 +104,8 @@ export type MediaInput = {
   fileName: string | null;
   caption: string | null;
   payload: unknown;
-  fetchStatus: "available" | "pending";
+  fetchStatus: "available" | "pending" | "failed";
+  fetchError?: string | null;
   /** Binario ya descargado por un transporte que no usa Graph API. */
   data?: Buffer | Uint8Array;
 };
@@ -172,17 +173,23 @@ async function attachMediaAsset(
     const db = getDb();
     let storagePath: string | null = null;
     let fetchStatus = media.fetchStatus;
+    let fetchError = media.fetchError ?? null;
     let fileSize: number | null = null;
     const assetId = newId("mediaAsset");
     if (media.data) {
-      storagePath = await saveMediaFile(
-        organizationId,
-        assetId,
-        media.data,
-        media.mimeType ?? undefined
-      );
-      fetchStatus = "available";
-      fileSize = media.data.byteLength;
+      try {
+        storagePath = await saveMediaFile(
+          organizationId,
+          assetId,
+          media.data,
+          media.mimeType ?? undefined
+        );
+        fetchStatus = "available";
+        fileSize = media.data.byteLength;
+      } catch {
+        fetchStatus = "failed";
+        fetchError = "No se pudo guardar el archivo en el CRM.";
+      }
     }
     await db
       .insert(schema.mediaAsset)
@@ -198,6 +205,7 @@ async function attachMediaAsset(
         storagePath,
         fileSize,
         fetchStatus,
+        fetchError,
       });
     const inserted = await db
       .select()
@@ -754,6 +762,8 @@ export async function ingestInboundMessage(input: {
   threadRef?: string | null;
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
   anuncio?: AnuncioDeOrigen | null;
+  /** No despachar si falló el almacenamiento de un binario ya descargado. */
+  requireAvailableMedia?: boolean;
 }): Promise<void> {
   // Antes de crear contacto, hilo, no leído, notificación o turno automático.
   if (!hasVisibleMessageContent({ ...input, replyToMessageId: input.replyTo?.waMessageId,
@@ -971,6 +981,8 @@ export async function ingestInboundMessage(input: {
     });
   }
 
+  if (input.requireAvailableMedia && asset?.fetchStatus !== "available") return;
+
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
   if (await handleAwayInbound({ organizationId, conversationId: conversation.id,
     messageId: message.id, historicalSync: input.historicalSync })) return;
@@ -1023,6 +1035,7 @@ export function serializeMessage(
           fileSize: media.fileSize,
           caption: media.caption,
           fetchStatus: media.fetchStatus,
+          fetchError: media.fetchError,
           payload: media.payload,
         }
       : null,

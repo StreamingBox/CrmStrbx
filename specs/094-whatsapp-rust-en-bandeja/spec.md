@@ -1,5 +1,15 @@
 # 094 — Línea WhatsApp Rust desde la Bandeja
 
+## Ampliación 1.10.140
+
+El piloto recibe y presenta imágenes, audios, videos, documentos y stickers
+individuales de hasta 16 MiB. Los archivos disponibles se entregan al
+agente por el acceso protegido del CRM. Los que exceden el límite quedan para
+revisión humana y se muestran con el motivo. La actualización
+requiere recrear el servicio Rust preservando su sesión cifrada. Permite enviar
+imágenes, audios, videos y documentos de hasta 16 MiB; las citas, stickers
+salientes y otras acciones no implementadas siguen pendientes.
+
 Carril: ciclo completo (migración de `whatsapp_web_account` y rutas internas nuevas).
 
 ## Problema
