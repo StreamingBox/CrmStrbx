@@ -91,7 +91,7 @@ describe("tema oscuro: el bicolor no desaparece", () => {
     expect(contraste(barra, hex(oscuro, "--bg-subtle"))).toBeGreaterThanOrEqual(1.1);
   });
 
-  it("en claro la barra sigue siendo azul marino sobre blanco", () => {
+  it("en claro la barra oscura se distingue del fondo", () => {
     expect(contraste(hex(nav, "--bg-subtle"), hex(claro, "--bg"))).toBeGreaterThanOrEqual(15);
   });
 });
@@ -216,7 +216,13 @@ describe("tema oscuro: acento", () => {
   });
 });
 
-describe("tema claro: no cambia", () => {
+describe("tema claro: contraste y coherencia", () => {
+  it("la tinta secundaria y terciaria se lee en las superficies claras", () => {
+    for (const surface of ["--bg", "--bg-raised", "--bg-subtle", "--bg-panel", "--bg-hover"]) {
+      piso(claro, "--text-2", surface, 4.5);
+      piso(claro, "--text-3", surface, 4.5);
+    }
+  });
   it("lo que flota, la tinta y el anillo del acento son los de siempre", () => {
     expect(claro["--bg-raised"]).toBe(claro["--bg"]);
     expect(claro["--accent-ink"]).toBe("var(--accent)");
@@ -224,18 +230,17 @@ describe("tema claro: no cambia", () => {
   });
 
   it("la barra (.nav-dark) conserva sus valores: se ve igual en los dos temas", () => {
-    // Son los que tenía cuando copiaba al tema oscuro de antes; si la barra
-    // cambia, cambia también en claro, que es el tema que al dueño le gusta.
+    // La barra mantiene sus tokens propios en ambos temas.
     expect(nav).toMatchObject({
-      "--bg": "#0b1327",
-      "--bg-subtle": "#070e20",
-      "--bg-panel": "#131f3d",
-      "--bg-hover": "#182750",
-      "--text": "#e8eefc",
-      "--text-2": "#a9b8dc",
-      "--text-3": "#7688b0",
-      "--border": "#263866",
-      "--border-strong": "#34498a",
+      "--bg": "#121c19",
+      "--bg-subtle": "#0a120f",
+      "--bg-panel": "#1c2c25",
+      "--bg-hover": "#23362c",
+      "--text": "#e7f1ea",
+      "--text-2": "#b2c6b9",
+      "--text-3": "#91aa9a",
+      "--border": "#344e40",
+      "--border-strong": "#4b6b59",
       "--ring": "var(--accent)",
     });
     expect(css).toMatch(/\.nav-dark \{\s*color-scheme: dark;/);

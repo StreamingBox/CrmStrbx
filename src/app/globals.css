@@ -3,10 +3,8 @@
 @tailwind utilities;
 
 /*
-  Sistema de diseño de Vocero: la misma marca que vocerocrm.com dentro del CRM.
-  Papel frío (#f6f8fc), tinta azul marino, acento azul eléctrico con remate
-  cian, tipografía Archivo para la interfaz, Instrument Serif itálica para los
-  acentos editoriales e IBM Plex Mono para etiquetas y horas.
+  Sistema de diseño del CRM: neutros cálidos en claro y verdes grisáceos en
+  oscuro, con el acento configurable de la organización y estados semánticos.
 
   El tema activo se selecciona con `data-theme` en <html> (ver src/lib/theme.ts):
   el servidor lo escribe desde la cookie, así que no hay parpadeo.
@@ -17,32 +15,32 @@
   :root {
     color-scheme: light;
 
-    /* Neutros: papel frío de la landing */
-    --bg: #ffffff;
-    --bg-subtle: #f6f8fc;
-    --bg-panel: #eef2f9;
-    --bg-hover: #e9eef8;
+    /* Neutros cálidos para sesiones largas de trabajo. */
+    --bg: #fbfaf7;
+    --bg-subtle: #f3f4ef;
+    --bg-panel: #e9eee9;
+    --bg-hover: #e2eae4;
     /* Lo que flota sobre la página: diálogos, cajones, menús. En claro es el
        mismo blanco de siempre; en oscuro se aclara para despegarse. */
-    --bg-raised: #ffffff;
-    --text: #0a1730;
-    --text-2: #42506b;
-    --text-3: #8391aa;
-    --text-4: #aab4c8;
-    --border: #e8edf6;
-    --border-strong: #dde5f1;
+    --bg-raised: #fbfaf7;
+    --text: #172721;
+    --text-2: #40534a;
+    --text-3: #52665a;
+    --text-4: #82958a;
+    --border: #e1e8e1;
+    --border-strong: #cedbd0;
     /* Chips dentro de una fila y la fila bajo el cursor. En claro coinciden
        con --bg y --bg-subtle; en oscuro NO: ahí --bg-subtle es más oscuro que
        --bg y un chip con fondo --bg desaparece dentro de la fila. */
-    --chip-bg: #ffffff;
-    --row-hover: #f6f8fc;
+    --chip-bg: #fbfaf7;
+    --row-hover: #f3f4ef;
     /* 215 — Lo no hábil del calendario de Citas (ver .cal-off). */
     --cal-off: #f6f8fc;
 
     /* Chat: el cliente entra en verde WhatsApp, el CRM contesta en el acento */
-    --chat-bg: #f6f8fc;
-    --bubble-in: #eaf7ef;
-    --bubble-in-border: #d7eede;
+    --chat-bg: #e8eee7;
+    --bubble-in: #f4f7f1;
+    --bubble-in-border: #d7e4d8;
     --bubble-in-text: var(--text);
     --bubble-out: var(--accent-tint);
     --bubble-out-border: var(--accent-soft);
@@ -117,41 +115,41 @@
     /* Escalera de superficies, de la más honda a la más alta. --bg-subtle es
        el hueco (hilo del chat, columnas del pipeline, fuera de horario), como
        el papel gris del tema claro. */
-    --bg-subtle: #141c30;
-    --bg: #1c263c;
-    --row-hover: #212c45;
-    --bg-raised: #222d47;
-    --chip-bg: #26334d;
-    --bg-panel: #2c3a57;
-    --bg-hover: #2f3d5e;
+    --bg-subtle: #171d1c;
+    --bg: #202a28;
+    --row-hover: #26312f;
+    --bg-raised: #27332f;
+    --chip-bg: #2b3a35;
+    --bg-panel: #32443d;
+    --bg-hover: #384b44;
     /* 215 — Lo no hábil del calendario: el mismo hueco que en claro. */
-    --cal-off: #141c30;
-    --text: #e8eefc;
-    --text-2: #bac6e3;
+    --cal-off: #171d1c;
+    --text: #edf3ef;
+    --text-2: #c4d2c9;
     /* ≥ 4.5:1 incluso sobre el hover más claro: la `.kicker` mide 10.5px. */
-    --text-3: #9aa9ca;
+    --text-3: #aec1b5;
     /* Solo iconos y deshabilitado (≥ 3:1), nunca texto de lectura. */
-    --text-4: #7888ad;
+    --text-4: #8fa79a;
     /* Bordes ≥ 1.6:1 contra la página (214) y ≥ 1.4:1 contra lo que flota. */
-    --border: #36476f;
-    --border-strong: #4a5d8e;
+    --border: #455f54;
+    --border-strong: #618375;
 
     /* Chat */
-    --chat-bg: #141c30;
-    --bubble-in: #173d2c;
-    --bubble-in-border: #2a5e45;
+    --chat-bg: #171d1c;
+    --bubble-in: #264338;
+    --bubble-in-border: #426b58;
     --bubble-in-text: var(--text);
 
     /* Acento: respaldo con el azul Vocero calculado para este fondo; el
        white-label lo recalcula (ver resolveAccentSet en lib/branding). */
     --accent: #256bff;
     --accent-hover: #4883ff;
-    --accent-soft: #1f3f82;
-    --accent-tint: #1e3567;
-    --accent-text: #6f9eff;
+    --accent-soft: #22437a;
+    --accent-tint: #213a5c;
+    --accent-text: #7ea7ff;
     --accent-fg: #ffffff;
     --accent-ink: var(--accent-text);
-    --ring: var(--accent-hover);
+    --ring: var(--accent-text);
     --accent-veil: rgba(0, 0, 0, 0.22);
 
     /* Estado sobre fondo oscuro: el tono puro oscurecido (no mezclado con el
@@ -188,8 +186,8 @@
   }
 
   /*
-    Sidebar: azul marino fijo, sin importar el tema claro/oscuro del resto de
-    la app (como el lateral de la landing). Redeclara sus neutros directamente
+    Sidebar oscuro, sin importar el tema claro/oscuro del resto de
+    la app. Redeclara sus neutros directamente
     sobre el `<aside>` (ver AppNav) y la barra superior del teléfono, para que
     las clases que ya usan (bg-subtle, border, text-2, text-3,
     hover:bg-accent…) hereden estos valores en vez de los de `:root`.
@@ -202,19 +200,19 @@
   */
   .nav-dark {
     color-scheme: dark;
-    --bg: #0b1327;
-    --bg-subtle: #070e20;
-    --bg-panel: #131f3d;
-    --bg-raised: #131f3d;
-    --bg-hover: #182750;
-    --text: #e8eefc;
-    --text-2: #a9b8dc;
-    --text-3: #7688b0;
-    --text-4: #55648a;
-    --border: #263866;
-    --border-strong: #34498a;
-    --chip-bg: #142040;
-    --row-hover: #111b36;
+    --bg: #121c19;
+    --bg-subtle: #0a120f;
+    --bg-panel: #1c2c25;
+    --bg-raised: #1c2c25;
+    --bg-hover: #23362c;
+    --text: #e7f1ea;
+    --text-2: #b2c6b9;
+    --text-3: #91aa9a;
+    --text-4: #718b7b;
+    --border: #344e40;
+    --border-strong: #4b6b59;
+    --chip-bg: #1d3027;
+    --row-hover: #192820;
     --accent-ink: var(--accent-text);
     --ring: var(--accent);
     --shadow-pop: 0 30px 80px -20px rgba(0, 0, 0, 0.75),

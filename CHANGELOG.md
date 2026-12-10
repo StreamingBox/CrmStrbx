@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.141 — Colores y lectura de la bandeja
+
+- Renueva los tonos claros y oscuros con superficies cálidas y verdes suaves; mantiene el acento configurable y el contraste de estados y navegación.
+- La bandeja reduce separadores y muestra burbujas y adjuntos más cómodos; el campo de respuesta y los filtros usan superficies más suaves.
+- Los audios incluyen un control accesible para alternar 1×, 1,5× y 2× sin interrumpir su reproducción.
+
 ## 1.10.140 — Archivos entrantes en la línea Rust
 
 - La línea sin Chromium recibe imágenes, audios, videos, documentos y stickers individuales de hasta 16 MiB y los muestra en la Bandeja; permite enviar imágenes, audios, videos y documentos de ese tamaño.

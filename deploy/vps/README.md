@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Colores y lectura de la bandeja — 1.10.141
+
+La actualización renueva la paleta clara y oscura, la presentación de la
+bandeja y el control de velocidad de los audios. No requiere migraciones.
+Respalda la imagen anterior y recrea solo `app`; conserva el servicio Rust y
+las sesiones WhatsApp sin reiniciarlos.
+
 ### Archivos entrantes de la línea Rust — 1.10.140
 
 La línea recibe imágenes, audios, videos, documentos y stickers individuales de

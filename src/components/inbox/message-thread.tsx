@@ -73,6 +73,28 @@ type ContactPayload = {
 type ImagePreviewImage = { assetId: string; src: string; alt: string };
 type ImagePreview = { images: ImagePreviewImage[]; index: number };
 
+function AudioPlayer({ src }: { src: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [speed, setSpeed] = useState(1);
+  function changeSpeed() {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    if (audio.current) audio.current.playbackRate = next;
+    setSpeed(next);
+  }
+  return (
+    <span className="flex max-w-full items-center gap-2">
+      <audio ref={audio} controls preload="metadata" src={src}
+        aria-label="Reproducir audio" className="min-w-0 max-w-[min(280px,60vw)]" />
+      <button type="button" onClick={changeSpeed}
+        aria-label={`Velocidad de reproducción: ${String(speed).replace(".", ",")} veces. Cambiar velocidad`}
+        title="Cambiar velocidad de reproducción"
+        className="min-h-10 min-w-10 shrink-0 rounded-full bg-chip px-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {speed}×
+      </button>
+    </span>
+  );
+}
+
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
 function MediaBlock({ media, onImageOpen }: {
   media: MessageMediaDto;
@@ -177,13 +199,13 @@ function MediaBlock({ media, onImageOpen }: {
         onClick={() => onImageOpen(media.assetId, src, alt)}
         aria-label={media.kind === "sticker" ? "Ampliar sticker" : "Ampliar imagen"}
         title={media.kind === "sticker" ? "Ver sticker" : "Ver imagen"}
-        className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-md p-0 text-left", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
+        className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-2xl p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", media.kind === "sticker" ? "h-36 w-36" : "w-fit")}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={alt}
-          className="block h-full w-full object-contain"
+          className={cn("block object-contain", media.kind === "sticker" ? "h-full w-full" : "max-h-80 w-auto max-w-[min(420px,72vw)]")}
           loading="lazy"
           onError={() => setImageError(true)}
         />
@@ -192,18 +214,18 @@ function MediaBlock({ media, onImageOpen }: {
   }
   if (media.kind === "video") {
     return (
-      <video controls preload="metadata" className="h-72 w-[420px] max-w-full rounded-md object-contain">
+      <video controls preload="metadata" className="max-h-80 w-[420px] max-w-full rounded-2xl object-contain">
         <source src={src} type={media.mimeType ?? undefined} />
       </video>
     );
   }
   if (media.kind === "audio") {
-    return <audio controls preload="metadata" src={src} className="max-w-full" />;
+    return <AudioPlayer src={src} />;
   }
   // document
   return (
     <a
-      className="flex items-center gap-2 rounded-md border border-border-strong bg-background px-2.5 py-2 hover:bg-subtle"
+      className="flex max-w-full items-center gap-3 rounded-2xl bg-background/70 px-3 py-2.5 transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       href={src}
       download={media.fileName ?? undefined}
       target="_blank"
@@ -597,7 +619,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     // con 64% cada mensaje se parte en tres líneas.
                     // Burbujas del mockup de la landing: el cliente entra en
                     // verde WhatsApp, el CRM contesta con el lavado del acento.
-                    "relative max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
+                    "relative max-w-[90%] rounded-[18px] border px-3.5 pb-2 pt-2.5 text-[14px] leading-[1.5] shadow-sm sm:max-w-[70%]",
                     m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
                       : "border-bubble-in-border bg-bubble-in text-bubble-in-text",
@@ -610,7 +632,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   </span>
                 )}
                 {hasQuote && (
-                  <div className="mb-1.5 border-l-[3px] border-brand/70 bg-black/5 px-2 py-1 text-left text-[11.5px]">
+                  <div className="mb-1.5 rounded-lg border-l-[3px] border-brand/70 bg-black/5 px-2 py-1 text-left text-[11.5px]">
                     <span className="block truncate font-semibold text-brand-ink">
                       {m.replyToSenderName ?? "Mensaje citado"}
                     </span>
