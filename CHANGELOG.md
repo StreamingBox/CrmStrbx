@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.145 — Fecha actualizada al renovar
+
+- Cuando Streaming Box confirma una renovación conservando el ID de suscripción, el CRM actualiza el vencimiento de Códigos y reinicia el recordatorio para la nueva vigencia.
+- Un reintento del mismo pedido conserva su estado; la renovación solo se acepta en la misma conversación y línea de WhatsApp.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.144 — Inicio y resultados resumidos
 
 - La entrada del CRM muestra un resumen con ventas confirmadas, renovaciones observadas, conversaciones y escalados; cada indicador abre su detalle.

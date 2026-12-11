@@ -170,6 +170,25 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Fechas de renovación en Códigos — 1.10.145
+
+Si Streaming Box renueva una suscripción conservando su ID, actualiza el
+vencimiento asociado al chat y programa el nuevo recordatorio. Los reintentos
+del mismo pedido son idempotentes. Sin migración; actualiza solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.145
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d --build app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Inicio y resultados resumidos — 1.10.144
 
 El CRM abre en un resumen del negocio. Resultados ofrece pestañas para ventas,

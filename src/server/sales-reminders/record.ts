@@ -112,7 +112,6 @@ export async function registerChatSale(
       existing.some(
         (row) =>
           row.conversationId !== input.conversationId ||
-          row.orderId !== input.orderId ||
           row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
           row.sourcePhoneNumberId !== sourcePhoneNumberId
       )
@@ -120,10 +119,15 @@ export async function registerChatSale(
       return { ok: false as const, reason: "sale_conflict" as const };
     }
 
-    await tx
-      .insert(schema.saleReminder)
-      .values(
-        scheduled.map((item) => ({
+    const renewals = scheduled.filter((item) =>
+      existing.some((row) => row.subscriptionId === item.subscriptionId && row.orderId !== input.orderId)
+    );
+    const firstSales = scheduled.filter((item) =>
+      !existing.some((row) => row.subscriptionId === item.subscriptionId)
+    );
+
+    if (firstSales.length) {
+      await tx.insert(schema.saleReminder).values(firstSales.map((item) => ({
           id: newId("saleReminder"),
           organizationId: input.organizationId,
           conversationId: input.conversationId,
@@ -143,9 +147,38 @@ export async function registerChatSale(
           lastError: item.reminderExclusionReason,
           createdAt,
           updatedAt: createdAt,
-        }))
-      )
-      .onDuplicateKeyUpdate({ set: { updatedAt: createdAt } });
+        })));
+    }
+
+    // Streaming Box puede renovar una suscripción conservando su ID. En ese
+    // caso actualizamos la fila única para que Códigos y el nuevo recordatorio
+    // usen el vencimiento confirmado del pedido nuevo.
+    for (const item of renewals) {
+      await tx.update(schema.saleReminder).set({
+        orderId: input.orderId,
+        orderCode: input.orderCode,
+        accountId: item.accountId,
+        platformPriceId: item.platformPriceId,
+        platformName: item.platformName,
+        durationDays: item.durationDays,
+        soldOn: item.soldOn,
+        expiresOn: item.expiresOn,
+        remindOn: item.remindOn,
+        status: item.reminderExclusionReason ? "skipped" : "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        leaseUntil: null,
+        attemptedAt: null,
+        sentAt: null,
+        lastError: item.reminderExclusionReason,
+        updatedAt: createdAt,
+      }).where(scoped(
+        schema.saleReminder.organizationId,
+        input.organizationId,
+        eq(schema.saleReminder.subscriptionId, item.subscriptionId),
+        eq(schema.saleReminder.conversationId, input.conversationId),
+      ));
+    }
 
     // También desactiva filas previas si esta suscripción entró en la lista
     // de exclusión después de haberse programado.
