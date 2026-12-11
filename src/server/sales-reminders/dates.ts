@@ -55,6 +55,16 @@ export function saleReminderDates(soldAt: Date, durationDays: number) {
   return { soldOn, expiresOn, remindOn };
 }
 
+export function saleReminderDatesForExpiry(soldAt: Date, durationDays: number, expiresOn: string) {
+  const { soldOn } = saleReminderDates(soldAt, durationDays);
+  addDaysToDateOnly(expiresOn, 0);
+  return {
+    soldOn,
+    expiresOn,
+    remindOn: durationDays <= 3 ? expiresOn : addDaysToDateOnly(expiresOn, -3),
+  };
+}
+
 export function bogotaReminderHour(at: Date): number {
   return Number(dateParts(at).hour);
 }

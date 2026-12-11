@@ -170,6 +170,28 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Renovar la cuenta activa del cliente — 1.10.146
+
+Desde el perfil del cliente, **Renovar** usa el pedido y la suscripción que ya
+está usando. Streaming Box confirma la renovación y devuelve el nuevo
+vencimiento y el mensaje/listado completo de entrega; el CRM registra ese
+vencimiento y programa el siguiente recordatorio, y después envía el mensaje
+devuelto a la conversación. No selecciona otra cuenta de inventario. Sin
+migración; respalda la imagen anterior y recrea solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.10.146
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d --build app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Fechas de renovación en Códigos — 1.10.145
 
 Si Streaming Box renueva una suscripción conservando su ID, actualiza el

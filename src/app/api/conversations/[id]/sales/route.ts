@@ -30,7 +30,16 @@ const saleSchema = z.object({
       (items) => new Set(items.map((item) => item.subscriptionId)).size === items.length,
       "Cada suscripción debe aparecer una sola vez"
     ),
-}).strict();
+  renewal: z.object({
+    fromOrderId: z.number().int().positive().safe(),
+    expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+      const date = new Date(`${value}T12:00:00.000Z`);
+      return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    }),
+  }).strict().optional(),
+}).strict().refine((body) => !body.renewal || body.items.length === 1, {
+  message: "Una renovación debe actualizar una sola suscripción del cliente",
+});
 
 export const POST = withAuth(async (session, req: Request, ctx: Params) => {
   if (!streamingBoxSalesEnabled()) {

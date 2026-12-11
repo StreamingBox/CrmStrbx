@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ConversationDto } from "@/lib/types";
-import { normalizePlatformAlias } from "@/lib/platform-prices";
 import { formatPhone } from "@/lib/utils";
 import {
   currentUser,
@@ -27,6 +26,7 @@ import {
   getPlatforms,
   getPrices,
   chooseInventoryAccount,
+  renewOrder,
   sellInventoryAccounts,
   sortInventoryAccounts,
   StreamingBoxApiError,
@@ -46,6 +46,7 @@ type SaleRegistrationPayload = {
   orderCode: string;
   total: number;
   currency: string;
+  renewal?: { fromOrderId: number; expiresOn: string };
   items: Array<{
     subscriptionId: number;
     accountId: number;
@@ -92,7 +93,15 @@ export function ConversationSaleDialog({
 }: {
   conversation: ConversationDto;
   open: boolean;
-  renewalTarget?: { platformName: string; durationDays: number } | null;
+  renewalTarget?: {
+    orderId: number;
+    orderCode: string;
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    platformName: string;
+    durationDays: number;
+  } | null;
   onSaleRegistered?: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -134,7 +143,6 @@ export function ConversationSaleDialog({
   const [copied, setCopied] = useState(false);
   const loadRevision = useRef(0);
   const inventoryRevision = useRef(0);
-  const renewalSelectionRef = useRef<string | null>(null);
 
   const selectedPrice = useMemo(
     () => prices.find((price) => String(price.id) === priceId) ?? null,
@@ -163,8 +171,7 @@ export function ConversationSaleDialog({
   );
 
   useEffect(() => {
-    if (pricesForPlatform.length === 1 &&
-      (!renewalTarget || pricesForPlatform[0]?.days === renewalTarget.durationDays)) {
+    if (!renewalTarget && pricesForPlatform.length === 1) {
       setPriceId(String(pricesForPlatform[0]!.id));
     }
   }, [pricesForPlatform, renewalTarget]);
@@ -188,10 +195,14 @@ export function ConversationSaleDialog({
         setPhase("wrong-account");
         return;
       }
+      setOperator(session.user);
+      if (renewalTarget) {
+        setPhase("ready");
+        return;
+      }
       const [platformRows, priceRows] = await Promise.all([getPlatforms(), getPrices()]);
       if (revision !== loadRevision.current) return;
       const activePlatforms = platformRows.filter((platform) => active(platform.is_active, platform.status));
-      setOperator(session.user);
       setPlatforms(activePlatforms);
       setPrices(priceRows.filter((price) => active(price.is_active)));
       setPlatformStockLoading(activePlatforms.length > 0);
@@ -226,7 +237,7 @@ export function ConversationSaleDialog({
         setPhase("error");
       }
     }
-  }, []);
+  }, [renewalTarget]);
 
   useEffect(() => {
     if (!open) {
@@ -235,7 +246,6 @@ export function ConversationSaleDialog({
       return;
     }
     inventoryRevision.current += 1;
-    renewalSelectionRef.current = null;
     setPhaseError("");
     setOperator(null);
     setPlatforms([]);
@@ -307,64 +317,6 @@ export function ConversationSaleDialog({
     await loadInventoryFor(Number(platformId), nextPage, nextPage === inventoryPage);
   }, [inventoryPage, loadInventoryFor, platformId]);
 
-  useEffect(() => {
-    if (!open || phase !== "ready" || !renewalTarget) return;
-    const targetName = normalizePlatformAlias(renewalTarget.platformName);
-    const key = `${conversation.id}:${targetName}:${renewalTarget.durationDays}`;
-    if (renewalSelectionRef.current === key) return;
-
-    const candidates = platforms.filter((platform) => {
-      const name = normalizePlatformAlias(platform.name);
-      return name === targetName || name.startsWith(`${targetName} `) || targetName.startsWith(`${name} `);
-    });
-    const exactCandidates = candidates.filter((platform) => normalizePlatformAlias(platform.name) === targetName);
-    const preferredCandidates = exactCandidates.length ? exactCandidates : candidates;
-    if (preferredCandidates.length !== 1) {
-      renewalSelectionRef.current = key;
-      setSaleError(preferredCandidates.length
-        ? `Hay más de una plataforma que coincide con ${renewalTarget.platformName}; selecciónala manualmente.`
-        : `No encontramos ${renewalTarget.platformName} en Streaming Box; selecciónala manualmente.`);
-      return;
-    }
-
-    const platform = preferredCandidates[0]!;
-    const stock = platformStock[platform.id];
-    if (stock === null || stock === undefined) {
-      setSaleError(`No pudimos verificar el stock de ${platform.name}; selecciónala manualmente si aparece disponible.`);
-      return;
-    }
-    if (stock === 0) {
-      setSaleError(`No hay stock disponible para ${platform.name}; elige otra opción para continuar.`);
-      return;
-    }
-
-    const matchingPrices = prices.filter((price) =>
-      price.platform_id === platform.id &&
-      price.days === renewalTarget.durationDays &&
-      (!operator?.currency || price.currency.toUpperCase() === operator.currency.toUpperCase())
-    );
-    if (matchingPrices.length !== 1) {
-      renewalSelectionRef.current = key;
-      setSaleError(matchingPrices.length
-        ? `Hay varias tarifas activas de ${renewalTarget.durationDays} días para ${platform.name}; selecciona la correcta.`
-        : `No hay una tarifa activa de ${renewalTarget.durationDays} días para ${platform.name}; elige un plan vigente.`);
-      return;
-    }
-
-    renewalSelectionRef.current = key;
-    setSaleError("");
-    setPlatformId(String(platform.id));
-    setPriceId(String(matchingPrices[0]!.id));
-    setPlatformQuery("");
-    setInventory([]);
-    setInventoryCount(0);
-    setAccountId("");
-    setSuggestedAccountId("");
-    setManualAccountSelection(false);
-    setInventoryError("");
-    void loadInventoryFor(platform.id, 1);
-  }, [conversation.id, loadInventoryFor, open, operator?.currency, phase, platformStock, platforms, prices, renewalTarget]);
-
   async function sendDelivery(text: string, allowAmbiguousRetry = false) {
     if (allowAmbiguousRetry && deliveryMayHaveBeenSent) {
       const confirmed = window.confirm(
@@ -400,11 +352,62 @@ export function ConversationSaleDialog({
   }
 
   async function confirmSale() {
-    if (!operator || cart.length === 0 || saleBusy || saleOutcomeUnknown) return;
+    if (!operator || (!renewalTarget && cart.length === 0) || saleBusy || saleOutcomeUnknown) return;
     setSaleBusy(true);
     setSaleError("");
     setDeliveryError("");
     try {
+      if (renewalTarget) {
+        const renewal = await renewOrder(renewalTarget.orderId);
+        const newExpiry = /^\d{4}-\d{2}-\d{2}(?:T|$)/.exec(renewal.newExpiry)?.[0].slice(0, 10);
+        const validExpiry = Boolean(newExpiry && (() => {
+          const date = new Date(`${newExpiry}T12:00:00.000Z`);
+          return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === newExpiry;
+        })());
+        if (
+          renewal.ok !== true ||
+          !Number.isSafeInteger(renewal.renewalOrderId) || renewal.renewalOrderId <= 0 ||
+          !renewal.renewalOrderCode?.trim() ||
+          !Number.isFinite(Number(renewal.deducted)) || Number(renewal.deducted) <= 0 ||
+          !/^[A-Z]{3}$/.test(renewal.currency) ||
+          !validExpiry ||
+          !renewal.deliveryMessage?.trim()
+        ) {
+          setSaleError("Streaming Box no devolvió una confirmación completa de la renovación. No se enviará nada al chat; verifica el pedido antes de reintentar.");
+          setSaleOutcomeUnknown(true);
+          return;
+        }
+        const saleResult: StreamingBoxSaleResult = {
+          ok: true,
+          orderId: renewal.renewalOrderId,
+          orderCode: renewal.renewalOrderCode,
+          total: renewal.deducted,
+          currency: renewal.currency,
+          newBalance: renewal.newBalance ?? "—",
+          subscriptionId: renewalTarget.subscriptionId,
+          deliveryMessage: renewal.deliveryMessage,
+        };
+        setSaleResult(saleResult);
+        const registrationPayload: SaleRegistrationPayload = {
+          orderId: renewal.renewalOrderId,
+          orderCode: renewal.renewalOrderCode.trim(),
+          total: Number(renewal.deducted),
+          currency: renewal.currency,
+          renewal: { fromOrderId: renewalTarget.orderId, expiresOn: newExpiry! },
+          items: [{
+            subscriptionId: renewalTarget.subscriptionId,
+            accountId: renewalTarget.accountId,
+            platformPriceId: renewalTarget.platformPriceId,
+            platformName: renewalTarget.platformName,
+            durationDays: renewalTarget.durationDays,
+          }],
+        };
+        setSaleRegistrationPayload(registrationPayload);
+        await registerConfirmedSale(registrationPayload);
+        await sendDelivery(renewal.deliveryMessage);
+        return;
+      }
+
       const result = await sellInventoryAccounts(
         cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
         operator.id
@@ -643,7 +646,7 @@ export function ConversationSaleDialog({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
           <p>
             {renewalTarget
-              ? `Se generará un pedido nuevo de ${selectedPlatform?.name || renewalTarget.platformName} por ${selectedPrice?.days ?? renewalTarget.durationDays} días en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descontará su saldo. La suscripción anterior no se modifica. Tras la confirmación de Streaming Box, enviaremos a este chat el mensaje de entrega que devuelva la API.`
+              ? `Se renovará la suscripción #${renewalTarget.subscriptionId} de ${renewalTarget.platformName} que ya usa este cliente, en su cuenta actual (#${renewalTarget.accountId}). Streaming Box confirmará el cobro y la nueva fecha. Después enviaremos a este chat el listado completo que devuelva la API.`
               : `La venta queda en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.`}
           </p>
         </div>
@@ -651,7 +654,7 @@ export function ConversationSaleDialog({
         {phase === "loading" && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
             <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-            Verificando cuenta y consultando plataformas y stock en Streaming Box…
+            {renewalTarget ? "Consultando la cuenta del cliente en Streaming Box…" : "Verificando cuenta y consultando plataformas y stock en Streaming Box…"}
           </div>
         )}
         {phase === "signed-out" && (
@@ -684,6 +687,13 @@ export function ConversationSaleDialog({
 
         {phase === "ready" && !saleResult && !saleOutcomeUnknown && (
           <div className="mt-4 space-y-4">
+            {renewalTarget ? (
+              <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <p className="font-medium">Cuenta que se renovará</p>
+                <p className="mt-1">{renewalTarget.platformName} · Cuenta #{renewalTarget.accountId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Pedido actual {renewalTarget.orderCode} · suscripción #{renewalTarget.subscriptionId}. No se escogerá inventario nuevo.</p>
+              </div>
+            ) : <>
             <label className="block space-y-1.5 text-sm font-medium">
               Plataforma
               <div
@@ -903,6 +913,7 @@ export function ConversationSaleDialog({
                 </ul>
               </div>
             )}
+            </>}
 
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               <p className="font-medium">Destino</p>
@@ -914,9 +925,9 @@ export function ConversationSaleDialog({
 
             <div className="flex justify-end gap-2 border-t pt-3">
               <Button type="button" variant="outline" onClick={close} disabled={saleBusy}>Cancelar</Button>
-              <Button type="button" disabled={cart.length === 0 || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
+              <Button type="button" disabled={(renewalTarget ? !renewalTarget.orderId : cart.length === 0) || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
                 {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-                {saleBusy ? "Vendiendo y enviando…" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
+                {saleBusy ? (renewalTarget ? "Renovando y enviando…" : "Vendiendo y enviando…") : renewalTarget ? "Renovar cuenta y enviar" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
               </Button>
             </div>
           </div>

@@ -9,6 +9,9 @@ type Purchase = {
   id: string;
   orderId: number;
   orderCode: string;
+  subscriptionId: number;
+  accountId: number;
+  platformPriceId: number;
   platformName: string;
   durationDays: number;
   soldOn: string;
@@ -17,7 +20,7 @@ type Purchase = {
   currency: string | null;
 };
 
-export type CustomerRenewalTarget = Pick<Purchase, "platformName" | "durationDays">;
+export type CustomerRenewalTarget = Pick<Purchase, "orderId" | "orderCode" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays">;
 
 type Reminder = {
   id: string;
@@ -50,8 +53,8 @@ type CustomerProfileData = {
   appointmentsMayHaveMore: boolean;
 };
 
-type PurchaseOrder = Omit<Purchase, "id" | "platformName" | "durationDays" | "expiresOn"> & {
-  items: Array<Pick<Purchase, "id" | "platformName" | "durationDays" | "expiresOn">>;
+type PurchaseOrder = Omit<Purchase, "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn"> & {
+  items: Array<Pick<Purchase, "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn">>;
 };
 
 function groupPurchases(rows: Purchase[]): PurchaseOrder[] {
@@ -71,6 +74,9 @@ function groupPurchases(rows: Purchase[]): PurchaseOrder[] {
     }
     order.items.push({
       id: row.id,
+      subscriptionId: row.subscriptionId,
+      accountId: row.accountId,
+      platformPriceId: row.platformPriceId,
       platformName: row.platformName,
       durationDays: row.durationDays,
       expiresOn: row.expiresOn,
@@ -247,7 +253,15 @@ export function CustomerProfile({
                                     variant="outline"
                                     className="h-7 shrink-0 gap-1 px-2 text-[10px]"
                                     aria-label={`Renovar ${item.platformName} por ${item.durationDays} días`}
-                                    onClick={() => onRenew({ platformName: item.platformName, durationDays: item.durationDays })}
+                                    onClick={() => onRenew({
+                                      orderId: order.orderId,
+                                      orderCode: order.orderCode,
+                                      subscriptionId: item.subscriptionId,
+                                      accountId: item.accountId,
+                                      platformPriceId: item.platformPriceId,
+                                      platformName: item.platformName,
+                                      durationDays: item.durationDays,
+                                    })}
                                   >
                                     <RotateCw className="h-3 w-3" aria-hidden />
                                     Renovar

@@ -5,7 +5,7 @@ import { scoped } from "@/lib/db/tenant";
 import { moveLeadToStage } from "@/server/leads/stage-history";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
 import { publish } from "@/server/events/bus";
-import { saleReminderDates } from "@/server/sales-reminders/dates";
+import { saleReminderDates, saleReminderDatesForExpiry } from "@/server/sales-reminders/dates";
 import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS, isSaleReminderExcluded, saleReminderExclusionReason } from "@/server/sales-reminders/exclusions";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
@@ -16,6 +16,7 @@ export type ChatSaleRegistration = {
   conversationId: string;
   orderId: number;
   orderCode: string;
+  renewal?: { fromOrderId: number; expiresOn: string };
   items: Array<{
     subscriptionId: number;
     accountId: number;
@@ -82,11 +83,16 @@ export async function registerChatSale(
   const sourcePhoneNumberId = usesWhatsappWeb()
     ? null
     : await getPhoneNumberIdByOrg(input.organizationId);
-  const scheduled = input.items.map((item) => ({
-    ...item,
-    ...saleReminderDates(soldAt, item.durationDays),
-    reminderExclusionReason: saleReminderExclusionReason(item.platformName, item.subscriptionId),
-  }));
+  const scheduled = input.items.map((item) => {
+    const dates = input.renewal
+      ? saleReminderDatesForExpiry(soldAt, item.durationDays, input.renewal.expiresOn)
+      : saleReminderDates(soldAt, item.durationDays);
+    return {
+      ...item,
+      ...dates,
+      reminderExclusionReason: saleReminderExclusionReason(item.platformName, item.subscriptionId),
+    };
+  });
   const subscriptionIds = scheduled.map((item) => item.subscriptionId);
   const createdAt = new Date();
 
@@ -94,6 +100,7 @@ export async function registerChatSale(
     const existing = await tx
       .select({
         subscriptionId: schema.saleReminder.subscriptionId,
+        accountId: schema.saleReminder.accountId,
         conversationId: schema.saleReminder.conversationId,
         sourceWhatsappWebAccountId: schema.saleReminder.sourceWhatsappWebAccountId,
         sourcePhoneNumberId: schema.saleReminder.sourcePhoneNumberId,
@@ -109,18 +116,27 @@ export async function registerChatSale(
       );
 
     if (
-      existing.some(
-        (row) =>
-          row.conversationId !== input.conversationId ||
-          row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
-          row.sourcePhoneNumberId !== sourcePhoneNumberId
-      )
+      input.renewal
+        ? existing.length !== scheduled.length || existing.some((row, index) => {
+            const item = scheduled[index];
+            return !item || row.conversationId !== input.conversationId ||
+              (row.orderId !== input.renewal!.fromOrderId && row.orderId !== input.orderId) ||
+              row.accountId !== item.accountId ||
+              row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+              row.sourcePhoneNumberId !== sourcePhoneNumberId;
+          })
+        : existing.some(
+            (row) =>
+              row.conversationId !== input.conversationId ||
+              row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+              row.sourcePhoneNumberId !== sourcePhoneNumberId
+          )
     ) {
       return { ok: false as const, reason: "sale_conflict" as const };
     }
 
     const renewals = scheduled.filter((item) =>
-      existing.some((row) => row.subscriptionId === item.subscriptionId && row.orderId !== input.orderId)
+      input.renewal || existing.some((row) => row.subscriptionId === item.subscriptionId && row.orderId !== input.orderId)
     );
     const firstSales = scheduled.filter((item) =>
       !existing.some((row) => row.subscriptionId === item.subscriptionId)

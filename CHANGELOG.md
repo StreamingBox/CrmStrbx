@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.146 — Renovar la cuenta que ya usa el cliente
+
+- El botón Renovar consulta la renovación del pedido existente en Streaming Box, sin seleccionar ni consumir inventario nuevo.
+- Tras la confirmación de la API, envía al chat el `deliveryMessage` completo devuelto por Streaming Box.
+- Actualiza el seguimiento del CRM con la nueva fecha de vencimiento confirmada por la API, conservando la cuenta y la suscripción del cliente.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.145 — Fecha actualizada al renovar
 
 - Cuando Streaming Box confirma una renovación conservando el ID de suscripción, el CRM actualiza el vencimiento de Códigos y reinicia el recordatorio para la nueva vigencia.

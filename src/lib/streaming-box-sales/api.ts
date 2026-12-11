@@ -83,6 +83,17 @@ export type StreamingBoxSaleResult = {
   newBalance: number | string;
 };
 
+export type StreamingBoxRenewalResult = {
+  ok: boolean;
+  renewalOrderId: number;
+  renewalOrderCode: string;
+  deducted: number | string;
+  currency: string;
+  newBalance: number | string | null;
+  newExpiry: string;
+  deliveryMessage: string;
+};
+
 function apiBoolean(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return value === 1;
@@ -336,6 +347,15 @@ export function sellInventoryAccounts(
       method: "POST",
       body: JSON.stringify({ userId, items }),
     },
+    false
+  );
+}
+
+/** Renueva el pedido existente en Streaming Box; no asigna ni consume inventario nuevo. */
+export function renewOrder(orderId: number) {
+  return apiRequest<StreamingBoxRenewalResult>(
+    `/admin/orders/${orderId}/renew`,
+    { method: "POST", body: JSON.stringify({ deductWallet: true }) },
     false
   );
 }
