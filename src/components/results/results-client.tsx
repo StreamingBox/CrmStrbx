@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import type {
   AdsBlockDto,
   BotBlockDto,
+  ReminderAnalyticsBlockDto,
   SalesBlockDto,
 } from "@/lib/analytics";
 import { AdsSection } from "./ads-section";
 import { BotSection } from "./bot-section";
 import { defaultRange, RangePicker, type Range } from "./range-picker";
+import { RemindersSection } from "./reminders-section";
 import { SalesSection } from "./sales-section";
 
 type Block<T> = { data: T | null; loading: boolean; error: string | null };
@@ -70,10 +72,12 @@ export function ResultsClient({
   today: string;
   timezone: string;
 }) {
+  const [section, setSection] = useState("resumen");
   const [range, setRange] = useState<Range>(() => defaultRange(today));
   const [sales, setSales] = useState<Block<SalesBlockDto>>(inicial);
   const [ads, setAds] = useState<Block<AdsBlockDto>>(inicial);
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
+  const [reminders, setReminders] = useState<Block<ReminderAnalyticsBlockDto>>(inicial);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -81,6 +85,7 @@ export function ResultsClient({
     void cargar(`/api/analytics/sales?${q}`, setSales, ctl.signal);
     void cargar(`/api/analytics/ads?${q}`, setAds, ctl.signal);
     void cargar(`/api/analytics/bot?${q}`, setBot, ctl.signal);
+    void cargar(`/api/analytics/reminders?${q}`, setReminders, ctl.signal);
     return () => ctl.abort();
   }, [range]);
 
@@ -96,10 +101,19 @@ export function ResultsClient({
         <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
       </header>
 
+      <nav aria-label="Secciones de resultados" className="flex gap-2 overflow-x-auto border-b px-3 py-2 sm:px-6">
+        {([["resumen", "Resumen"], ["ventas", "Ventas"], ["recordatorios", "Renovaciones"], ["anuncios", "Anuncios"], ["agente", "Agente"]] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className={`shrink-0 rounded-md px-3 py-2 text-sm font-medium ${section === id ? "bg-subtle text-foreground" : "text-text-3 hover:bg-subtle"}`}>
+            {label}
+          </button>
+        ))}
+      </nav>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
-        <SalesSection {...sales} currency={currency} />
-        <AdsSection {...ads} />
-        <BotSection {...bot} agenda={agenda} />
+        {section === "resumen" && <div className="space-y-4"><p className="text-sm text-text-3">Indicadores principales del periodo seleccionado.</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Ventas", "ventas", sales.data?.kpis.streamingBoxSales.current, "Pedidos confirmados por Streaming Box"], ["Renovaciones", "recordatorios", reminders.data?.renewal.count, "Compras observadas tras un recordatorio"], ["Conversaciones", "anuncios", ads.data?.conversations.current, "Conversaciones iniciadas en el periodo"], ["Escalados", "agente", bot.data?.handoffs.reduce((n, x) => n + x.count, 0), "Conversaciones que pasaron a atención humana"]].map(([title, id, value, hint]) => <button key={String(id)} type="button" onClick={() => setSection(String(id))} className="rounded-lg border border-border bg-card p-4 text-left hover:bg-subtle"><span className="text-sm text-text-3">{title}</span><span className="mt-2 block text-2xl font-semibold">{value ?? "—"}</span><span className="mt-1 block text-xs text-text-3">{hint}</span></button>)}</div></div>}
+        {section === "ventas" && <SalesSection {...sales} currency={currency} />}
+        {section === "recordatorios" && <RemindersSection {...reminders} />}
+        {section === "anuncios" && <AdsSection {...ads} />}
+        {section === "agente" && <BotSection {...bot} agenda={agenda} />}
       </div>
     </div>
   );

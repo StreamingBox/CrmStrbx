@@ -15,6 +15,7 @@ import {
 } from "./accounts";
 import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, requiresWhatsappSessionReview, whatsappSuspensionMessage, WHATSAPP_SUSPENSION_MESSAGE } from "./suspension";
 import { normalizeMx } from "@/lib/meta/client";
+import { normalizeWhatsappMessageReactions } from "@/lib/whatsapp-reactions";
 import {
   installWhatsappWebCompatibility,
   whatsappWebMessageId,
@@ -1413,15 +1414,51 @@ export async function getWhatsappWebMessageReactions(input: {
   accountId: string;
   waMessageId: string;
 }): Promise<WhatsappWebMessageReaction[]> {
-  const message = await whatsappWebMessageForReaction(input);
-  const reactions = await message.getReactions();
-  return (Array.isArray(reactions) ? reactions : [])
-    .filter((reaction) => reaction.aggregateEmoji)
-    .map((reaction) => ({
-      emoji: reaction.aggregateEmoji,
-      count: Array.isArray(reaction.senders) ? reaction.senders.length : 0,
-      hasReactionByMe: reaction.hasReactionByMe,
+  const reactions = await getWhatsappWebMessageReactionsBatch({
+    ...input,
+    waMessageIds: [input.waMessageId],
+  });
+  return reactions[input.waMessageId] ?? [];
+}
+
+/** Consulta en una sola evaluación los agregados de los mensajes visibles. */
+export async function getWhatsappWebMessageReactionsBatch(input: {
+  organizationId: string;
+  accountId: string;
+  waMessageIds: string[];
+}): Promise<Record<string, WhatsappWebMessageReaction[]>> {
+  const current = runtime(input.accountId);
+  if (current.organizationId !== input.organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const prefix = `web:${input.accountId}:`;
+  const serializedIds = input.waMessageIds.map((id) => {
+    if (!id.startsWith(prefix)) {
+      throw new Error("Este mensaje no tiene un identificador de WhatsApp Web válido");
+    }
+    const serializedId = id.slice(prefix.length);
+    if (!serializedId) throw new Error("El mensaje ya no está disponible en WhatsApp Web");
+    return serializedId;
+  });
+  if (serializedIds.length === 0) return {};
+
+  const client = readyClient(input.accountId);
+  await installWebCompatibility(client);
+  const pupPage = client.pupPage;
+  if (!pupPage) throw new Error("El navegador de WhatsApp no está disponible");
+  const entries = await pupPage.evaluate(async (messageIds: string[]) => {
+    const collection = window.require("WAWebCollections").Reactions;
+    return Promise.all(messageIds.map(async (id) => {
+      const aggregate = await collection.find(id);
+      return { id, reactions: aggregate?.reactions?.serialize?.() ?? [] };
     }));
+  }, serializedIds);
+
+  const result: Record<string, WhatsappWebMessageReaction[]> = {};
+  for (const entry of entries) {
+    result[`web:${input.accountId}:${entry.id}`] = normalizeWhatsappMessageReactions(entry.reactions);
+  }
+  return result;
 }
 
 /** Envía, cambia o quita la reacción propia (emoji vacío) en WhatsApp Web. */

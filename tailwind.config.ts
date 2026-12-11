@@ -78,6 +78,7 @@ const config: Config = {
         chat: "var(--chat-bg)",
         "bubble-in": "var(--bubble-in)",
         "bubble-in-border": "var(--bubble-in-border)",
+        "bubble-in-text": "var(--bubble-in-text)",
         "bubble-out": "var(--bubble-out)",
         "bubble-out-border": "var(--bubble-out-border)",
         "bubble-out-text": "var(--bubble-out-text)",

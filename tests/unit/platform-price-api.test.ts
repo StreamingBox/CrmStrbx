@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ session: { organizationId: "org_owner", role: 
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), withAuth: (handler: (...args: unknown[]) => unknown) => (...args: unknown[]) => handler(mocks.session, ...args) }));
 vi.mock("@/server/platform-prices/service", async (original) => ({ ...await original<typeof import("@/server/platform-prices/service")>(), listPlatformPrices: mocks.list, savePlatformPrice: mocks.save, importApprovedPlatformPrices: mocks.importPrices }));
 import { GET, POST, PUT } from "@/app/api/settings/platform-prices/route";
-const platform = { name: "Netflix", shortcut: "netflix", aliases: ["netflix"], priceCop: 15000, durationDays: 30, enabled: true };
+const platform = { name: "Netflix", shortcut: "netflix", aliases: ["netflix"], priceCop: 15000, durationDays: 30, enabled: true, stockAvailable: true };
 const request = (body: unknown) => new Request("https://crm.test/api/settings/platform-prices", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 describe("API de tarifas", () => {
   beforeEach(() => { vi.clearAllMocks(); mocks.session.role = "owner"; mocks.list.mockResolvedValue([]); mocks.save.mockResolvedValue(platform); mocks.importPrices.mockResolvedValue(6); });

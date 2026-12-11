@@ -24,13 +24,13 @@ describe("barra lateral agrupada", () => {
     expect(url.searchParams.get("v")).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
+  it("con todo apagado y como miembro: Trabajo, Agente e Inicio", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
     expect(labels(groups)).toEqual([
       ["Bandeja", "Contactos"],
       ["Agente", "Laboratorio"],
-      ["Resultados"],
+      ["Inicio"],
     ]);
   });
 
@@ -54,14 +54,10 @@ describe("barra lateral agrupada", () => {
     expect(appNavGroups({ streamingBoxSales: true, role: "member" })[0]!.items.map((i) => i.href)).not.toContain("/reminders");
   });
 
-  it("la guía de inicio abre el grupo Agente solo para quien configura", () => {
-    for (const role of ["owner", "admin"]) {
-      const agente = appNavGroups({ role })[1]!;
-      expect(agente.items[0]).toMatchObject({ href: "/onboarding", label: "Guía de inicio" });
-    }
-    for (const role of ["member", null, undefined]) {
-      const agente = appNavGroups({ role })[1]!;
-      expect(agente.items.map((i) => i.href)).not.toContain("/onboarding");
+  it("la guía de inicio ya no aparece en el menú", () => {
+    for (const role of ["owner", "admin", "member", null, undefined]) {
+      const hrefs = appNavGroups({ role }).flatMap((group) => group.items.map((item) => item.href));
+      expect(hrefs).not.toContain("/onboarding");
     }
   });
 

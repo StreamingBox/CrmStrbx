@@ -30,7 +30,7 @@ install_whatsapp_browser() {
   fi
 
   echo "[entrypoint] Instalando Chromium headless para WhatsApp Web..." >&2
-  apk add --no-cache chromium-headless-shell nss freetype harfbuzz ca-certificates ttf-freefont ||
+  apk add --no-cache chromium-headless-shell ca-certificates ttf-freefont ||
     warn "no se pudo instalar Chromium; WhatsApp Web no podrá iniciar"
 
   if [ -x /usr/bin/chromium-headless-shell ]; then

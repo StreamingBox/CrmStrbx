@@ -14,11 +14,9 @@ import {
 /**
  * 016 + 018 — De qué anuncio vino una conversación.
  *
- * El `referral` solo llega cuando el mensaje viene de un anuncio
- * Click-to-WhatsApp, y normalmente solo en el PRIMER mensaje de la
- * conversación. Desde 018 se guarda siempre, para que la bandeja diga de qué
- * anuncio llegó cada persona; su `ctwa_clid` —la llave para reportarle a Meta
- * (016)— solo con la bandera `ATRIBUCION` encendida.
+ * El `referral` de Meta y los enlaces de Marketplace del primer mensaje
+ * permiten registrar el origen de cada conversación. El `ctwa_clid` —la llave
+ * para reportarle a Meta (016)— solo se conserva con la bandera `ATRIBUCION`.
  */
 
 /**

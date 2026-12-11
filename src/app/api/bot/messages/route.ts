@@ -126,7 +126,7 @@ export async function POST(req: Request) {
 
   if (INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text))) {
     const now = new Date();
-    await db
+    const [updated] = await db
       .update(schema.conversation)
       .set({
         aiEnabled: false,
@@ -141,11 +141,16 @@ export async function POST(req: Request) {
         eq(schema.conversation.aiEnabled, true),
         isNull(schema.conversation.handoffAt),
       ));
-    await auditAutomation(organizationId, "model_handoff", body.data.conversationId);
-    publish(organizationId, {
-      type: "conversation.updated",
-      data: { conversation: { id: body.data.conversationId } },
-    });
+    if (updated.affectedRows === 1) {
+      await auditAutomation(organizationId, "model_handoff:unconfirmed_offer", body.data.conversationId);
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: {
+          conversation: { id: body.data.conversationId },
+          attentionRequired: { reason: "unconfirmed_offer" },
+        },
+      });
+    }
     return apiError(409, "ai_paused", "Respuesta retenida y conversación escalada a atención humana");
   }
 

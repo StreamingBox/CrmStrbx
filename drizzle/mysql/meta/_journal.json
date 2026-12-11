@@ -183,6 +183,13 @@
       "when": 1795038213009,
       "tag": "0025_codigo_netflix_una_vez_por_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796852836365,
+      "tag": "0026_loving_giant_man",
+      "breakpoints": true
     }
   ]
 }

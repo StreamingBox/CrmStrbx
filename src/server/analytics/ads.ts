@@ -20,10 +20,9 @@ import {
 /**
  * 019 — De dónde llegan: por origen y por anuncio, SOLO en conteos.
  *
- * Sin gasto ni costo ni retorno (spec 019, D1-D2): lo único que el raíz sabe
- * de un anuncio es lo que Meta manda en el `referral` del webhook y la 018 ya
- * guarda. Contar conversaciones, prospectos y ventas no pide la API de
- * Marketing ni un conector.
+ * Sin gasto ni costo ni retorno (spec 019, D1-D2): se usan las referencias de
+ * Meta y los enlaces de Marketplace identificados en el primer mensaje.
+ * Contar conversaciones, prospectos y ventas no pide la API de Marketing.
  *
  * Tres conteos por fila, con significados que no se mezclan:
  *  - conversaciones: las que EMPEZARON en el periodo;
@@ -150,8 +149,8 @@ async function prospectosPorFuente(
     .groupBy(sql`1`);
 }
 
-/** Las filas por anuncio: la llave es el `source_id`, o la fila si no hay. */
-const llave = sql<string>`coalesce(${schema.adAttribution.sourceId}, ${schema.adAttribution.id})`;
+/** Agrupa el Marketplace inferido en una sola fila; los demás anuncios sin ID quedan separados. */
+const llave = sql<string>`coalesce(${schema.adAttribution.sourceId}, case when ${schema.adAttribution.sourceType} = 'marketplace' then 'facebook-marketplace' else ${schema.adAttribution.id} end)`;
 const metadatos = {
   sourceId: sql<string | null>`max(${schema.adAttribution.sourceId})`,
   sourceType: sql<string | null>`max(${schema.adAttribution.sourceType})`,

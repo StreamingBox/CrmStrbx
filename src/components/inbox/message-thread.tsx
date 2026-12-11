@@ -1,7 +1,7 @@
 "use client";
 import { hasVisibleMessageContent } from "@/lib/whatsapp-history";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -39,6 +39,8 @@ import {
 } from "@/lib/whatsapp-message-actions";
 import { formatBytes, mediaLabel } from "./helpers";
 import { WhatsAppText } from "./whatsapp-text";
+import { chatThemeVariables, type ChatThemeId } from "@/lib/chat-appearance";
+import type { CSSProperties } from "react";
 
 const reactionOptions = Array.isArray(WHATSAPP_REACTION_OPTIONS)
   ? WHATSAPP_REACTION_OPTIONS
@@ -70,6 +72,28 @@ type ContactPayload = {
 
 type ImagePreviewImage = { assetId: string; src: string; alt: string };
 type ImagePreview = { images: ImagePreviewImage[]; index: number };
+
+function AudioPlayer({ src }: { src: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [speed, setSpeed] = useState(1);
+  function changeSpeed() {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    if (audio.current) audio.current.playbackRate = next;
+    setSpeed(next);
+  }
+  return (
+    <span className="flex max-w-full items-center gap-2">
+      <audio ref={audio} controls preload="metadata" src={src}
+        aria-label="Reproducir audio" className="min-w-0 max-w-[min(280px,60vw)]" />
+      <button type="button" onClick={changeSpeed}
+        aria-label={`Velocidad de reproducción: ${String(speed).replace(".", ",")} veces. Cambiar velocidad`}
+        title="Cambiar velocidad de reproducción"
+        className="min-h-10 min-w-10 shrink-0 rounded-full bg-chip px-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {speed}×
+      </button>
+    </span>
+  );
+}
 
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
 function MediaBlock({ media, onImageOpen }: {
@@ -145,14 +169,15 @@ function MediaBlock({ media, onImageOpen }: {
   }
 
   if ((media.fetchStatus !== "available" && !recovered) || imageError) {
+    const permanentlyUnavailable = media.fetchStatus === "failed" && Boolean(media.fetchError);
     return (
       <span className="inline-flex max-w-56 flex-wrap items-center gap-1.5 text-text-3">
         {media.kind === "sticker" ? <Sticker className="h-6 w-6" /> : <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />}
         {mediaLabel(media.kind)}
         {media.fetchStatus === "failed" || imageError
-          ? " — contenido no disponible"
+          ? ` — ${media.fetchError ?? "contenido no disponible"}`
           : " — descargando…"}
-        <button type="button" disabled={retrying} className="text-xs underline disabled:opacity-50"
+        {!permanentlyUnavailable && <button type="button" disabled={retrying} className="text-xs underline disabled:opacity-50"
           onClick={() => {
             setRetrying(true); setRetryError(false);
             void fetch(`/api/media/${media.assetId}`, { cache: "no-store" }).then(async (response) => {
@@ -160,7 +185,7 @@ function MediaBlock({ media, onImageOpen }: {
               await response.arrayBuffer();
               setRecovered(true); setImageError(false); setRevision(Date.now());
             }).catch(() => setRetryError(true)).finally(() => setRetrying(false));
-          }}>{retrying ? "Recuperando…" : "Reintentar descarga"}</button>
+          }}>{retrying ? "Recuperando…" : "Reintentar descarga"}</button>}
         {retryError && <span role="alert" className="text-xs text-danger-text">WhatsApp todavía no entregó el archivo.</span>}
       </span>
     );
@@ -174,13 +199,13 @@ function MediaBlock({ media, onImageOpen }: {
         onClick={() => onImageOpen(media.assetId, src, alt)}
         aria-label={media.kind === "sticker" ? "Ampliar sticker" : "Ampliar imagen"}
         title={media.kind === "sticker" ? "Ver sticker" : "Ver imagen"}
-        className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-md p-0 text-left", media.kind === "sticker" ? "h-36 w-36" : "h-72 w-[420px]")}
+        className={cn("block max-w-full cursor-zoom-in overflow-hidden rounded-2xl p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", media.kind === "sticker" ? "h-36 w-36" : "w-fit")}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={alt}
-          className="block h-full w-full object-contain"
+          className={cn("block object-contain", media.kind === "sticker" ? "h-full w-full" : "max-h-80 w-auto max-w-[min(420px,72vw)]")}
           loading="lazy"
           onError={() => setImageError(true)}
         />
@@ -189,18 +214,18 @@ function MediaBlock({ media, onImageOpen }: {
   }
   if (media.kind === "video") {
     return (
-      <video controls preload="metadata" className="h-72 w-[420px] max-w-full rounded-md object-contain">
+      <video controls preload="metadata" className="max-h-80 w-[420px] max-w-full rounded-2xl object-contain">
         <source src={src} type={media.mimeType ?? undefined} />
       </video>
     );
   }
   if (media.kind === "audio") {
-    return <audio controls preload="metadata" src={src} className="max-w-full" />;
+    return <AudioPlayer src={src} />;
   }
   // document
   return (
     <a
-      className="flex items-center gap-2 rounded-md border border-border-strong bg-background px-2.5 py-2 hover:bg-subtle"
+      className="flex max-w-full items-center gap-3 rounded-2xl bg-background/70 px-3 py-2.5 transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       href={src}
       download={media.fileName ?? undefined}
       target="_blank"
@@ -238,7 +263,7 @@ function bubbleTime(iso: string): string {
   });
 }
 
-export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, hasNewer = false, loadingNewer = false, onLoadLater, focusMessageId, onFocusMessageHandled, onLoadQuoted }: {
+export function MessageThread({ conversationId, messages, loading = false, loadError = false, onRetry, reactionsEnabled = false, isGroup = false, onReply, onEdit, onDelete, hasMore = false, loadingOlder = false, earlierError = false, onLoadEarlier, hasNewer = false, loadingNewer = false, onLoadLater, focusMessageId, onFocusMessageHandled, onLoadQuoted, chatTheme = "classic", wallpaperUrl = null }: {
   conversationId: string;
   messages: MessageDto[];
   loading?: boolean;
@@ -259,6 +284,8 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   focusMessageId?: string | null;
   onFocusMessageHandled?: (messageId: string) => void;
   onLoadQuoted?: () => Promise<void>;
+  chatTheme?: ChatThemeId;
+  wallpaperUrl?: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -280,7 +307,15 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
   const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [reactionsByMessage, setReactionsByMessage] = useState<Record<string, WhatsappMessageReactionDto[]>>({});
-  const visibleMessages = messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m));
+  const reactionLoadStateRef = useRef({
+    conversationId,
+    loaded: new Set<string>(),
+    pending: new Set<string>(),
+  });
+  const visibleMessages = useMemo(
+    () => messages.filter((m) => m.conversationId === conversationId && hasVisibleMessageContent(m)),
+    [messages, conversationId]
+  );
   const imagePreviewOpen = imagePreview !== null;
   const imagePreviewCurrent = imagePreview?.images[imagePreview.index] ?? null;
   const lastMessageId = visibleMessages[visibleMessages.length - 1]?.id;
@@ -386,6 +421,66 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
     window.setTimeout(() => target.classList.remove("ring-2", "ring-brand"), 2200);
     onFocusMessageHandled?.(focusMessageId);
   }, [focusMessageId, messages, onFocusMessageHandled]);
+
+  useEffect(() => {
+    let loadState = reactionLoadStateRef.current;
+    if (loadState.conversationId !== conversationId) {
+      loadState = { conversationId, loaded: new Set(), pending: new Set() };
+      reactionLoadStateRef.current = loadState;
+      setReactionsByMessage({});
+    }
+    if (!reactionsEnabled) return;
+
+    const messageIds = visibleMessages
+      .filter((message) => message.type !== "revoked" && message.status !== "pending" && message.status !== "failed")
+      .map((message) => message.id)
+      .filter((messageId) => !loadState.loaded.has(messageId) && !loadState.pending.has(messageId));
+    if (messageIds.length === 0) return;
+    for (const messageId of messageIds) loadState.pending.add(messageId);
+
+    const controller = new AbortController();
+    const loadReactions = async () => {
+      for (let offset = 0; offset < messageIds.length; offset += 80) {
+        const batch = messageIds.slice(offset, offset + 80);
+        const params = new URLSearchParams();
+        for (const messageId of batch) params.append("messageId", messageId);
+        try {
+          const response = await fetch(
+            `/api/conversations/${encodeURIComponent(conversationId)}/messages/reactions?${params}`,
+            { signal: controller.signal, cache: "no-store" }
+          );
+          const body = await response.json().catch(() => null) as
+            | { reactionsByMessage?: Record<string, WhatsappMessageReactionDto[]>; error?: { message?: string } }
+            | null;
+          if (!response.ok) throw new Error(body?.error?.message ?? "No se pudieron cargar las reacciones");
+          if (controller.signal.aborted) return;
+
+          const received = body?.reactionsByMessage ?? {};
+          setReactionsByMessage((current) => {
+            const next = { ...current };
+            for (const messageId of batch) {
+              next[messageId] = Array.isArray(received[messageId]) ? received[messageId]! : [];
+            }
+            return next;
+          });
+          for (const messageId of batch) {
+            loadState.pending.delete(messageId);
+            loadState.loaded.add(messageId);
+          }
+        } catch {
+          for (const messageId of batch) loadState.pending.delete(messageId);
+          if (controller.signal.aborted) return;
+          // Las reacciones son complementarias; el hilo sigue disponible si WhatsApp tarda.
+        }
+      }
+    };
+    void loadReactions();
+
+    return () => {
+      controller.abort();
+      for (const messageId of messageIds) loadState.pending.delete(messageId);
+    };
+  }, [conversationId, visibleMessages, reactionsEnabled]);
 
   useEffect(() => {
     if (!reactionMessageId || !reactionsEnabled) return;
@@ -516,6 +611,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
       aria-label="Mensajes de la conversación"
       aria-busy={loading}
       data-conversation-id={conversationId}
+      data-custom-wallpaper={wallpaperUrl ? "true" : undefined}
+      style={{
+        ...chatThemeVariables(chatTheme),
+        ...(wallpaperUrl ? { "--custom-chat-wallpaper": `url(${JSON.stringify(wallpaperUrl)})` } : {}),
+      } as CSSProperties}
       tabIndex={0}
       onScroll={(event) => {
         const el = event.currentTarget;
@@ -586,11 +686,11 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                     // En el teléfono la burbuja necesita casi todo el renglón:
                     // con 64% cada mensaje se parte en tres líneas.
                     // Burbujas del mockup de la landing: el cliente entra en
-                    // verde WhatsApp, el CRM contesta con el lavado del acento.
-                    "relative max-w-[85%] rounded-[14px] border px-3 pb-1.5 pt-2 text-[13.5px] leading-[1.45] shadow-sm sm:max-w-[64%]",
+                    // azul suave; la salida usa el acento de marca.
+                    "relative max-w-[90%] rounded-[18px] border px-3.5 pb-2 pt-2.5 text-[14px] leading-[1.5] shadow-sm sm:max-w-[70%]",
                     m.media?.kind === "sticker" ? "border-transparent bg-transparent shadow-none" : out
                       ? "border-bubble-out-border bg-bubble-out text-bubble-out-text"
-                      : "border-bubble-in-border bg-bubble-in",
+                      : "border-bubble-in-border bg-bubble-in text-bubble-in-text",
                     !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]")
                   )}
                 >
@@ -600,7 +700,7 @@ export function MessageThread({ conversationId, messages, loading = false, loadE
                   </span>
                 )}
                 {hasQuote && (
-                  <div className="mb-1.5 border-l-[3px] border-brand/70 bg-black/5 px-2 py-1 text-left text-[11.5px]">
+                  <div className="mb-1.5 rounded-lg border-l-[3px] border-brand/70 bg-black/5 px-2 py-1 text-left text-[11.5px]">
                     <span className="block truncate font-semibold text-brand-ink">
                       {m.replyToSenderName ?? "Mensaje citado"}
                     </span>

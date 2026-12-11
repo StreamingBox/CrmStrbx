@@ -5,19 +5,117 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.110` y agente `2.0.2-strbx-commercial.17`
-**Última actualización:** 2026-11-18
+**Estado:** CRM `1.10.147` desplegado; agrupación de recordatorios `1.10.148` candidata; agente `2.0.2-strbx-commercial.20`.
+**Última actualización:** 2026-12-10
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
+### Recordatorios agrupados por conversación — CRM 1.10.148
+
+- Disparador: hay dos o más recordatorios automáticos pendientes, vigentes y listos para enviar del mismo chat individual de WhatsApp y de la misma línea de origen. Incluye filas históricas que sigan pendientes; no requiere migrar la base.
+- Acción: validar cada pedido por separado con Streaming Box y enviar un solo mensaje enumerando las plataformas y fechas de vencimiento. Plataforma y fecha se resaltan con negrilla de WhatsApp. Todas las filas incluidas registran el mismo envío.
+- Si Streaming Box confirma que un pedido ya no está activo, ese recordatorio se omite y se informa únicamente de los activos. Si alguna consulta falla o no se puede confirmar, no se manda un mensaje incompleto: las cuentas aún no resueltas quedan para revisión. Se conservan exclusiones, validación de línea y las reglas de entrega existentes.
+- Alcance: misma conversación y línea para conservar el chat de destino. No se juntan chats separados aunque pertenezcan al mismo contacto. Los recordatorios ya enviados no se pueden combinar retroactivamente.
+
+Evidencia: solicitud del propietario del 2026-12-10.
+
+## Reglas del piloto de WhatsApp sin Chromium
+
+### Línea sin Chromium +57 324 776 0836 — candidato CRM 1.10.140
+
+- Disparador: mensaje individual de texto recibido en la sesión Rust asociada a +57 324 776 0836.
+- Acción: ingresar una vez a la Bandeja y ejecutar el mismo flujo configurado para el resto de líneas: soporte, ausencia, códigos, saludo de Marketplace y despacho al agente. Todo envío conserva la línea de origen; los recordatorios siguen su programación, validan el pedido activo por API y solo se reactivan automáticamente si son futuros y la sesión Rust confirma el mismo número.
+- Controles y silencio: conservar la pausa del contacto/chat, el handoff humano, el estado global del agente, las exclusiones comerciales, la disponibilidad y el resto de reglas canónicas. Si falta stock/información aprobada, hay una pausa o la sesión no confirma la línea, no enviar una respuesta comercial; dejar el chat para atención humana/revisión. No iniciar chats ni enviar a grupos.
+- Desde 1.10.140, recibe imágenes, audios, videos, documentos y stickers individuales hasta 16 MiB. Los archivos descargados se entregan al agente con sus controles habituales. Los que superen el límite quedan visibles para revisión humana sin disparar una respuesta automática. Los grupos siguen fuera del piloto.
+- Compatibilidad: los chats que el modo manual anterior apagó se reactivan al siguiente mensaje entrante si no tienen handoff, pausa del contacto ni una pausa explícita por chat como último control registrado. Los cambios globales del agente no se confunden con una pausa individual. Una pausa/handoff explícitos nunca se revierten.
+
+Evidencia: solicitud del propietario del 2026-12-09.
+
 ## Orden de decisión
+
+### CapCut Pro (1 Dispositivo) sin recordatorio — CRM 1.10.136
+
+- Las ventas de **CapCut Pro - (1 Dispositivo)** no generan recordatorio automático de renovación. La regla reconoce variaciones de mayúsculas, acentos, espacios y signos del mismo nombre comercial; otras variantes de CapCut no se excluyen.
+- Los recordatorios existentes pendientes o en revisión se marcan omitidos antes de seleccionar el siguiente envío. La comprobación previa al envío también bloquea el mensaje si el trabajador ya había tomado la fila.
+- Se conserva el historial de ventas y recordatorios; no cambia la renovación manual ni se envían avisos al cliente.
+
+Evidencia: solicitud del propietario del 2026-12-07.
+
+### Comprensión segura y aviso de escalado — candidato CRM 1.10.134 / agente 2.0.2-strbx-commercial.20
+
+- El agente usa el modelo para contestar preguntas informativas cuando la guía o
+  el conocimiento aprobado contienen explícitamente la respuesta. Interpreta la
+  ráfaga completa, sinónimos y errores de escritura; no se escala solo por una
+  frase distinta.
+- Si el cliente presenta alternativas incompatibles, se hace una sola pregunta
+  neutral y no se cotiza hasta que elija. Después de una oferta, «¿me la
+  activas?» cuenta como aceptación y lleva a `/proceso`.
+- Las negaciones de pago, las solicitudes ambiguas de cuenta/número y las
+  preguntas personales de una cuenta se dejan en silencio y se escalan; no se
+  mandan datos de pago ni credenciales por inferencia. Preguntas generales como
+  «¿cuántas pantallas ofrecen?» continúan al modelo si la guía las puede cubrir.
+- Ofertas, precios, stock, pagos, renovaciones, soporte de cuenta, comprobantes,
+  credenciales y entregas mantienen las ramas deterministas y sus límites. Sin
+  stock o dato comercial aprobado, se guarda silencio y se escala; nunca se
+  avisa al cliente que revisaremos o que lo atenderán personalmente.
+- Las imágenes pueden apoyar respuestas informativas. No se transcriben claves,
+  OTP, códigos, correos privados ni datos bancarios; comprobantes, credenciales
+  y problemas de cuentas existentes se escalan sin describirlos al cliente.
+- Todo nuevo handoff automático o de soporte/renovación publica un aviso de
+  Bandeja con causa de catálogo cerrado, sonido distinto y acceso al chat. El
+  sonido respeta el control existente. El registro conserva solo la causa, no el
+  texto ni el adjunto.
+
+Evidencia: solicitudes del propietario del 2026-12-03 y 2026-12-04.
+
+### Productos sin recordatorio de renovación — CRM 1.10.133
+
+- No se programan ni envían recordatorios para **ChatGPT Cuenta Personal - Sin
+  garantía**, **YouTube Music** ni **YouTube Premium** (incluye el plan de tres
+  meses). Se conserva la exclusión previa de Paramount y de las suscripciones
+  bloqueadas por ID.
+- Las ventas ya registradas mantienen su historial, pero el recordatorio queda
+  omitido; las filas pendientes o en revisión se marcan omitidas antes del
+  siguiente envío. El worker vuelve a comprobar la exclusión justo antes de
+  enviar para cubrir una carrera con una venta nueva.
+- La regla solo desactiva el recordatorio automático. No oculta compras ni cambia
+  otras plataformas o la API manual de renovaciones.
+
+Evidencia: solicitud del propietario del 2026-12-03.
+
+### Validación externa de pedidos en recordatorios — CRM 1.10.132
+
+- Antes de enviar cada recordatorio, el CRM consulta el historial administrativo
+  de Streaming Box y exige que coincidan el pedido, su código y la suscripción,
+  y que la API confirme el estado `active`.
+- Si la API confirma que no existe o está `expired`, `cancelled` o `pending`, el
+  recordatorio queda omitido y no se envía ningún mensaje al cliente. Resultados
+  ambiguos, credenciales inválidas, fallos de red o respuestas inválidas tampoco
+  envían; quedan en revisión para que el operador confirme el estado.
+- El dashboard Resultados cuenta por fecha programada los recordatorios omitidos
+  por pedido no disponible. La comprobación es de solo lectura y usa la
+  credencial administrativa cifrada ya configurada en Códigos; no solicita ni
+  envía códigos.
+
+Evidencia: solicitud del propietario del 2026-12-02.
+
+### Revisión del 19 de noviembre — CRM 1.10.113 / agente 2.0.2-strbx-commercial.18
+
+- No se envía una guía separada desde el panel de códigos. Al salir desde el CRM el mensaje completo de pasos Netflix usado por el negocio, se autoriza una consulta de código para ese chat durante 30 minutos.
+- Solo el mensaje exacto **CÓDIGO** del cliente activa la consulta, y Streaming Box recibe la acción Netflix **Temporal**. La guía se consume una vez; se requiere una sola suscripción Netflix vigente. Se conserva el límite de una solicitud automática por pedido cada 30 días.
+- La autorización se liga al chat, mensaje guía, pedido, suscripción, línea y versión de control. No aplica a códigos manuales, otras plataformas, grupos ni sincronización histórica. Si cambian los controles, vence la guía o hay un error, no se reintenta y el caso queda para revisión.
+
+### Revisión del 18 de noviembre — CRM 1.10.112 / agente 2.0.2-strbx-commercial.18
+
+- Las consultas explícitas de renovación se separan del soporte técnico y de las ventas nuevas. Se mantienen en atención humana y Pendientes muestra los datos del pedido anterior si el historial del chat permite identificarlo. Si hay varios pedidos vigentes posibles o falta evidencia, el operador confirma el pedido.
+- El agente registra `stock_unconfirmed` cuando el stock impide cotizar un producto configurado. El CRM muestra el motivo al equipo y registra también las solicitudes directas de soporte y renovación. El cliente no recibe avisos internos ni tarifas con stock sin confirmar.
 
 ### Código de verificación de Netflix — CRM 1.10.108 / agente 2.0.2-strbx-commercial.17
 
 - El agente solo intenta la automatización en chats individuales de WhatsApp cuando está habilitada en Códigos y el último mensaje del cliente es exactamente **CÓDIGO** (se admite puntuación final). La API del CRM comprueba también que un mensaje saliente anterior del mismo chat le haya pedido que escriba esa palabra; frases que solo mencionan código, «sí», «dale» o «ya» no disparan una consulta.
-- El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, IA pausada, ausencia, línea suspendida/manual y chats en atención humana no consultan el proveedor.
+- El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, ausencia y líneas suspendidas o manuales no consultan el proveedor. Los chats con IA pausada solo pueden usar la autorización puntual descrita arriba.
 - Solo se realiza una solicitud por mensaje entrante y únicamente si ese mensaje sigue siendo el más reciente del chat. El CRM aplica un candado atómico de 30 días por pedido, compartido entre chats y suscripciones de la organización. Reserva el pedido antes de consultar Streaming Box; un fallo o resultado incierto también lo bloquea y escala en silencio. El código se envía por la misma conversación y línea; no se devuelve a Nea ni se registra en la tabla de solicitudes. El historial normal del chat conserva el mensaje de entrega, mientras el contexto de Nea lo reemplaza por `[entrega o código oculto]`.
 - El límite se aplica solo a la automatización del bot. El operador puede seguir generando códigos desde **Códigos**.
 - Si falta configuración, la suscripción es ambigua o la consulta/entrega falla, no se manda al cliente ningún aviso de revisión ni se reintenta automáticamente; el CRM deja la conversación a una persona. Fuera de Netflix, los códigos siguen siendo soporte manual.
@@ -649,6 +747,9 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
+
+| 2026-12-04 | `1.10.134` / `2.0.2-strbx-commercial.20` (candidato) | Ajusta los casos ambiguos de número/cuenta y pago negado para escalar en silencio, mantiene las preguntas generales informativas en el modelo y reduce duplicación de reglas en la guía para no superar el límite del editor. Incluye comprensión y avisos del agente de 1.10.133. |
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
 | 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |
 
@@ -664,6 +765,9 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-12-10 | `1.10.148` (candidato) | Agrupa recordatorios pendientes de un mismo chat y línea en un solo mensaje, con plataforma/fecha en negrilla y validación individual de cada pedido. |
+| 2026-12-09 | `1.10.140` (candidato) | Recepción y visualización de adjuntos individuales en la línea Rust; archivos disponibles para el agente bajo las reglas habituales. |
+| 2026-12-07 | `1.10.136` | Excluye CapCut Pro (1 Dispositivo) de los recordatorios nuevos y omite los ya pendientes o en revisión; conserva las demás variantes de CapCut. |
 | 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |
 | 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |
 | 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |

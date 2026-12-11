@@ -11,7 +11,9 @@
 
 Al abrir Pendientes, el operador ve grupos separados por código, soporte y venta,
 con prioridades y paginación claras. Dentro de cada grupo se atiende primero lo
-más antiguo. Cada fila abre el chat correspondiente.
+más antiguo. La fecha y el tiempo de espera de cada fila corresponden al último
+mensaje que muestra la vista previa; el orden conserva la antigüedad del pendiente
+sin respuesta más antiguo. Cada fila abre el chat correspondiente.
 
 **Acceptance**: Todos conserva la prioridad código → soporte → venta; cada grupo
 tiene encabezado y cantidad visible en la página. La paginación sigue siendo de

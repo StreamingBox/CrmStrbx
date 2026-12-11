@@ -6,6 +6,7 @@ import {
   getAvailableInventoryCount,
   inventoryUsesFallback,
   login,
+  renewOrder,
   sellInventoryAccount,
   sellInventoryAccounts,
   StreamingBoxApiError,
@@ -64,6 +65,30 @@ describe("conector de ventas a Streaming Box", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://strbx.com.co/api/admin/inventory/19/sell");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ userId: 57, platformPriceId: 8 }));
+  });
+
+  it("renueva por ID de suscripción, sin vender inventario ni repetir el cobro", async () => {
+    fetchMock.mockResolvedValueOnce(json({
+      ok: true,
+      renewalOrderId: 91,
+      renewalOrderCode: "RENO-91",
+      deducted: 7000,
+      currency: "COP",
+      newBalance: 43000,
+      newExpiry: "2027-01-09",
+      deliveryMessage: "Listado completo de la cuenta renovada",
+    }));
+
+    await expect(renewOrder(9500)).resolves.toMatchObject({
+      renewalOrderId: 91,
+      newExpiry: "2027-01-09",
+      deliveryMessage: "Listado completo de la cuenta renovada",
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://strbx.com.co/api/admin/orders/9500/renew");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(JSON.stringify({ deductWallet: true }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("consulta el stock disponible por plataforma en la API de Streaming Box", async () => {

@@ -112,7 +112,9 @@ PURCHASE_INTENT = re.compile(
 )
 INTEREST = re.compile(
     r"\b(?:me interesa|estoy interesad[oa]|si me interesa|quiero comprar|"
-    r"lo quiero|la quiero|me sirve|de una|hagale|me la regalas(?: por favor)?)\b"
+    r"lo quiero|la quiero|me sirve|de una|hagale|me la regalas(?: por favor)?|"
+    r"me la activas|me la puedes activar|me lo activas|me lo puedes activar|"
+    r"activamela|activamelo|activala|activalo|activa la cuenta)\b"
 )
 PAID = re.compile(
     r"\b(?:ya (?:te )?pague|te pague|pague|pago realizado|ya consigne|te consigne|transferi|ya (?:te )?(?:gire|deposite)|"
@@ -121,6 +123,10 @@ PAID = re.compile(
 PAYMENT_PROOF = re.compile(r"\b(?:pago aprobado|transferencia exitosa|(?:comparto|adjunto|aqui esta|aqui va) (?:el |mi )?(?:comprobante|soporte)|(?:te acabo de enviar|ya te envie|te envie|te mande) (?:el |mi )?(?:soporte|comprobante))\b|^(?:hola )?(?:comprobante|soporte de pago)\b")
 CATALOG_REQUEST = re.compile(r"\b(?:cuales (?:tienes|manejas|vendes)|(?:que|cuales) (?:plataformas|apps|servicios|cuentas) (?:tienes|manejas|vendes|hay)|catalogo|lista(?:do)? (?:de )?precios)\b")
 PRODUCT_DETAILS = re.compile(r"\b(?:dispositivos?|equipos?|televisor|tv|celular|computador|simultane[oa]s?|premium|estandar|anuncios|publicidad|4k|resolucion|garantia|peliculas?|series?|partidos?|futbol|canales|instalar|instalacion)\b")
+PRICE_REQUEST = re.compile(r"\b(?:cuanto cuesta|cuanto vale|que vale|que precio|precio|tarifa|valor|cuanto es)\b")
+DISCOUNT_REQUEST = re.compile(r"\b(?:descuento|descuentito|rebaja|rebajas|mas barato|mas economico|mejora el precio|precio especial|negociar el precio|bajame)\b")
+VISUAL_HELP_REQUEST = re.compile(r"\b(?:mira|revisa|ayudame|ayuda|que dice|que aparece|que error|lee|interpreta|puedes ayudar)")
+IMAGE_FINANCIAL_CONTEXT = re.compile(r"\b(?:comprobante|transferencia|consignacion|pago|pague|nequi|daviplata|llave|bancaria|credencial|contrasena|clave|codigo|otp)\b")
 NUMBER_WORDS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4,
                 "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
                 "once": 11, "doce": 12}
@@ -152,7 +158,9 @@ PAYMENT_DESTINATION_QUESTION = re.compile(
 PAYMENT_NUMBER_CONFIRMATION = re.compile(
     r"(?:si |y )?(?:(?:te )?(?:el pago|consigno|pago|transfiero|envio|mando|cancelo) (?:a|al) "
     r"(?:este|ese|el mismo|mismo|este mismo) numero|"
-    r"(?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo))"
+    r"(?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo)|"
+    r"(?:a|al) (?:que|q|cual) numero (?:te )?(?:consigno|pago|transfiero|envio|mando|cancelo)|"
+    r"(?:te )?cancelo (?:a|al) (?:este|ese|el mismo|mismo|este mismo) numero)"
     r"(?: por favor| porfa)?"
 )
 PAYMENT_ACCOUNT_QUESTION = re.compile(
@@ -319,8 +327,10 @@ def _unknown_combo_part(text, profile):
         and any(word not in filler for word in DURATION_REQUEST.sub(" ", QUANTITY_REQUEST.sub(" ", part)).split()) for part in parts)
 
 
-def _catalogue_reply(profile):
-    rows = [row for key, row in _prices(profile).items() if _find_reply(profile, key)]
+def _catalogue_reply(profile, excluded_keys=()):
+    excluded = set(excluded_keys)
+    rows = [row for key, row in _prices(profile).items()
+            if key not in excluded and _find_reply(profile, key)]
     rows.sort(key=lambda row: row["name"].casefold())
     if not rows:
         return None
@@ -439,6 +449,31 @@ def _alternative_platform_choice(text: str, profile=None):
         if left[2] != right[2] and re.search(r"\b(?:o|u)\b", normalized[left[1]:right[0]]):
             return True
     return False
+
+
+def handoff_detail(profile, text: str, images=None, stock_blocks=None) -> str:
+    """Motivo interno cerrado; nunca incluye texto del chat ni datos personales."""
+    normalized = _normalized(text)
+    if stock_blocks:
+        return "stock"
+    if PAID.search(normalized) or PAYMENT_PROOF.search(normalized) or PAYMENT_REQUEST.search(normalized):
+        return "payment"
+    if (SUPPORT_ISSUE.search(normalized) or ACCOUNT_SUPPORT_REQUEST.search(normalized)
+            or ACCOUNT_PROBLEM.search(normalized)):
+        return "account_support"
+    if RENEWAL.search(normalized) and not NEW_PURCHASE.search(normalized):
+        return "renewal"
+    if MANUAL_COMMERCE.search(normalized):
+        return "unsupported_plan"
+    if DISNEY_STANDARD_REQUEST.search(normalized):
+        return "unsupported_plan"
+    if images:
+        return "image_review"
+    if _alternative_platform_choice(normalized, profile) or ALTERNATIVES.search(normalized):
+        return "ambiguous"
+    if _platforms_in_text(normalized, profile) or DISCOUNT_REQUEST.search(normalized):
+        return "unconfirmed_offer"
+    return "unclassified"
 
 
 def _unresolved_plus_combo(text: str, platform: str) -> bool:
@@ -618,12 +653,12 @@ def _learned_reply(profile, text: str):
     return None
 
 
-def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None):
+def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
     """Devuelve (texto, handoff) en el piloto; None deja el flujo normal.
 
-    La guía procedimental sola no autoriza respuestas abiertas. Las ramas
-    reconocidas mandan únicamente cuerpos de respuestas rápidas del CRM.
-    Cualquier otra solicitud queda en silencio y se entrega al dueño.
+    Las ofertas y acciones sensibles se resuelven con datos aprobados del CRM.
+    Las preguntas informativas seguras no clasificadas pasan al modelo con la
+    guía y el conocimiento del negocio; el prompt le prohíbe inventar datos.
     """
     kb = profile.kb_text or ""
     if profile.role != "asistente_comercial" or START not in kb:
@@ -631,15 +666,21 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
     if kb.count(START) != 1 or kb.count(END) != 1 or kb.index(START) > kb.index(END):
         return (None, True)  # Guía incompleta: nunca habilitar una respuesta abierta.
 
-    if images:
-        return (None, True)
-
     normalized_text = _normalized(text)
     if PAID.search(normalized_text) or PAYMENT_PROOF.search(normalized_text):
         return (None, True)  # Validación del dueño antes de saludo, confianza u oferta.
+    if NEGATED_PAYMENT_REQUEST.search(normalized_text) or re.search(
+        r"\b(?:dato|datos) de acceso ocult[oa]s?\b|\bdatos ocultos\b", normalized_text
+    ):
+        return (None, True)  # No inferir intención ni aprender del texto redactado.
+
+    if images and not normalized_text:
+        return (None, True)  # Imagen sin contexto: no asumir si es soporte o comprobante.
 
     cleaned = MARKETPLACE.sub(" ", text)
     greeting_only = bool(GREETINGS.fullmatch(_normalized(cleaned)) or GENERAL_INQUIRY.fullmatch(_normalized(cleaned)))
+    if images and greeting_only:
+        return (None, True)  # No responder a una imagen sin una petición que explique qué revisar.
     if greeting_only:
         if greeted or _last_assistant(history):
             return (None, False)
@@ -663,8 +704,23 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
 
     if DISNEY_STANDARD_REQUEST.search(normalized_text):
         return (None, True)  # Disney Estándar/sin ESPN no se ofrece; escalar sin avisar al cliente.
-    if ALTERNATIVES.search(normalized_text) or _alternative_platform_choice(normalized_text, profile):
-        return (None, True)
+    if DISCOUNT_REQUEST.search(normalized_text):
+        return (None, True)  # No hay una política aprobada de descuentos o negociación.
+    if images and IMAGE_FINANCIAL_CONTEXT.search(normalized_text):
+        return (None, True)  # Un comprobante o dato de acceso siempre queda para revisión humana.
+    if images and VISUAL_HELP_REQUEST.search(normalized_text):
+        return None  # El modelo puede leer la imagen según los límites del guion comercial.
+    if _alternative_platform_choice(normalized_text, profile):
+        options = [_platform_name(profile, key) for key in _platforms_in_text(normalized_text, profile)]
+        return (f"¿Cuál de estas plataformas quieres consultar: {' o '.join(options)}?", False)
+    if ALTERNATIVES.search(normalized_text):
+        excluded = set(_platforms_in_text(normalized_text, profile))
+        if not excluded and re.search(r"\bademas de esas\b|\bademas de esos\b", normalized_text):
+            excluded = set(_last_quoted_platforms(profile, history))
+            if not excluded:
+                return ("¿Qué plataformas tienes en mente? Así te digo cuáles otras hay.", False)
+        reply = _catalogue_reply(profile, excluded)
+        return (reply, reply is None)
     # Una petición genérica que quedó sin saliente no debe eclipsar la nueva
     # selección concreta dentro de la misma ráfaga. Soporte/pago ya se revisaron
     # sobre el texto íntegro; se mantienen los demás fragmentos del cliente.
@@ -674,6 +730,13 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             CATALOG_REQUEST.search(_normalized(line)) and not _platforms_in_text(line, profile)))
         normalized_text = _normalized(text)
     commercial_step = _last_commercial_step(profile, history)
+    if PAYMENT_ACCOUNT_QUESTION.fullmatch(normalized_text) and commercial_step != "process":
+        return (None, True)  # «La cuenta» puede ser una credencial, no un medio de pago.
+    if (re.search(r"\b(?:numero|numer|cuentas?|pantallas?)\b", normalized_text)
+            and re.search(r"\b(?:tengo|mi|llamo|escribo|soporte|ayuda)\b", normalized_text)
+            and not _requests_payment(text, commercial_step)
+            and not NEW_PURCHASE.search(normalized_text)):
+        return (None, True)  # Consultas personales/de soporte sobre números o cuentas.
     platforms = _platforms_in_text(normalized_text, profile)
     if re.search(r"(?:[-−]\s*\d+|\b\d+[.,/]\d+)\s+(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)\b", text, re.I):
         return (None, True)
@@ -684,16 +747,42 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, True)
     clarification = _last_quantity(profile, history, clarification=True)
     relevant = platforms or ([clarification[0]] if clarification else list(_last_quoted_platforms(profile, history)))
+    if (clarification and not platforms
+            and not re.fullmatch(r"(?:si )?(?:quiero )?(?:las )?(?:cuentas )?independientes(?: por favor| porfa)?", normalized_text)):
+        return (None, True)  # No inferir modalidad tras preguntar por cuentas o dispositivos.
+    if (PRICE_REQUEST.search(normalized_text) and not relevant
+            and not CATALOG_REQUEST.search(normalized_text)):
+        return ("¿De qué plataforma quieres consultar el precio?", False)
     requested_days = _requested_days(text)
     prices = _prices(profile)
+
+    def record_stock_blocks(keys):
+        if stock_blocks is None:
+            return
+        rows = catalog_entries(getattr(profile, "platform_prices", []))
+        potential = validated_prices([{**row, "stockAvailable": True} for row in rows])
+        stock_blocks.extend(
+            key for key in keys if key in potential and key not in prices
+            and (not requested_days or potential[key]["durationDays"] in requested_days)
+        )
+
     if requested_days and (len(requested_days) != 1 or not relevant or any(
             key not in prices or prices[key]["durationDays"] not in requested_days for key in relevant)):
+        if len(requested_days) == 1:
+            record_stock_blocks(relevant)
         return (None, True)
     remaining_request = _remaining_request(text, profile)
     if DISNEY_PREMIUM_REQUEST.search(normalized_text):
         remaining_request = re.sub(r"\bpremium\b", " ", remaining_request)
     if PRODUCT_DETAILS.search(remaining_request):
-        return (None, True)  # No sustituir preguntas de condiciones por una cotización.
+        if PRICE_REQUEST.search(normalized_text) and platforms:
+            reply = _combo_reply(profile, platforms) if len(platforms) > 1 else (
+                _find_reply(profile, platforms[0]) if platforms[0] in prices else None
+            )
+            if reply is None:
+                record_stock_blocks(platforms)
+            return (reply, reply is None)
+        return None  # El modelo puede responder solo con datos explícitos de la guía aprobada.
     if re.search(r"\b(?:no (?:son |sean |las quiero )?independientes|compartid[oa]s?|misma cuenta)\b", normalized_text):
         return (None, True)
     if len(platforms) > 1 and _unknown_combo_part(text, profile):
@@ -705,10 +794,14 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         if len(relevant) != 1 or _unknown_combo_part(text, profile):
             return (None, True)
         reply = _find_reply(profile, relevant[0])
+        if reply is None:
+            record_stock_blocks(relevant)
         return (reply, reply is None)
     if clarification and re.fullmatch(r"(?:si )?(?:quiero )?(?:las )?(?:cuentas )?independientes(?: por favor| porfa)?", normalized_text):
         key, amount = clarification
         reply = _quantity_reply(profile, key, amount)
+        if reply is None:
+            record_stock_blocks([key])
         return (reply, reply is None)
     if quantity:
         amounts = {_number(match.group(1)) for match in quantity}
@@ -735,15 +828,16 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
                         return (reply, reply is None)
                     return (None, False)
                 reply = _quantity_reply(profile, key, amount)
+                if reply is None:
+                    record_stock_blocks([key])
                 return (reply, reply is None)
             if previous_quantity and previous_quantity[0] == key:
                 if _unknown_combo_part(text, profile):
                     return (None, True)
                 reply = _find_reply(profile, key)
+                if reply is None:
+                    record_stock_blocks([key])
                 return (reply, reply is None)
-    if clarification and not platforms:
-        return (None, True)  # Un «sí» no distingue cuentas frente a dispositivos.
-
     if CATALOG_REQUEST.search(normalized_text) and not re.search(r"\b(?:pago|pagar|nequi|daviplata|llave)\b", normalized_text):
         reply = _catalogue_reply(profile)
         return (None, False) if reply and _same_message(last, reply) else (reply, reply is None)
@@ -788,6 +882,7 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         if len(platforms) > 1:
             reply = _combo_reply(profile, platforms)
             if reply is None:
+                record_stock_blocks(platforms)
                 return (None, True)
             if _last_quoted_platforms(profile, history) == set(platforms):
                 return (None, False)
@@ -800,21 +895,20 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             return (None, False)
         replies = [(key, _find_reply(profile, key)) for key in requested]
         if any(reply is None for _, reply in replies):
+            record_stock_blocks(requested)
             return (None, True)
         if len(platforms) == 1:
             return (replies[0][1], False)
-
-    if commercial_step == "platform":
-        return (None, True)
-    if commercial_step == "process":
-        return (None, True)
 
     learned = _learned_reply(profile, text)
     if learned is not None:
         return learned
 
+    if commercial_step in {"platform", "process"}:
+        return None  # Preguntas seguras siguen al modelo; pagos/soporte ya se filtraron arriba.
+
     if platform_was_requested and _user_messages_after_last_assistant(history) <= 1:
         # Plataforma nueva o respuesta ambigua: el dueño puede intervenir sin inventar oferta.
         return (None, False)
 
-    return (None, True)
+    return None  # Comprensión abierta limitada por el prompt y el conocimiento aprobado.

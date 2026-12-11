@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, isNotNull, or, and, gte, lt, lte, sql } from "drizzle-orm";
+import { asc, count, desc, eq, inArray, isNotNull, like, or, and, gte, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { chatJson } from "@/lib/ai";
 import { resolveAiProvider } from "@/lib/ai/provider";
@@ -352,25 +352,48 @@ async function finishRun(
   return run;
 }
 
-export async function getConversationLearningDashboard(organizationId: string) {
+export async function getConversationLearningDashboard(
+  organizationId: string,
+  history: { page: number; pageSize: number; search: string } = { page: 1, pageSize: 10, search: "" },
+) {
   const db = getDb();
-  const [runs, rules, ai] = await Promise.all([
-    db.select().from(schema.conversationLearningRun)
-      .where(eq(schema.conversationLearningRun.organizationId, organizationId))
-      .orderBy(desc(schema.conversationLearningRun.localDate)).limit(30),
+  const runTable = schema.conversationLearningRun;
+  const escapedSearch = history.search.trim().replace(/[\\%_]/g, "\\$&");
+  const whereRuns = and(
+    eq(runTable.organizationId, organizationId),
+    escapedSearch ? or(
+      like(runTable.localDate, `%${escapedSearch}%`),
+      like(runTable.summary, `%${escapedSearch}%`),
+      like(runTable.error, `%${escapedSearch}%`),
+    ) : undefined,
+  );
+  const [{ total = 0 } = {}] = await db.select({ total: count() }).from(runTable).where(whereRuns);
+  const totalRuns = Number(total);
+  const pages = Math.max(1, Math.ceil(totalRuns / history.pageSize));
+  const page = Math.min(history.page, pages);
+  const nextAnalysisDate = fechaAnteriorBogota();
+  const [runs, rules, ai, todayRuns] = await Promise.all([
+    db.select().from(runTable).where(whereRuns)
+      .orderBy(desc(runTable.localDate)).limit(history.pageSize).offset((page - 1) * history.pageSize),
     db.select().from(schema.conversationLearningRule)
       .where(eq(schema.conversationLearningRule.organizationId, organizationId))
       .orderBy(desc(schema.conversationLearningRule.createdAt)).limit(100),
     resolveAiProvider(organizationId),
+    db.select().from(runTable).where(and(
+      eq(runTable.organizationId, organizationId), eq(runTable.localDate, nextAnalysisDate),
+    )).limit(1),
   ]);
+  const serializeRun = (run: typeof runTable.$inferSelect) => ({
+    id: run.id, date: run.localDate, status: run.status,
+    eligibleConversations: run.eligibleConversations,
+    analyzedConversations: run.analyzedConversations,
+    proposedRules: run.proposedRules, summary: run.summary, error: run.error,
+    startedAt: run.startedAt.toISOString(), finishedAt: run.finishedAt?.toISOString() ?? null,
+  });
   return {
-    runs: runs.map((run) => ({
-      id: run.id, date: run.localDate, status: run.status,
-      eligibleConversations: run.eligibleConversations,
-      analyzedConversations: run.analyzedConversations,
-      proposedRules: run.proposedRules, summary: run.summary, error: run.error,
-      startedAt: run.startedAt.toISOString(), finishedAt: run.finishedAt?.toISOString() ?? null,
-    })),
+    runs: runs.map(serializeRun),
+    todayRun: todayRuns[0] ? serializeRun(todayRuns[0]) : null,
+    history: { page, pageSize: history.pageSize, total: totalRuns, pages },
     rules: rules.map((rule) => ({
       id: rule.id, runId: rule.runId, status: rule.status, action: rule.action,
       triggerPhrases: rule.triggerPhrases, quickReplyShortcut: rule.quickReplyShortcut,
@@ -379,7 +402,7 @@ export async function getConversationLearningDashboard(organizationId: string) {
     })),
     aiConfigured: ai.ok,
     model: ai.ok ? ai.provider.model : null,
-    nextAnalysisDate: fechaAnteriorBogota(),
+    nextAnalysisDate,
   };
 }
 

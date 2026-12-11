@@ -3,10 +3,8 @@
 @tailwind utilities;
 
 /*
-  Sistema de diseño de Vocero: la misma marca que vocerocrm.com dentro del CRM.
-  Papel frío (#f6f8fc), tinta azul marino, acento azul eléctrico con remate
-  cian, tipografía Archivo para la interfaz, Instrument Serif itálica para los
-  acentos editoriales e IBM Plex Mono para etiquetas y horas.
+  Sistema de diseño del CRM: azules pizarra suaves, con superficies de baja
+  saturación, acento configurable de la organización y estados semánticos.
 
   El tema activo se selecciona con `data-theme` en <html> (ver src/lib/theme.ts):
   el servidor lo escribe desde la cookie, así que no hay parpadeo.
@@ -17,42 +15,43 @@
   :root {
     color-scheme: light;
 
-    /* Neutros: papel frío de la landing */
-    --bg: #ffffff;
-    --bg-subtle: #f6f8fc;
-    --bg-panel: #eef2f9;
-    --bg-hover: #e9eef8;
+    /* Azul grisáceo cálido, pensado para sesiones largas de trabajo. */
+    --bg: #f8f9fc;
+    --bg-subtle: #eff2f7;
+    --bg-panel: #e8edf4;
+    --bg-hover: #e0e7f0;
     /* Lo que flota sobre la página: diálogos, cajones, menús. En claro es el
        mismo blanco de siempre; en oscuro se aclara para despegarse. */
-    --bg-raised: #ffffff;
-    --text: #0a1730;
-    --text-2: #42506b;
-    --text-3: #8391aa;
-    --text-4: #aab4c8;
-    --border: #e8edf6;
-    --border-strong: #dde5f1;
+    --bg-raised: #f8f9fc;
+    --text: #1d293b;
+    --text-2: #46566b;
+    --text-3: #53647a;
+    --text-4: #8290a3;
+    --border: #dfe6ef;
+    --border-strong: #cbd6e4;
     /* Chips dentro de una fila y la fila bajo el cursor. En claro coinciden
        con --bg y --bg-subtle; en oscuro NO: ahí --bg-subtle es más oscuro que
        --bg y un chip con fondo --bg desaparece dentro de la fila. */
-    --chip-bg: #ffffff;
-    --row-hover: #f6f8fc;
+    --chip-bg: #f8f9fc;
+    --row-hover: #eff2f7;
     /* 215 — Lo no hábil del calendario de Citas (ver .cal-off). */
     --cal-off: #f6f8fc;
 
-    /* Chat: el cliente entra en verde WhatsApp, el CRM contesta en el acento */
-    --chat-bg: #f6f8fc;
-    --bubble-in: #eaf7ef;
-    --bubble-in-border: #d7eede;
+    /* Chat: ambos lados comparten una paleta azul suave y legible. */
+    --chat-bg: #eaf0f7;
+    --bubble-in: #f7f9fc;
+    --bubble-in-border: #d6e0ed;
+    --bubble-in-text: var(--text);
     --bubble-out: var(--accent-tint);
     --bubble-out-border: var(--accent-soft);
     --bubble-out-text: var(--text);
 
-    /* Acento (default: azul Vocero; el white-label lo sobreescribe) */
-    --accent: #0d5bff;
-    --accent-hover: #0a4de6;
-    --accent-soft: #d3e2ff;
-    --accent-tint: #ebf1ff;
-    --accent-text: #0038d8;
+    /* Acento azul pizarra; el white-label lo puede sobreescribir. */
+    --accent: #4f6f98;
+    --accent-hover: #405b7d;
+    --accent-soft: #dbe4ef;
+    --accent-tint: #f0f4f8;
+    --accent-text: #385473;
     --accent-fg: #ffffff;
     /* El acento como TINTA (una hora, un enlace) y como anillo de foco. En
        claro son el acento mismo; en oscuro, sus variantes aclaradas: el
@@ -80,10 +79,10 @@
     --danger-text: #b73535;
     --danger-fg: #ffffff;
 
-    --info: #0d5bff;
-    --info-tint: #ebf1ff;
-    --info-soft: #d3e2ff;
-    --info-text: #0038d8;
+    --info: #4f6f98;
+    --info-tint: #f0f4f8;
+    --info-soft: #dbe4ef;
+    --info-text: #385473;
 
     /* Superficies auxiliares */
     --overlay: rgba(4, 16, 46, 0.55);
@@ -116,40 +115,41 @@
     /* Escalera de superficies, de la más honda a la más alta. --bg-subtle es
        el hueco (hilo del chat, columnas del pipeline, fuera de horario), como
        el papel gris del tema claro. */
-    --bg-subtle: #141c30;
-    --bg: #1c263c;
-    --row-hover: #212c45;
-    --bg-raised: #222d47;
-    --chip-bg: #26334d;
-    --bg-panel: #2c3a57;
-    --bg-hover: #2f3d5e;
+    --bg-subtle: #171f2c;
+    --bg: #202b3b;
+    --row-hover: #27364a;
+    --bg-raised: #29384b;
+    --chip-bg: #2d3e54;
+    --bg-panel: #354a63;
+    --bg-hover: #3d5571;
     /* 215 — Lo no hábil del calendario: el mismo hueco que en claro. */
-    --cal-off: #141c30;
-    --text: #e8eefc;
-    --text-2: #bac6e3;
+    --cal-off: #171f2c;
+    --text: #f4f7fc;
+    --text-2: #c8d4e4;
     /* ≥ 4.5:1 incluso sobre el hover más claro: la `.kicker` mide 10.5px. */
-    --text-3: #9aa9ca;
+    --text-3: #c0cedf;
     /* Solo iconos y deshabilitado (≥ 3:1), nunca texto de lectura. */
-    --text-4: #7888ad;
+    --text-4: #91a5bd;
     /* Bordes ≥ 1.6:1 contra la página (214) y ≥ 1.4:1 contra lo que flota. */
-    --border: #36476f;
-    --border-strong: #4a5d8e;
+    --border: #465c78;
+    --border-strong: #627d9d;
 
     /* Chat */
-    --chat-bg: #141c30;
-    --bubble-in: #173d2c;
-    --bubble-in-border: #2a5e45;
+    --chat-bg: #182433;
+    --bubble-in: #29394b;
+    --bubble-in-border: #4a627b;
+    --bubble-in-text: var(--text);
 
-    /* Acento: respaldo con el azul Vocero calculado para este fondo; el
-       white-label lo recalcula (ver resolveAccentSet en lib/branding). */
-    --accent: #256bff;
-    --accent-hover: #4883ff;
-    --accent-soft: #1f3f82;
-    --accent-tint: #1e3567;
-    --accent-text: #6f9eff;
-    --accent-fg: #ffffff;
+    /* Acento: respaldo calculado para este fondo; el white-label lo recalcula
+       (ver resolveAccentSet en lib/branding). */
+    --accent: #708aac;
+    --accent-hover: #879db9;
+    --accent-soft: #3f4f66;
+    --accent-tint: #334256;
+    --accent-text: #a1b2c8;
+    --accent-fg: #0f1419;
     --accent-ink: var(--accent-text);
-    --ring: var(--accent-hover);
+    --ring: var(--accent-text);
     --accent-veil: rgba(0, 0, 0, 0.22);
 
     /* Estado sobre fondo oscuro: el tono puro oscurecido (no mezclado con el
@@ -186,8 +186,8 @@
   }
 
   /*
-    Sidebar: azul marino fijo, sin importar el tema claro/oscuro del resto de
-    la app (como el lateral de la landing). Redeclara sus neutros directamente
+    Sidebar azul profundo, sin importar el tema claro/oscuro del resto de
+    la app. Redeclara sus neutros directamente
     sobre el `<aside>` (ver AppNav) y la barra superior del teléfono, para que
     las clases que ya usan (bg-subtle, border, text-2, text-3,
     hover:bg-accent…) hereden estos valores en vez de los de `:root`.
@@ -200,19 +200,19 @@
   */
   .nav-dark {
     color-scheme: dark;
-    --bg: #0b1327;
-    --bg-subtle: #070e20;
-    --bg-panel: #131f3d;
-    --bg-raised: #131f3d;
-    --bg-hover: #182750;
-    --text: #e8eefc;
-    --text-2: #a9b8dc;
-    --text-3: #7688b0;
-    --text-4: #55648a;
-    --border: #263866;
-    --border-strong: #34498a;
-    --chip-bg: #142040;
-    --row-hover: #111b36;
+    --bg: #121b29;
+    --bg-subtle: #0b121d;
+    --bg-panel: #1b293a;
+    --bg-raised: #1b293a;
+    --bg-hover: #233349;
+    --text: #e9eff8;
+    --text-2: #b9c7d9;
+    --text-3: #9bacc2;
+    --text-4: #7c90aa;
+    --border: #354860;
+    --border-strong: #4e6683;
+    --chip-bg: #1d2d42;
+    --row-hover: #172538;
     --accent-ink: var(--accent-text);
     --ring: var(--accent);
     --shadow-pop: 0 30px 80px -20px rgba(0, 0, 0, 0.75),
@@ -329,6 +329,20 @@
     background-repeat: no-repeat, repeat;
     background-position: center, 0 0;
     background-size: 100% 100%, 360px 360px;
+  }
+  .thread-bg[data-custom-wallpaper="true"] {
+    background-image:
+      linear-gradient(var(--chat-wallpaper-overlay), var(--chat-wallpaper-overlay)),
+      var(--custom-chat-wallpaper);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+  }
+  :root:not([data-theme="dark"]) .thread-bg[data-custom-wallpaper="true"] {
+    --chat-wallpaper-overlay: rgba(255, 255, 255, 0.35);
+  }
+  :root[data-theme="dark"] .thread-bg[data-custom-wallpaper="true"] {
+    --chat-wallpaper-overlay: rgba(9, 16, 29, 0.48);
   }
   /* Un viewport por hilo: recortar también las capas de imágenes al cambiar
      de conversación. El anclaje lo controla el hilo, no el navegador. */

@@ -97,6 +97,52 @@ describe("el evento de despacho — la forma es contrato", () => {
     expect(e.messages[0]!.mediaId).toBeNull();
   });
 
+  it("el piloto Rust puede entregar una imagen guardada en el CRM al agente", () => {
+    const e = armarEvento({
+      ...datosMinimos(),
+      messages: [{
+        id: "msg_rust_image",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "image",
+        text: null,
+        media: {
+          waMediaId: null,
+          assetId: "ma_imagen_guardada",
+          fetchStatus: "available",
+          mimeType: "image/jpeg",
+          caption: "Este es el error",
+        },
+      }],
+    });
+    expect(e.messages[0]).toMatchObject({
+      type: "image",
+      mediaId: "ma_imagen_guardada",
+      mimeType: "image/jpeg",
+      caption: "Este es el error",
+    });
+  });
+
+  it("un asset pendiente o fallido no se anuncia al agente como descargable", () => {
+    const e = armarEvento({
+      ...datosMinimos(),
+      messages: [{
+        id: "msg_rust_image_pending",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "image",
+        text: null,
+        media: {
+          waMediaId: null,
+          assetId: "ma_imagen_pendiente",
+          fetchStatus: "failed",
+          mimeType: "image/jpeg",
+          caption: null,
+        },
+      }],
+    });
+    expect(e.messages[0]!.mediaId).toBeNull();
+    expect("mimeType" in e.messages[0]!).toBe(false);
+  });
+
   it("una conversación sin entrantes viaja con la ventana cerrada y sin vencimiento", () => {
     const e = armarEvento({
       ...datosMinimos(),

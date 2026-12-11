@@ -127,8 +127,8 @@ export function ConversationList({
   onRetry,
   onWhatsappSyncFinished,
   onSeeded,
-  soundReady,
-  onActivateSound,
+  soundEnabled,
+  onToggleSound,
   canDelete,
   onContextAction,
   onRequestDelete,
@@ -143,8 +143,8 @@ export function ConversationList({
   onRetry: () => void;
   onWhatsappSyncFinished: () => void;
   onSeeded: () => void;
-  soundReady: boolean;
-  onActivateSound: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   canDelete: boolean;
   onContextAction: (id: string, action: ConversationMenuAction) => Promise<string | null>;
   onRequestDelete: (conversation: ConversationDto) => void;
@@ -581,18 +581,19 @@ export function ConversationList({
             </button>
             <button
               type="button"
-              onClick={onActivateSound}
-              aria-label={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
-              title={soundReady ? "Probar sonido de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              onClick={onToggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? "Silenciar notificaciones de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
+              title={soundEnabled ? "Silenciar notificaciones de mensajes nuevos" : "Activar sonido de mensajes nuevos"}
               className={cn(
                 "rounded-full border p-1.5 transition-colors",
                 FOCO_SEPARADO,
-                soundReady
+                soundEnabled
                   ? "border-success-soft text-success-text hover:bg-success-tint"
                   : "border-border-strong text-text-3 hover:bg-accent hover:text-foreground"
               )}
             >
-              {soundReady ? (
+              {soundEnabled ? (
                 <BellRing className="h-4 w-4" strokeWidth={1.8} />
               ) : (
                 <Bell className="h-4 w-4" strokeWidth={1.8} />
@@ -706,11 +707,11 @@ export function ConversationList({
               ? "Mostrar chats con mensajes que aún no has leído"
               : undefined}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[5px] text-[12.5px] font-semibold transition-colors",
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-transparent px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
               FOCO_SEPARADO,
               isFilterSelected(f.id)
                 ? "border-brand bg-brand text-brand-fg"
-                : "border-border-strong bg-chip text-text-2 hover:border-text-3"
+                : "bg-chip text-text-2 hover:bg-row-hover"
             )}
           >
             {f.label}
@@ -985,7 +986,7 @@ export function ConversationList({
                   data-conversation-id={c.id}
                   aria-posinset={index + 1}
                   aria-setsize={visible.length}
-                  className="relative border-b border-border"
+                  className="relative"
                   onContextMenu={(event) => openContextMenu(event, c)}
                 >
                   {active && (
@@ -994,7 +995,7 @@ export function ConversationList({
                   <button
                     onClick={() => onSelect(c.id)}
                     className={cn(
-                      "flex w-full items-start gap-[11px] px-4 py-[var(--row-py)] text-left transition-colors",
+                      "flex w-full items-start gap-3 px-4 py-[var(--row-py)] text-left transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       active ? "bg-[var(--bg-active)]" : "hover:bg-row-hover"
                     )}

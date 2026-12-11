@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, like, lte, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, like, lte, lt, notInArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { bogotaDateOnly, isReminderSendTime } from "@/server/sales-reminders/dates";
@@ -9,13 +9,25 @@ import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
 import { isOriginalWhatsappLineAvailable } from "@/server/sales-reminders/line";
 import { saleReminderMessage } from "@/server/sales-reminders/message";
+import {
+  SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS,
+  isSaleReminderExcluded,
+  saleReminderExclusionReason,
+} from "@/server/sales-reminders/exclusions";
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
-import { listWhatsappWebAccounts } from "@/server/whatsapp-web/accounts";
+import { listWhatsappWebAccounts, WHATSAPP_RUST_PILOT_ACCOUNT_ID } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
+import { getWhatsappRustSnapshot, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
+import { streamingBoxOrderIsActive } from "@/server/streaming-box-codes/automation";
+import {
+  SALE_REMINDER_ORDER_CHECK_FAILED_REASON,
+  SALE_REMINDER_ORDER_UNAVAILABLE_REASON,
+} from "@/server/sales-reminders/reasons";
 
 const POLL_MS = 60_000;
 const LEASE_MS = 10 * 60_000;
 const RETRY_MS = 10 * 60_000;
+const EXCLUDED_REMINDER_STATUSES = ["pending", "needs_review"] as const;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let busy = false;
@@ -51,58 +63,155 @@ async function stillOnOriginalLine(
   });
 }
 
-async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, now: Date, today: string) {
+async function skipExcludedReminders(organizationId: string, now: Date) {
   const db = getDb();
-  const leaseUntil = new Date(now.getTime() + LEASE_MS);
-  const [claim] = await db
+  const candidates = await db
+    .select({
+      id: schema.saleReminder.id,
+      subscriptionId: schema.saleReminder.subscriptionId,
+      platformName: schema.saleReminder.platformName,
+    })
+    .from(schema.saleReminder)
+    .where(
+      scoped(
+        schema.saleReminder.organizationId,
+        organizationId,
+        inArray(schema.saleReminder.status, [...EXCLUDED_REMINDER_STATUSES]),
+        or(
+          inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS]),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%chatgpt%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%youtube%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%capcut%"),
+          like(sql`LOWER(${schema.saleReminder.platformName})`, "%paramount%")
+        )
+      )
+    );
+  const excludedIds = candidates
+    .filter((row) => isSaleReminderExcluded(row.platformName, row.subscriptionId))
+    .map((row) => row.id);
+  if (excludedIds.length === 0) return;
+
+  await db
     .update(schema.saleReminder)
     .set({
-      status: "sending",
-      attempts: reminder.attempts + 1,
-      attemptedAt: now,
+      status: "skipped",
       nextAttemptAt: null,
-      leaseUntil,
+      leaseUntil: null,
+      lastError: "Recordatorio excluido por configuración de suscripción",
       updatedAt: now,
     })
     .where(
       scoped(
         schema.saleReminder.organizationId,
-        reminder.organizationId,
-        eq(schema.saleReminder.id, reminder.id),
-        eq(schema.saleReminder.status, "pending")
+        organizationId,
+        inArray(schema.saleReminder.id, excludedIds),
+        inArray(schema.saleReminder.status, [...EXCLUDED_REMINDER_STATUSES])
       )
     );
-  if (claim.affectedRows !== 1) return;
+}
+
+async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, now: Date, today: string) {
+  const db = getDb();
+  const leaseUntil = new Date(now.getTime() + LEASE_MS);
+  // Claim together under row locks so parallel workers cannot split one chat's batch.
+  const group = await db.transaction(async (tx) => {
+    const candidates = await tx.select().from(schema.saleReminder).where(and(
+      scoped(
+        schema.saleReminder.organizationId,
+        reminder.organizationId,
+        eq(schema.saleReminder.conversationId, reminder.conversationId),
+        eq(schema.saleReminder.status, "pending"),
+        lte(schema.saleReminder.remindOn, today),
+        gte(schema.saleReminder.expiresOn, today)
+      ),
+      reminder.sourceWhatsappWebAccountId
+        ? eq(schema.saleReminder.sourceWhatsappWebAccountId, reminder.sourceWhatsappWebAccountId)
+        : isNull(schema.saleReminder.sourceWhatsappWebAccountId),
+      reminder.sourcePhoneNumberId
+        ? eq(schema.saleReminder.sourcePhoneNumberId, reminder.sourcePhoneNumberId)
+        : isNull(schema.saleReminder.sourcePhoneNumberId)
+    )).orderBy(asc(schema.saleReminder.expiresOn), asc(schema.saleReminder.platformName), asc(schema.saleReminder.createdAt)).for("update");
+    if (candidates.length === 0) return [];
+    if (candidates.some((candidate) => candidate.nextAttemptAt && candidate.nextAttemptAt > now)) return [];
+
+    const ids = candidates.map((candidate) => candidate.id);
+    const [claimed] = await tx.update(schema.saleReminder).set({
+      status: "sending",
+      attempts: sql`${schema.saleReminder.attempts} + 1`,
+      attemptedAt: now,
+      nextAttemptAt: null,
+      leaseUntil,
+      updatedAt: now,
+    }).where(scoped(
+      schema.saleReminder.organizationId,
+      reminder.organizationId,
+      inArray(schema.saleReminder.id, ids),
+      eq(schema.saleReminder.status, "pending")
+    ));
+    if (claimed.affectedRows !== candidates.length) throw new Error("No se pudo reservar el grupo completo de recordatorios");
+    return candidates;
+  });
+  if (group.length === 0) return;
+
+  let activeGroup = group;
+  for (const item of group) {
+    const exclusionReason = saleReminderExclusionReason(item.platformName, item.subscriptionId);
+    if (!exclusionReason) continue;
+    await db.update(schema.saleReminder).set({
+      status: "skipped", nextAttemptAt: null, leaseUntil: null,
+      lastError: exclusionReason, updatedAt: new Date(),
+    }).where(scoped(schema.saleReminder.organizationId, item.organizationId,
+      eq(schema.saleReminder.id, item.id), eq(schema.saleReminder.status, "sending")));
+    activeGroup = activeGroup.filter((candidate) => candidate.id !== item.id);
+  }
+  if (activeGroup.length === 0) return;
+
+  const updateSendingGroup = async (items: typeof group, values: Partial<typeof schema.saleReminder.$inferInsert>) => {
+    await db.update(schema.saleReminder).set({ ...values, updatedAt: new Date() }).where(scoped(
+      schema.saleReminder.organizationId,
+      reminder.organizationId,
+      inArray(schema.saleReminder.id, items.map((item) => item.id)),
+      eq(schema.saleReminder.status, "sending")
+    ));
+  };
 
   if (usesWhatsappWeb() && isWhatsappWebAutomationPaused(reminder.sourceWhatsappWebAccountId)) {
-    await db.update(schema.saleReminder).set({ status: "needs_review", leaseUntil: null,
-      lastError: whatsappAutomationPauseMessage(reminder.sourceWhatsappWebAccountId), updatedAt: new Date() })
-      .where(scoped(schema.saleReminder.organizationId, reminder.organizationId,
-        eq(schema.saleReminder.id, reminder.id), eq(schema.saleReminder.status, "sending")));
+    await updateSendingGroup(activeGroup, { status: "needs_review", leaseUntil: null,
+      lastError: whatsappAutomationPauseMessage(reminder.sourceWhatsappWebAccountId) });
     return;
   }
 
-  if (!(await stillOnOriginalLine(reminder))) {
-    await db
-      .update(schema.saleReminder)
-      .set({
-        status: "needs_review",
-        leaseUntil: null,
-        lastError: "La línea original de WhatsApp ya no está disponible; verifica el chat antes de enviar",
-        updatedAt: new Date(),
-      })
-      .where(
-        scoped(
-          schema.saleReminder.organizationId,
-          reminder.organizationId,
-          eq(schema.saleReminder.id, reminder.id),
-          eq(schema.saleReminder.status, "sending")
-        )
-      );
+  if (!(await stillOnOriginalLine(activeGroup[0]!))) {
+    await updateSendingGroup(activeGroup, { status: "needs_review", leaseUntil: null,
+      lastError: "La línea original de WhatsApp ya no está disponible; verifica el chat antes de enviar" });
     return;
   }
 
-  const message = saleReminderMessage(reminder.platformName, reminder.expiresOn);
+  try {
+    for (const item of [...activeGroup]) {
+      const active = await streamingBoxOrderIsActive({
+        organizationId: item.organizationId,
+        orderId: item.orderId,
+        orderCode: item.orderCode,
+        subscriptionId: item.subscriptionId,
+      });
+      if (!active) {
+        await db.update(schema.saleReminder).set({
+          status: "skipped", nextAttemptAt: null, leaseUntil: null,
+          lastError: SALE_REMINDER_ORDER_UNAVAILABLE_REASON, updatedAt: new Date(),
+        }).where(scoped(schema.saleReminder.organizationId, item.organizationId,
+          eq(schema.saleReminder.id, item.id), eq(schema.saleReminder.status, "sending")));
+        activeGroup = activeGroup.filter((candidate) => candidate.id !== item.id);
+      }
+    }
+  } catch {
+    await updateSendingGroup(activeGroup, { status: "needs_review", nextAttemptAt: null, leaseUntil: null,
+      lastError: SALE_REMINDER_ORDER_CHECK_FAILED_REASON });
+    return;
+  }
+  if (activeGroup.length === 0) return;
+
+  const message = saleReminderMessage(activeGroup.map(({ platformName, expiresOn }) => ({ platformName, expiresOn })));
   try {
     await sendText({
       organizationId: reminder.organizationId,
@@ -110,23 +219,7 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
       text: message,
       automated: true,
     });
-    await db
-      .update(schema.saleReminder)
-      .set({
-        status: "sent",
-        sentAt: new Date(),
-        leaseUntil: null,
-        lastError: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        scoped(
-          schema.saleReminder.organizationId,
-          reminder.organizationId,
-          eq(schema.saleReminder.id, reminder.id),
-          eq(schema.saleReminder.status, "sending")
-        )
-      );
+    await updateSendingGroup(activeGroup, { status: "sent", sentAt: new Date(), leaseUntil: null, lastError: null });
     await notifyAndroidDevices(reminder.organizationId, {
       kind: "reminder_sent",
     });
@@ -134,27 +227,16 @@ async function sendReminder(reminder: typeof schema.saleReminder.$inferSelect, n
     const retryable =
       error instanceof SendError &&
       (error.code === "not_connected" || error.code === "reconnect_required") &&
-      reminder.attempts < 24 &&
+      activeGroup.every((item) => item.attempts < 24) &&
       today <= reminder.expiresOn;
-    await db
-      .update(schema.saleReminder)
-      .set({
-        status: retryable ? "pending" : "needs_review",
-        nextAttemptAt: retryable ? new Date(Date.now() + RETRY_MS) : null,
-        leaseUntil: null,
-        lastError: retryable
-          ? "WhatsApp no está conectado; se volverá a intentar"
-          : `El envío no se confirmó (${error instanceof SendError ? error.code : "error"}); revisa el chat antes de reenviar`,
-        updatedAt: new Date(),
-      })
-      .where(
-        scoped(
-          schema.saleReminder.organizationId,
-          reminder.organizationId,
-          eq(schema.saleReminder.id, reminder.id),
-          eq(schema.saleReminder.status, "sending")
-        )
-      );
+    await updateSendingGroup(activeGroup, {
+      status: retryable ? "pending" : "needs_review",
+      nextAttemptAt: retryable ? new Date(Date.now() + RETRY_MS) : null,
+      leaseUntil: null,
+      lastError: retryable
+        ? "WhatsApp no está conectado; se volverá a intentar"
+        : `El envío no se confirmó (${error instanceof SendError ? error.code : "error"}); revisa el chat antes de reenviar`,
+    });
   }
 }
 
@@ -167,18 +249,30 @@ async function reactivateFutureReminders(organizationId: string, today: string, 
   if (!usesWhatsappWeb()) return;
 
   const accounts = await listWhatsappWebAccounts(organizationId);
-  const readyAccountIds = accounts
-    .filter((account) => {
-      if (!account.autoConnect || isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
-      const snapshot = whatsappWebSnapshot(account.id, account.phone);
-      return snapshot.state === "ready" && !snapshot.error && !snapshot.manualOnly;
-    })
-    .map((account) => account.id);
+  const rustAccount = accounts.find((account) => account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID && account.connector === "rust");
+  const rustSnapshot = rustAccount && whatsappRustEnabled()
+    ? await getWhatsappRustSnapshot().catch(() => null)
+    : null;
+  const readyAccountIds = accounts.filter((account) => {
+    if (isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
+    if (account.connector === "rust") {
+      return account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID &&
+        rustSnapshot?.state === "ready" &&
+        rustSnapshot.phone?.replace(/\D/g, "") === account.phone?.replace(/\D/g, "");
+    }
+    if (!account.autoConnect) return false;
+    const snapshot = whatsappWebSnapshot(account.id, account.phone);
+    return snapshot.state === "ready" && !snapshot.error && !snapshot.manualOnly;
+  }).map((account) => account.id);
   if (readyAccountIds.length === 0) return;
 
   const pauseReason = or(
     like(schema.saleReminder.lastError, "%Automatizaciones pausadas en esta línea%"),
-    like(schema.saleReminder.lastError, "%restricciones de WhatsApp%")
+    like(schema.saleReminder.lastError, "%restricciones de WhatsApp%"),
+    and(
+      eq(schema.saleReminder.sourceWhatsappWebAccountId, WHATSAPP_RUST_PILOT_ACCOUNT_ID),
+      like(schema.saleReminder.lastError, "%message_limit%")
+    )
   );
   await getDb()
     .update(schema.saleReminder)
@@ -266,12 +360,17 @@ async function pass(): Promise<void> {
           )
         );
 
+      // Limpia también las filas previas excluidas por plataforma antes de
+      // seleccionar otro recordatorio para enviar.
+      await skipExcludedReminders(organizationId, now);
+
       const due = await db
         .select()
         .from(schema.saleReminder)
         .where(
           and(
             tenantScope(eq(schema.saleReminder.status, "pending")),
+            tenantScope(notInArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS])),
             lte(schema.saleReminder.remindOn, today),
             or(
               isNull(schema.saleReminder.nextAttemptAt),

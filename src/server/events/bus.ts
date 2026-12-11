@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import type { ModelHandoffDetail } from "@/lib/automation-status";
 
 /**
  * Bus de eventos in-process por organización (contrato sse.md).
@@ -22,7 +23,14 @@ export type SseEvent =
       };
     }
   | { type: "message.updated"; data: { conversationId: string; message: unknown } }
-  | { type: "conversation.updated"; data: { conversation: unknown } }
+  | {
+      type: "conversation.updated";
+      data: {
+        conversation: unknown;
+        /** Solo se adjunta al crear un nuevo escalado automático. */
+        attentionRequired?: { reason: ModelHandoffDetail };
+      };
+    }
   | { type: "conversation.cleared"; data: { conversationId: string } }
   /** 048 — Cambió la foto de un contacto; el cliente parchea solo sus avatares. */
   | {

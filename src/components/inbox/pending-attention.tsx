@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCheck, Clock3, Headset, KeyRound, LoaderCircle, MessageSquareText, RefreshCw, X } from "lucide-react";
+import { CalendarClock, CheckCheck, Clock3, Headset, KeyRound, LoaderCircle, MessageSquareText, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pendingWaitLabel, type PendingAttentionItem } from "@/lib/pending-attention";
 import { AUTOMATION_REASON_LABELS } from "@/lib/automation-status";
@@ -10,6 +10,7 @@ type MarkScope = "selected" | "snapshot";
 const REASONS = [
   { id: "codigo", title: "Códigos pendientes", icon: KeyRound },
   { id: "soporte", title: "Soporte", icon: Headset },
+  { id: "renovacion", title: "Renovaciones", icon: CalendarClock },
   { id: "venta", title: "Por responder", icon: MessageSquareText },
 ] as const;
 
@@ -191,7 +192,10 @@ export function PendingAttention({ onSelect }: { onSelect: (id: string) => void 
                       {item.reopenedAfterReview && <span className="rounded-full border border-warning-soft bg-warning-tint px-2 py-0.5 text-[11px] font-medium text-warning-text">Nuevo mensaje desde que se marcó atendido</span>}
                     </div>
                     {item.afterAway && <p className="mt-1 text-xs text-warning-text">Recibió aviso de ausencia</p>}
-                    {item.automationReason && <p className="mt-1 text-xs text-text-3">Estado registrado: {AUTOMATION_REASON_LABELS[item.automationReason] ?? item.automationReason}</p>}
+                    {item.reason === "renovacion" && <p className="mt-1 text-xs text-text-2">{item.renewalOrder
+                      ? `${item.renewalOrder.platform} · Orden ${item.renewalOrder.orderCode} · Vencimiento ${new Date(`${item.renewalOrder.expiresOn}T12:00:00-05:00`).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}`
+                      : "Confirma el pedido anterior en el chat."}</p>}
+                    {item.automationReason && <p className="mt-1 text-xs text-text-3">{AUTOMATION_REASON_LABELS[item.automationReason] ?? "Requiere atención del equipo"}</p>}
                   </button>
                   {item.reason === "venta" && <Button size="sm" variant="outline" disabled={marking} onClick={() => void resumeWithAi(item)}>Retomar con IA</Button>}
                 </li>)}</ul>

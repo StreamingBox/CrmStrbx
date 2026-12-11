@@ -7,7 +7,6 @@ import {
   Inbox,
   Headset,
   KeyRound,
-  ListChecks,
   Settings,
   ShoppingCart,
   Sparkles,
@@ -63,7 +62,7 @@ export function appNavGroups({
   agenda?: boolean;
   /** 049 — módulo opt-in, solo para quien puede configurar. */
   streamingBoxSales?: boolean;
-  /** #86 — La guía de inicio solo para quien puede configurar. */
+  /** El rol decide quién puede acceder a funciones de configuración. */
   role?: string | null;
 }): NavGroup[] {
   const trabajo: NavItem[] = [
@@ -81,10 +80,6 @@ export function appNavGroups({
   }
 
   const agente: NavItem[] = [];
-  // Un miembro del equipo no puede hacer ninguno de los pasos de la guía.
-  if (canConfigure(role)) {
-    agente.push({ href: "/onboarding", label: "Guía de inicio", icon: ListChecks });
-  }
   agente.push(
     { href: "/agent", label: "Agente", icon: Sparkles },
     { href: "/lab", label: "Laboratorio", icon: FlaskConical }
@@ -97,7 +92,7 @@ export function appNavGroups({
     { title: "Trabajo", items: trabajo },
     { title: "Agente", items: agente },
     // 019 — Se mide al final: primero se atiende y se organiza.
-    { items: [{ href: "/results", label: "Resultados", icon: ChartColumn }] },
+    { items: [{ href: "/results", label: "Inicio", icon: ChartColumn }] },
   ];
 }
 

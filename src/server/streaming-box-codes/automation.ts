@@ -175,7 +175,7 @@ export async function requestNetflixCode(organizationId: string, subscriptionId:
           origin: CRM_ORIGIN,
           referer: `${CRM_ORIGIN}/codes`,
         },
-        body: JSON.stringify({ orderNumber: String(subscriptionId), action: "code" }),
+        body: JSON.stringify({ orderNumber: String(subscriptionId), action: "temporary" }),
         cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       });
@@ -188,6 +188,91 @@ export async function requestNetflixCode(organizationId: string, subscriptionId:
       throw new StreamingBoxCodeAutomationError("code_unavailable");
     }
     return body.code.trim();
+  } finally {
+    await logoutSession(cookie);
+  }
+}
+
+/**
+ * Confirma en el historial administrativo que la suscripción del recordatorio
+ * pertenece al pedido esperado y sigue activa. Usa la credencial administrativa
+ * cifrada ya guardada; la bandera `enabled` solo controla la solicitud de códigos.
+ * Devuelve false únicamente cuando la API confirma que no existe o no está activa.
+ */
+export async function streamingBoxOrderIsActive(input: {
+  organizationId: string;
+  orderId: number;
+  orderCode: string;
+  subscriptionId: number;
+}): Promise<boolean> {
+  const row = await credentialRow(input.organizationId);
+  if (!row) throw new StreamingBoxCodeAutomationError("not_configured");
+
+  const password = decryptSecret({
+    cipher: row.passwordCipher,
+    iv: row.passwordIv,
+    tag: row.passwordTag,
+  });
+  const cookie = await loginAsAdmin(row.email, password);
+
+  try {
+    const query = new URLSearchParams({
+      q: String(input.subscriptionId),
+      page: "1",
+      limit: "100",
+    });
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/admin/orders?${query}`, {
+        headers: { cookie, origin: CRM_ORIGIN, referer: `${CRM_ORIGIN}/admin/orders` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new StreamingBoxCodeAutomationError("provider_unavailable");
+    }
+
+    if (!response.ok) {
+      throw new StreamingBoxCodeAutomationError(
+        response.status === 401 || response.status === 403 ? "invalid_admin" : "provider_unavailable"
+      );
+    }
+
+    const payload = await response.json().catch(() => null) as {
+      items?: unknown;
+      total?: unknown;
+    } | null;
+    if (!payload || !Array.isArray(payload.items)) {
+      throw new StreamingBoxCodeAutomationError("provider_unavailable");
+    }
+
+    const items = payload.items.filter(
+      (item): item is Record<string, unknown> => typeof item === "object" && item !== null
+    );
+    const matches = items.filter((item) => Number(item.orderId) === input.subscriptionId);
+    if (matches.length === 0) {
+      const total = Number(payload.total);
+      if (!Number.isSafeInteger(total) || total !== items.length) {
+        throw new StreamingBoxCodeAutomationError("provider_unavailable");
+      }
+      return false;
+    }
+    if (matches.length !== 1) throw new StreamingBoxCodeAutomationError("provider_unavailable");
+
+    const order = matches[0]!;
+    if (
+      Number(order.purchaseOrderId) !== input.orderId ||
+      typeof order.orderCode !== "string" ||
+      !input.orderCode.trim() ||
+      order.orderCode.trim().toLocaleLowerCase("en-US") !== input.orderCode.trim().toLocaleLowerCase("en-US")
+    ) {
+      throw new StreamingBoxCodeAutomationError("provider_unavailable");
+    }
+
+    const status = typeof order.status === "string" ? order.status.trim().toLowerCase() : "";
+    if (status === "active") return true;
+    if (["expired", "cancelled", "pending"].includes(status)) return false;
+    throw new StreamingBoxCodeAutomationError("provider_unavailable");
   } finally {
     await logoutSession(cookie);
   }

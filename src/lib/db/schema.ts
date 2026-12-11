@@ -170,6 +170,8 @@ export const whatsappWebAccount = mysqlTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     label: text("label").notNull(),
     phone: text("phone"),
+    /** Transporte por sesión. `web` conserva el comportamiento Chromium existente. */
+    connector: text("connector", { enum: ["web", "rust"] }).notNull().default("web"),
     autoConnect: boolean("auto_connect").notNull().default(true),
     createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -534,6 +536,7 @@ export const conversation = mysqlTable(
         "hostilidad",
         "manual_reply",
         "soporte",
+        "renovacion",
       ],
     }),
     /** Último mensaje entrante que el operador marcó atendido en la cola. */

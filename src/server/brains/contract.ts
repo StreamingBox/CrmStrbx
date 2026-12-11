@@ -24,9 +24,8 @@ export type MensajeDelEvento = {
   type: string;
   text: string | null;
   /**
-   * El id que acepta `GET /api/bot/media/{mediaId}` (el de Graph), no el id
-   * interno del adjunto. En cloud es al revés porque allá la vuelta es
-   * `/api/brains/media`; aquí la vuelta es `/api/bot/*` y no cambia.
+   * El id que acepta `GET /api/bot/media/{mediaId}`: el de Graph o, para una
+   * archivo ya guardado por el piloto Rust, el id interno del asset.
    */
   mediaId: string | null;
   /** Solo con adjunto. */
@@ -94,6 +93,9 @@ export type MensajeParaEvento = {
     fileName?: string | null;
     /** 031 — `media_asset.payload`: la ubicación o las tarjetas tal como llegaron. */
     payload?: unknown;
+    /** Asset CRM persistido por un transporte sin ID descargable de Graph. */
+    assetId?: string | null;
+    fetchStatus?: "available" | "pending" | "failed";
   } | null;
 };
 
@@ -149,16 +151,21 @@ export function armarEvento(datos: {
 }
 
 function mensajeDelEvento(m: MensajeParaEvento): MensajeDelEvento {
+  const binaryMedia = ["image", "audio", "video", "document", "sticker"].includes(m.type);
   const evento: MensajeDelEvento = {
     id: m.id,
     at: m.createdAt.toISOString(),
     type: m.type,
     text: m.text,
-    mediaId: m.media?.waMediaId ?? null,
+    mediaId: m.media?.waMediaId ?? (
+      binaryMedia && m.media?.fetchStatus === "available"
+        ? m.media.assetId ?? null
+        : null
+    ),
   };
   // Sin algo que descargar, `mimeType` y `caption` no dicen nada: una
   // ubicación o una tarjeta de contacto no tienen media id.
-  if (m.media?.waMediaId) {
+  if (m.media && evento.mediaId) {
     evento.mimeType = m.media.mimeType;
     evento.caption = m.media.caption;
     // 031 — Las llaves nuevas van SOLO cuando aplican, y siempre después de
