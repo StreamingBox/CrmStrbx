@@ -352,9 +352,9 @@ export function sellInventoryAccounts(
 }
 
 /** Renueva el pedido existente en Streaming Box; no asigna ni consume inventario nuevo. */
-export function renewOrder(orderId: number) {
+export function renewOrder(subscriptionId: number) {
   return apiRequest<StreamingBoxRenewalResult>(
-    `/admin/orders/${orderId}/renew`,
+    `/admin/orders/${subscriptionId}/renew`,
     { method: "POST", body: JSON.stringify({ deductWallet: true }) },
     false
   );

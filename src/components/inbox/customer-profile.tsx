@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 type Purchase = {
   id: string;
-  orderId: number;
+  purchaseOrderId: number;
   orderCode: string;
   subscriptionId: number;
   accountId: number;
@@ -20,7 +20,7 @@ type Purchase = {
   currency: string | null;
 };
 
-export type CustomerRenewalTarget = Pick<Purchase, "orderId" | "orderCode" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays">;
+export type CustomerRenewalTarget = Pick<Purchase, "purchaseOrderId" | "orderCode" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays">;
 
 type Reminder = {
   id: string;
@@ -60,17 +60,17 @@ type PurchaseOrder = Omit<Purchase, "id" | "subscriptionId" | "accountId" | "pla
 function groupPurchases(rows: Purchase[]): PurchaseOrder[] {
   const orders = new Map<number, PurchaseOrder>();
   for (const row of rows) {
-    let order = orders.get(row.orderId);
+    let order = orders.get(row.purchaseOrderId);
     if (!order) {
       order = {
-        orderId: row.orderId,
+        purchaseOrderId: row.purchaseOrderId,
         orderCode: row.orderCode,
         soldOn: row.soldOn,
         totalCents: row.totalCents,
         currency: row.currency,
         items: [],
       };
-      orders.set(row.orderId, order);
+      orders.set(row.purchaseOrderId, order);
     }
     order.items.push({
       id: row.id,
@@ -232,7 +232,7 @@ export function CustomerProfile({
                   ) : (
                     <>
                       {purchases.map((order) => (
-                        <article key={order.orderId} className="border-b pb-2 last:border-0 last:pb-0">
+                        <article key={order.purchaseOrderId} className="border-b pb-2 last:border-0 last:pb-0">
                           <div className="flex items-start justify-between gap-2 text-[10px]">
                             <span className="font-medium text-text-2">{order.orderCode}</span>
                             <span className="shrink-0 text-text-3">
@@ -254,7 +254,7 @@ export function CustomerProfile({
                                     className="h-7 shrink-0 gap-1 px-2 text-[10px]"
                                     aria-label={`Renovar ${item.platformName} por ${item.durationDays} días`}
                                     onClick={() => onRenew({
-                                      orderId: order.orderId,
+                                      purchaseOrderId: order.purchaseOrderId,
                                       orderCode: order.orderCode,
                                       subscriptionId: item.subscriptionId,
                                       accountId: item.accountId,

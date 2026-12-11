@@ -32,7 +32,7 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
       ? db
           .select({
             id: schema.saleReminder.id,
-            orderId: schema.saleReminder.orderId,
+            purchaseOrderId: schema.saleReminder.orderId,
             orderCode: schema.saleReminder.orderCode,
             subscriptionId: schema.saleReminder.subscriptionId,
             accountId: schema.saleReminder.accountId,

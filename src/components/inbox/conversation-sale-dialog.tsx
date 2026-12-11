@@ -94,7 +94,7 @@ export function ConversationSaleDialog({
   conversation: ConversationDto;
   open: boolean;
   renewalTarget?: {
-    orderId: number;
+    purchaseOrderId: number;
     orderCode: string;
     subscriptionId: number;
     accountId: number;
@@ -358,7 +358,7 @@ export function ConversationSaleDialog({
     setDeliveryError("");
     try {
       if (renewalTarget) {
-        const renewal = await renewOrder(renewalTarget.orderId);
+        const renewal = await renewOrder(renewalTarget.subscriptionId);
         const newExpiry = /^\d{4}-\d{2}-\d{2}(?:T|$)/.exec(renewal.newExpiry)?.[0].slice(0, 10);
         const validExpiry = Boolean(newExpiry && (() => {
           const date = new Date(`${newExpiry}T12:00:00.000Z`);
@@ -393,7 +393,7 @@ export function ConversationSaleDialog({
           orderCode: renewal.renewalOrderCode.trim(),
           total: Number(renewal.deducted),
           currency: renewal.currency,
-          renewal: { fromOrderId: renewalTarget.orderId, expiresOn: newExpiry! },
+          renewal: { fromOrderId: renewalTarget.purchaseOrderId, expiresOn: newExpiry! },
           items: [{
             subscriptionId: renewalTarget.subscriptionId,
             accountId: renewalTarget.accountId,
@@ -925,7 +925,7 @@ export function ConversationSaleDialog({
 
             <div className="flex justify-end gap-2 border-t pt-3">
               <Button type="button" variant="outline" onClick={close} disabled={saleBusy}>Cancelar</Button>
-              <Button type="button" disabled={(renewalTarget ? !renewalTarget.orderId : cart.length === 0) || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
+              <Button type="button" disabled={(renewalTarget ? !renewalTarget.subscriptionId : cart.length === 0) || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
                 {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
                 {saleBusy ? (renewalTarget ? "Renovando y enviando…" : "Vendiendo y enviando…") : renewalTarget ? "Renovar cuenta y enviar" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
               </Button>

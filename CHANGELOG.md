@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.147 — Renovar la suscripción correcta
+
+- El endpoint de Streaming Box recibe el ID de suscripción, no el ID del pedido de compra.
+- El perfil mantiene ambos identificadores separados para renovar la suscripción del cliente y actualizar su seguimiento de compra.
+- Sin migración; recrear solo `app`.
+
 ## 1.10.146 — Renovar la cuenta que ya usa el cliente
 
 - El botón Renovar consulta la renovación del pedido existente en Streaming Box, sin seleccionar ni consumir inventario nuevo.

@@ -67,7 +67,7 @@ describe("conector de ventas a Streaming Box", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ userId: 57, platformPriceId: 8 }));
   });
 
-  it("renueva el pedido existente en la API, sin vender inventario ni repetir el cobro", async () => {
+  it("renueva por ID de suscripción, sin vender inventario ni repetir el cobro", async () => {
     fetchMock.mockResolvedValueOnce(json({
       ok: true,
       renewalOrderId: 91,
@@ -79,13 +79,13 @@ describe("conector de ventas a Streaming Box", () => {
       deliveryMessage: "Listado completo de la cuenta renovada",
     }));
 
-    await expect(renewOrder(42)).resolves.toMatchObject({
+    await expect(renewOrder(9500)).resolves.toMatchObject({
       renewalOrderId: 91,
       newExpiry: "2027-01-09",
       deliveryMessage: "Listado completo de la cuenta renovada",
     });
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("https://strbx.com.co/api/admin/orders/42/renew");
+    expect(url).toBe("https://strbx.com.co/api/admin/orders/9500/renew");
     expect(init?.method).toBe("POST");
     expect(init?.body).toBe(JSON.stringify({ deductWallet: true }));
     expect(fetchMock).toHaveBeenCalledTimes(1);

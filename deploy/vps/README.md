@@ -170,6 +170,13 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Usar el ID de suscripción al renovar — 1.10.147
+
+El endpoint de Streaming Box renueva por el ID de suscripción. El perfil del
+cliente conserva separado el ID del pedido para registrar el historial y manda
+el ID de suscripción al renovar. Sin migración; respalda la imagen anterior y
+recrea solo `app` con los mismos comandos de 1.10.146.
+
 ### Renovar la cuenta activa del cliente — 1.10.146
 
 Desde el perfil del cliente, **Renovar** usa el pedido y la suscripción que ya
