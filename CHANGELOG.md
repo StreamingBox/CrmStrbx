@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.10.148 — Recordatorios agrupados por conversación
+
+- Agrupa en un solo mensaje los recordatorios pendientes y vigentes del mismo chat, también los que ya estaban programados antes de esta versión.
+- Verifica cada pedido con Streaming Box; omite los no disponibles y deja el grupo en revisión si alguna consulta no se puede confirmar.
+- Resalta plataformas y vencimientos con negrilla de WhatsApp. Sin migración; recrear solo `app`.
+
 ## 1.10.147 — Renovar la suscripción correcta
 
 - El endpoint de Streaming Box recibe el ID de suscripción, no el ID del pedido de compra.

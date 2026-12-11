@@ -5,12 +5,21 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.139` desplegado; recepción de archivos Rust candidata `1.10.140`; agente `2.0.2-strbx-commercial.20`.
-**Última actualización:** 2026-12-09
+**Estado:** CRM `1.10.147` desplegado; agrupación de recordatorios `1.10.148` candidata; agente `2.0.2-strbx-commercial.20`.
+**Última actualización:** 2026-12-10
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+### Recordatorios agrupados por conversación — CRM 1.10.148
+
+- Disparador: hay dos o más recordatorios automáticos pendientes, vigentes y listos para enviar del mismo chat individual de WhatsApp y de la misma línea de origen. Incluye filas históricas que sigan pendientes; no requiere migrar la base.
+- Acción: validar cada pedido por separado con Streaming Box y enviar un solo mensaje enumerando las plataformas y fechas de vencimiento. Plataforma y fecha se resaltan con negrilla de WhatsApp. Todas las filas incluidas registran el mismo envío.
+- Si Streaming Box confirma que un pedido ya no está activo, ese recordatorio se omite y se informa únicamente de los activos. Si alguna consulta falla o no se puede confirmar, no se manda un mensaje incompleto: las cuentas aún no resueltas quedan para revisión. Se conservan exclusiones, validación de línea y las reglas de entrega existentes.
+- Alcance: misma conversación y línea para conservar el chat de destino. No se juntan chats separados aunque pertenezcan al mismo contacto. Los recordatorios ya enviados no se pueden combinar retroactivamente.
+
+Evidencia: solicitud del propietario del 2026-12-10.
 
 ## Reglas del piloto de WhatsApp sin Chromium
 
@@ -756,6 +765,7 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-12-10 | `1.10.148` (candidato) | Agrupa recordatorios pendientes de un mismo chat y línea en un solo mensaje, con plataforma/fecha en negrilla y validación individual de cada pedido. |
 | 2026-12-09 | `1.10.140` (candidato) | Recepción y visualización de adjuntos individuales en la línea Rust; archivos disponibles para el agente bajo las reglas habituales. |
 | 2026-12-07 | `1.10.136` | Excluye CapCut Pro (1 Dispositivo) de los recordatorios nuevos y omite los ya pendientes o en revisión; conserva las demás variantes de CapCut. |
 | 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |

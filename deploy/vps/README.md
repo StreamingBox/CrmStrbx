@@ -170,6 +170,16 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Recordatorios agrupados por conversación — 1.10.148
+
+El worker agrupa los recordatorios pendientes, vigentes y listos del mismo chat
+individual de WhatsApp y de la misma línea de origen. Valida cada pedido con
+Streaming Box y manda una sola lista con las plataformas y sus fechas resaltadas
+en negrilla de WhatsApp. La agrupación se aplica también a filas históricas que
+sigan pendientes; las ya enviadas no se pueden combinar. Si falla alguna
+validación, no se envía una lista incompleta y las cuentas sin confirmar quedan
+para revisión. No requiere migración; recrear solo `app`.
+
 ### Usar el ID de suscripción al renovar — 1.10.147
 
 El endpoint de Streaming Box renueva por el ID de suscripción. El perfil del
