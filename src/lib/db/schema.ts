@@ -1095,7 +1095,7 @@ export const agentProfile = mysqlTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     enabled: boolean("enabled").notNull().default(false),
-    name: text("name").notNull().default("Asistente"),
+    name: text("name").notNull().default("Irene"),
     tone: text("tone"),
     instructions: text("instructions"),
     escalationRules: text("escalation_rules"),

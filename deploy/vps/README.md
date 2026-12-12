@@ -191,6 +191,17 @@ si sigue sin responder, pausa la IA y pasa el chat a atención humana. Las filas
 históricas quedan inactivas. Para la imagen opcional de Nea, usa la base `2.0.2`
 con el parche Strbx `.21`; no cambia la versión principal del CRM ni del API.
 
+### Irene y escalado silencioso — 1.11.1
+
+Actualiza CRM y el servicio del agente juntos. Al iniciar, CRM aplica la
+migración `0029_irene_agent_identity`, cambia los perfiles predeterminados a
+Irene y conserva los nombres personalizados. La imagen del agente usa el
+parche Strbx `.22`: reemplaza la instrucción heredada de handoff para que sea
+interna, bloquea anuncios de transferencia y evita que comandos como `/proceso`
+se filtren al chat; las respuestas rápidas aprobadas siguen enviándose por el
+CRM. Mantiene el proveedor/modelo configurado en Ajustes → IA. Antes de recrear los
+contenedores, respalda MariaDB y el volumen `nea_data`; no elimines ese volumen.
+
 ### Recordatorios agrupados por conversación — 1.10.148
 
 El worker agrupa los recordatorios pendientes, vigentes y listos del mismo chat

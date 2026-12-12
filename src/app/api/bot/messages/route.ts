@@ -17,6 +17,7 @@ import { anteponerSaludoComercial, saludoDesactualizado, inicioDiaComercial } fr
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
 import { publish } from "@/server/events/bus";
+import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut } from "@/lib/internal-handoff-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +124,39 @@ export async function POST(req: Request) {
       text: body.data.text,
     });
     return Response.json({ messageId: guardada.messageId, status: "sent" });
+  }
+
+  // Último control independiente del agente: los anuncios de escalado y los
+  // atajos internos no se envían. Se retiene el texto, se pausa la IA y se
+  // deja el chat en atención humana.
+  if (isInternalHandoffAnnouncement(body.data.text) || isInternalQuickReplyShortcut(body.data.text)) {
+    const now = new Date();
+    const [updated] = await db
+      .update(schema.conversation)
+      .set({
+        aiEnabled: false,
+        aiControlVersion: sql`${schema.conversation.aiControlVersion}+1`,
+        handoffAt: now,
+        handoffReason: "modelo",
+        updatedAt: now,
+      })
+      .where(and(
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, body.data.conversationId),
+        eq(schema.conversation.aiEnabled, true),
+        isNull(schema.conversation.handoffAt),
+      ));
+    if (updated.affectedRows === 1) {
+      await auditAutomation(organizationId, "model_handoff:unclassified", body.data.conversationId);
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: {
+          conversation: { id: body.data.conversationId },
+          attentionRequired: { reason: "unclassified" },
+        },
+      });
+    }
+    return apiError(409, "ai_paused", "Respuesta retenida y conversación asignada a atención humana");
   }
 
   if (INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text))) {

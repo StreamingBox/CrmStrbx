@@ -4,6 +4,49 @@ import unicodedata
 
 START = "[GUIA_DE_PROCEDIMIENTO_COMERCIAL]"
 END = "[/GUIA_DE_PROCEDIMIENTO_COMERCIAL]"
+SHORTCUT_OR_URL = re.compile(
+    r"(?:^|\s)/(?:proceso|pago|nequi|saludo|netflix|disney|prime|spotify|"
+    r"max|paramount|crunchyroll|youtube|apple_tv|iptv|canva|capcut|chatgpt|"
+    r"notion|directv|gemini)\b",
+    re.I,
+)
+INTERNAL_HANDOFF_ANNOUNCEMENT = re.compile(
+    r"\b(?:te\s+)?(?:(?:lo|la|se\s+lo)\s+)?(?:(?:voy|vamos)\s+a\s+)?"
+    r"(?:paso|pasa|pasar|pasamos|derivo|deriva|derivar|escalo|escala|escalar|"
+    r"transfiero|transferir|comunico|contacto|pongo|ponemos|reporto|reportar|"
+    r"canalizo|canalizar|remito|remitir|envio|enviar)\b.{0,80}\b"
+    r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b|"
+    r"\b(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b.{0,80}\b"
+    r"(?:te\s+)?(?:(?:va|van|vaya|vayan)\s+a\s+)?"
+    r"(?:atendera|atender|ayudara|ayudar|contactara|contactar|escribira|escribir|"
+    r"llamara|llamar|resolvera|resolver|revisara|revisar|respondera|responder|"
+    r"se\s+pondra\s+en\s+contacto|se\s+comunicara)\b|"
+    r"\b(?:voy|vamos)\s+a\s+(?:revisar|validar|consultar|confirmar|verificar)\b"
+    r".{0,60}\b(?:con|al|a)\s+(?:el\s+)?"
+    r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b|"
+    r"\b(?:lo|la|tu\s+caso|tu\s+solicitud)\s+(?:voy\s+a\s+)?"
+    r"(?:revisar|validar|consultar|confirmar)\b.{0,60}\b"
+    r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b",
+    re.I,
+)
+
+
+def _normalizar_texto(texto: str) -> str:
+    normalizado = unicodedata.normalize("NFKD", texto.casefold())
+    return "".join(caracter for caracter in normalizado if not unicodedata.combining(caracter))
+
+
+def has_internal_shortcut(texto: str) -> bool:
+    """Un atajo del catálogo como /proceso nunca se manda como texto libre."""
+    sin_urls = re.sub(r"https?://\S+", "", texto, flags=re.I)
+    return bool(SHORTCUT_OR_URL.search(sin_urls))
+
+
+def has_internal_handoff_announcement(texto: str) -> bool:
+    """Detecta promesas al cliente sobre un handoff que solo debe ocurrir en CRM."""
+    return bool(INTERNAL_HANDOFF_ANNOUNCEMENT.search(_normalizar_texto(texto)))
+
+
 MARKETPLACE = re.compile(r"https?://(?:www\.|m\.)?facebook\.com/marketplace/item/[0-9]+/?(?:\?[^\s]*)?", re.I)
 GREETINGS = re.compile(
     r"(?:(?:hola|buenas noches|buenas tardes|buenos dias|buen dia|buenas|"

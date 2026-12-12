@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.1 — Irene y escalado silencioso
+
+- El agente se presenta como Irene en el CRM y en su perfil; el proveedor/modelo de lenguaje sigue siendo el configurado en Ajustes → IA.
+- Reemplaza la instrucción heredada de handoff para que sea una acción interna y silenciosa. No anuncia al cliente que lo atenderá el dueño o el equipo.
+- Bloquea en el agente y en el CRM promesas de escalado y atajos internos como `/proceso`; pausa la respuesta y deja el chat para atención humana.
+- Migra los perfiles predeterminados `Asistente` y `Nea` a `Irene`. Migración aditiva `0029_irene_agent_identity`.
+
 ## 1.11.0 — Respuestas del agente más confiables
 
 - Revisa los turnos aceptados por el agente: espera 10 minutos, reintenta hasta dos veces sin duplicar el mensaje y pasa el chat a atención humana si sigue sin respuesta. Los reintentos automáticos usan una marca distinta a la reactivación manual.

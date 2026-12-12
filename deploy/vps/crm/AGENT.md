@@ -1,16 +1,18 @@
-# Piloto del agente Nea
+# Agente Irene
 
-El servicio Nea 2.0.2 recibe despachos del CRM y responde usando sus APIs.
-Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM.
-El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
-fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
+Irene recibe despachos del CRM y responde usando sus APIs. El proveedor y el
+modelo de lenguaje se configuran en Ajustes → IA; la llave permanece en el CRM.
+El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
+conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
+MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.21` combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.22` presenta al agente como Irene y combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para preguntas
 informativas respondibles desde la guía aprobada. Interpreta ráfagas y lenguaje
 natural; aclara opciones ambiguas sin inventar datos. Los escalados llevan una
-causa interna cerrada y se notifican en la Bandeja. Conserva los límites de
-privacidad y handoff de Nea. La construcción falla si cambia el punto de
+causa interna cerrada y se notifican en la Bandeja, sin anunciar al cliente que
+lo atenderá el dueño o el equipo. El CRM también bloquea respuestas que revelen
+el escalado o un atajo interno. La construcción falla si cambia el punto de
 extensión esperado de la versión fijada.
 
 ## Instalación en la VPS
@@ -48,7 +50,7 @@ Son direcciones de la red Docker; el dueño no necesita abrirlas en el navegador
 Conserva el complemento Compose en futuras actualizaciones de estos servicios.
 
 En una instalación recién configurada, `configure-agent.py --test-phone`
-restringe tanto el CRM como Nea al teléfono de prueba. Para permitir todas las
+restringe tanto el CRM como Irene al teléfono de prueba. Para permitir todas las
 conversaciones individuales de WhatsApp en todas las líneas, deja
 `AGENT_AUTO_REPLY_ALLOWLIST` y `NEA_ALLOWED_WA_IDS` vacías. Mantén
 `NEA_TESTER_WA_IDS` con el teléfono de prueba: solo habilita `/reset`. Grupos y
@@ -66,7 +68,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-El agente `2.0.2-strbx-commercial.21` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.22` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
@@ -74,7 +76,7 @@ requieren stock confirmado. También reconoce `disnet`, escala elecciones como
 a una cotización vigente.
 
 Cuando el dueño devuelve el control a la IA, el CRM marca el nuevo despacho como
-`replay`; Nea reevalúa esos mensajes con su memoria previa, pero solo añade al
+`replay`; Irene reevalúa esos mensajes con su memoria previa, pero solo añade al
 historial los que todavía no había leído. Para combos, una unidad suma las
 tarifas confirmadas de los productos solicitados; cantidades múltiples quedan
 para revisión.
@@ -101,7 +103,7 @@ para revisión.
    Los contactos marcados o etiquetados como Revendedor nunca reciben respuestas
    automáticas: el CRM desactiva la atención de IA para ellos y el dueño responde.
 4. Si confirma interés tras la oferta con una frase o una confirmación breve
-   como «dale», manda `/proceso`.
+   como «dale», el CRM envía la respuesta rápida aprobada de proceso. Los atajos `/proceso`, `/pago` y `/nequi` son comandos internos: nunca deben enviarse como texto al cliente.
 5. Si después de una oferta o del proceso pide un medio de pago o dice que va a
    pagar por Daviplata, manda `/pago`; si pide Nequi, manda `/nequi` y, si no
    existe, usa `/pago`. «¿A qué número?» y «¿A cuál número?» también solicitan

@@ -96,7 +96,7 @@ export function guideFrom(status: OnboardingStatus): Guide {
       key: "brain",
       title: "Conecta tu agente",
       description:
-        "Strbx CRM no trae agente: contesta el que conectas al lado (Nea, o el tuyo). Sin agente, Strbx CRM funciona como bandeja manual y contestas tú.",
+        "Irene contesta mediante el agente conectado al CRM. Si el agente no está conectado, Strbx CRM funciona como bandeja manual y contestas tú.",
       done: ready(brain),
       href: GUIA_DEL_PAR,
       cta: "Cómo conectarlo",

@@ -1,9 +1,39 @@
 import unittest
 from types import SimpleNamespace
-from commercial_guard import START, END, procedural_only_reply
+from commercial_guard import (
+    START,
+    END,
+    has_internal_handoff_announcement,
+    has_internal_shortcut,
+    procedural_only_reply,
+)
 
 
 class CommercialGuardTest(unittest.TestCase):
+    def test_blocks_internal_handoff_promises_but_not_customer_information(self):
+        for text in [
+            "Te paso con el dueño para resolver tu acceso.",
+            "Entendido, pasa al dueño para revisar tu cuenta.",
+            "Te voy a pasar con alguien del equipo.",
+            "El equipo se pondrá en contacto contigo.",
+            "El dueño te va a ayudar con eso.",
+            "Voy a revisar tu caso con el propietario.",
+            "Te canalizo con el equipo para confirmar el pago.",
+        ]:
+            self.assertTrue(has_internal_handoff_announcement(text), text)
+        for text in [
+            "Te paso los datos de pago configurados.",
+            "Te envío la información de la cuenta.",
+            "El dueño de la cuenta confirmó la fecha.",
+        ]:
+            self.assertFalse(has_internal_handoff_announcement(text), text)
+
+    def test_internal_shortcuts_and_links_are_not_sent_as_free_text(self):
+        for text in ["/proceso", "Respuesta: /pago"]:
+            self.assertTrue(has_internal_shortcut(text), text)
+        self.assertFalse(has_internal_shortcut("Consulta https://crm.example/pago para ver el estado."))
+        self.assertFalse(has_internal_shortcut("Listo, te envío los datos de pago."))
+
     def test_unconfirmed_stock_is_internal_and_only_for_a_quote(self):
         self.profile.platform_prices[0]["stockAvailable"] = False
         blocked = []

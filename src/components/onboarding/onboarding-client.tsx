@@ -37,7 +37,7 @@ export function OnboardingClient({
     guide.steps.find((s) => !s.done)?.key ??
     null;
   const guiaDelPar = guide.steps.find((s) => s.key === "brain")?.href ?? null;
-  // Antes del paso 1 el nombre es el de fábrica («Asistente») y se lee como
+  // Antes del paso 1 el nombre es el de fábrica («Irene») y se lee como
   // una palabra suelta, no como el nombre de alguien: se dice «tu agente».
   const agentReady = guide.steps.find((s) => s.key === "agent")?.done ?? false;
   const agente = (agentReady && agentName) || "tu agente";

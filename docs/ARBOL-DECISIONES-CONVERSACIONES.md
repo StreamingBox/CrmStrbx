@@ -5,12 +5,23 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.10.148` / agente `2.0.2-strbx-commercial.20`; candidato CRM `1.11.0` / agente `2.0.2-strbx-commercial.21`.
-**Última actualización:** 2026-12-11
+**Estado:** producción CRM `1.11.0` / agente `2.0.2-strbx-commercial.21`; candidato CRM `1.11.1` / Irene `2.0.2-strbx-commercial.22`.
+**Última actualización:** 2026-12-12
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+### Identidad Irene y escalado silencioso — candidato CRM 1.11.1 / agente 2.0.2-strbx-commercial.22
+
+- El agente comercial se presenta como **Irene**. Este nombre identifica la persona del agente; el proveedor y modelo de lenguaje siguen siendo los configurados en Ajustes → IA.
+- Disparador: soporte, pago que requiere revisión, comprobante, entrega/credenciales, falta de stock o información aprobada, solicitud explícita de atención humana u otro caso que las reglas existentes deban escalar.
+- Acción: Irene ejecuta la herramienta interna de handoff. El CRM pausa la IA en ese chat y muestra el pendiente al equipo. No envía texto explicando la transferencia.
+- Silencio obligatorio: no decir «te paso/pasaré con el dueño/el equipo/una persona», «alguien te contactará», «lo vamos a revisar» ni prometer seguimiento o tiempo. Cuando la regla comercial permite responder con una plantilla de proceso o pago, el CRM envía el cuerpo de la respuesta rápida aprobada y ejecuta el handoff si corresponde. Los atajos `/proceso`, `/pago` y `/nequi` son internos y nunca se envían como texto.
+- Seguridad adicional: antes del envío, el servicio del agente retiene frases de handoff y atajos internos escritos como texto. El endpoint del CRM vuelve a bloquear anuncios de escalado, no persiste el mensaje, pausa la IA y marca atención humana. Los enlaces legítimos se conservan.
+- Evidencia: análisis de los últimos 30 días encontró 5 anuncios de escalado dentro de 794 respuestas de IA; no se autorizó enviar esas promesas al cliente.
+
+Evidencia: solicitud del propietario y revisión de conversaciones del 2026-12-12.
 
 ### Fiabilidad de turnos y continuidad con atención humana — candidato CRM 1.11.0 / agente 2.0.2-strbx-commercial.21
 
@@ -756,6 +767,8 @@ qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar
 márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
+
+| 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` (candidato) | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
 
 Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
 

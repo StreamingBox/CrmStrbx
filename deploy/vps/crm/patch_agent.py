@@ -1,4 +1,4 @@
-"""Conectar la adaptación a la versión fijada de Nea, fallando si cambia."""
+"""Adaptar el servicio del agente Irene, fallando si cambia su contrato."""
 import os
 from pathlib import Path
 
@@ -20,6 +20,18 @@ source.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 # en el prompt ni cobrar tokens por repetirlas.
 profile = APP_DIR / "profile.py"
 text = profile.read_text(encoding="utf-8")
+identity_anchor = '    agent_name: str = "Nea"'
+if text.count(identity_anchor) != 1:
+    raise SystemExit("El nombre predeterminado del agente cambió; revisar identidad Irene")
+text = text.replace(identity_anchor, '    agent_name: str = "Irene"', 1)
+fallback_identity = 'return BusinessProfile(agent_name=default_name, instructions=text)'
+if text.count(fallback_identity) != 1:
+    raise SystemExit("Cambió el perfil básico del agente; revisar identidad Irene")
+text = text.replace(fallback_identity, 'return BusinessProfile(agent_name=default_name or "Irene", instructions=text)', 1)
+settings_identity = 'getattr(ctx.settings, "agent_name", "Nea")'
+if text.count(settings_identity) != 1:
+    raise SystemExit("Cambió la identidad de respaldo del agente; revisar Irene")
+text = text.replace(settings_identity, 'getattr(ctx.settings, "agent_name", "Irene")', 1)
 field_anchor = "    llm_model: str | None = None\n"
 if text.count(field_anchor) != 1:
     raise SystemExit("El modelo de perfil de Nea cambió; revisar quick replies")
@@ -167,6 +179,25 @@ check = "    motivo = _respuesta_invalida(final_text, previos)"
 if text.count(check) != 1:
     raise SystemExit("La comprobación de respuestas de Nea cambió; revisar el control")
 text = text.replace(check, "    motivo = None if policy_reply is not None else _respuesta_invalida(final_text, previos)", 1)
+final_guard = '''    if profile.role == "asistente_comercial" and final_text and has_internal_shortcut(final_text):
+        logger.warning("Atajo interno bloqueado antes del envío comercial")
+        final_text = None
+        runtime.handoff_reason = runtime.handoff_reason or "modelo"
+'''
+if text.count(final_guard) != 1:
+    raise SystemExit("Cambió la última red comercial antes del envío")
+text = text.replace(
+    final_guard,
+    '''    from app.commercial_guard import has_internal_handoff_announcement
+    if profile.role == "asistente_comercial" and final_text and (
+        has_internal_shortcut(final_text) or has_internal_handoff_announcement(final_text)
+    ):
+        logger.warning("Atajo interno o anuncio de escalado bloqueado antes del envío")
+        final_text = None
+        runtime.handoff_reason = runtime.handoff_reason or "modelo"
+''',
+    1,
+)
 handoff_anchor = "    # El handoff se ejecuta DESPUÉS"
 if text.count(handoff_anchor) != 1:
     raise SystemExit("Cambió el punto de envío/handoff del agente")
