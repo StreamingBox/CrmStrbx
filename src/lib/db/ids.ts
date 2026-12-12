@@ -48,6 +48,7 @@ const prefixes = {
   recycledContactNumber: "cnum",
   saleReminder: "srem",
   streamingBoxSale: "sbsale",
+  streamingBoxSalesOperation: "sbo",
   streamingBoxSupportDelivery: "sbsup",
   streamingBoxCodeAutomation: "sbcode",
   streamingBoxCodeRequest: "sbcreq",

@@ -190,6 +190,13 @@
       "when": 1796852836365,
       "tag": "0026_loving_giant_man",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1797031561698,
+      "tag": "0027_same_vapor",
+      "breakpoints": true
     }
   ]
 }

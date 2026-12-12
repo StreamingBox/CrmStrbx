@@ -12,16 +12,24 @@ export type ConfirmedStreamingBoxSale = {
   currency: string;
 };
 
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
 /** Guarda una venta ya confirmada por la API. Repetir el registro es seguro. */
 export async function recordStreamingBoxSale(input: ConfirmedStreamingBoxSale) {
+  return getDb().transaction((tx) => recordStreamingBoxSaleInTransaction(tx, input));
+}
+
+export async function recordStreamingBoxSaleInTransaction(
+  tx: Transaction,
+  input: ConfirmedStreamingBoxSale
+) {
   const totalCents = Math.round(input.total * 100);
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0 || totalCents > 2_147_483_647) {
     throw new Error("El total de Streaming Box no cabe en el registro de ventas");
   }
 
-  const db = getDb();
   const now = new Date();
-  await db
+  await tx
     .insert(schema.streamingBoxSale)
     .values({
       id: newId("streamingBoxSale"),
@@ -37,7 +45,7 @@ export async function recordStreamingBoxSale(input: ConfirmedStreamingBoxSale) {
     })
     .onDuplicateKeyUpdate({ set: { updatedAt: now } });
 
-  const [stored] = await db
+  const [stored] = await tx
     .select({
       conversationId: schema.streamingBoxSale.conversationId,
       orderCode: schema.streamingBoxSale.orderCode,
@@ -65,7 +73,7 @@ export async function recordStreamingBoxSale(input: ConfirmedStreamingBoxSale) {
   }
 
   if (!stored.conversationId && input.conversationId) {
-    await db
+    await tx
       .update(schema.streamingBoxSale)
       .set({ conversationId: input.conversationId, updatedAt: new Date() })
       .where(

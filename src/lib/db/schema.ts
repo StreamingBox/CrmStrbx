@@ -701,6 +701,57 @@ export const streamingBoxSale = mysqlTable(
   ]
 );
 
+/** Operación reanudable de venta/renovación de Streaming Box iniciada desde el CRM. */
+export const streamingBoxSalesOperation = mysqlTable(
+  "streaming_box_sales_operation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    actorUserId: text("actor_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id").references(() => conversation.id, {
+      onDelete: "set null",
+    }),
+    operationType: text("operation_type", { enum: ["sale", "renewal"] }).notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    requestJson: jsonb("request_json").notNull(),
+    status: text("status", {
+      enum: [
+        "requested",
+        "external_charged",
+        "sending",
+        "delivery_unknown",
+        "message_sent",
+        "recorded",
+        "needs_review",
+        "failed",
+      ],
+    }).notNull().default("requested"),
+    externalOrderId: integer("external_order_id"),
+    externalOrderCode: text("external_order_code"),
+    resultJson: jsonb("result_json"),
+    deliveryPayload: jsonb("delivery_payload").$type<{
+      cipher: string;
+      iv: string;
+      tag: string;
+    } | null>(),
+    correlatedMessageId: text("correlated_message_id"),
+    leaseUntil: timestamp("lease_until"),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_sales_operation_org_key_uq").on(t.organizationId, t.idempotencyKey),
+    index("streaming_box_sales_operation_org_status_idx").on(t.organizationId, t.status, t.updatedAt),
+    index("streaming_box_sales_operation_org_conversation_idx").on(t.organizationId, t.conversationId, t.createdAt),
+  ]
+);
+
 /** 058 — Token FCM cifrado; nunca se almacena ni devuelve en claro. */
 export const pushDevice = mysqlTable(
   "push_device",
@@ -779,6 +830,8 @@ export const message = mysqlTable(
     mediaAssetId: text("media_asset_id").references(() => mediaAsset.id, {
       onDelete: "set null",
     }),
+    /** Correlación para impedir reenvíos de la misma entrega de venta. */
+    saleOperationId: text("sale_operation_id"),
     waTimestamp: timestamp("wa_timestamp"),
     createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
@@ -792,6 +845,7 @@ export const message = mysqlTable(
     // analizar mensajes históricos que WhatsApp sincronice hoy.
     index("message_org_created_idx").on(t.organizationId, t.createdAt),
     index("message_org_wa_ts_idx").on(t.organizationId, t.waTimestamp),
+    uniqueIndex("message_org_sale_operation_uq").on(t.organizationId, t.saleOperationId),
   ]
 );
 

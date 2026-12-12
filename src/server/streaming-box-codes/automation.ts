@@ -6,6 +6,8 @@ import { scoped } from "@/lib/db/tenant";
 const API_BASE = "https://strbx.com.co/api";
 const CRM_ORIGIN = "https://crm.strbx.com.co";
 
+export type StreamingBoxAdminSession = { cookie: string; email: string };
+
 export type StreamingBoxCodeAutomationPublic = {
   configured: boolean;
   enabled: boolean;
@@ -91,6 +93,29 @@ async function logoutSession(cookie: string): Promise<void> {
     });
   } catch {
     // La cookie no se guarda; si el proveedor no responde, su sesión expirará.
+  }
+}
+
+/**
+ * Abre una sesión administrativa efímera usando la credencial cifrada que ya
+ * guarda Ajustes → Códigos. La cookie vive solo durante la petición del BFF.
+ */
+export async function withStreamingBoxAdminSession<T>(
+  organizationId: string,
+  action: (session: StreamingBoxAdminSession) => Promise<T>
+): Promise<T> {
+  const row = await credentialRow(organizationId);
+  if (!row) throw new StreamingBoxCodeAutomationError("not_configured");
+  const password = decryptSecret({
+    cipher: row.passwordCipher,
+    iv: row.passwordIv,
+    tag: row.passwordTag,
+  });
+  const cookie = await loginAsAdmin(row.email, password);
+  try {
+    return await action({ cookie, email: row.email });
+  } finally {
+    await logoutSession(cookie);
   }
 }
 

@@ -9,6 +9,7 @@ import { saleReminderDates, saleReminderDatesForExpiry } from "@/server/sales-re
 import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS, isSaleReminderExcluded, saleReminderExclusionReason } from "@/server/sales-reminders/exclusions";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 export type ChatSaleRegistration = {
   organizationId: string;
@@ -40,8 +41,14 @@ export type ChatSaleRegistrationResult =
     }
   | { ok: false; reason: "conversation_not_found" | "sale_conflict" };
 
+export type ChatSaleFinalize = (input: {
+  tx: Transaction;
+  reminders: Array<{ subscriptionId: number; remindOn: string; expiresOn: string }>;
+}) => Promise<void>;
+
 export async function registerChatSale(
-  input: ChatSaleRegistration
+  input: ChatSaleRegistration,
+  finalize?: ChatSaleFinalize
 ): Promise<ChatSaleRegistrationResult> {
   const db = getDb();
   const [conversation] = await db
@@ -249,16 +256,15 @@ export async function registerChatSale(
       return { ok: false as const, reason: "sale_conflict" as const };
     }
 
+    const reminders = stored
+      .filter(({ platformName, subscriptionId }) => !isSaleReminderExcluded(platformName, subscriptionId))
+      .map(({ subscriptionId, remindOn, expiresOn }) => ({ subscriptionId, remindOn, expiresOn }));
+    if (finalize) await finalize({ tx, reminders });
+
     return {
       ok: true as const,
       inserted: scheduled.length - existing.length,
-      reminders: stored
-        .filter(({ platformName, subscriptionId }) => !isSaleReminderExcluded(platformName, subscriptionId))
-        .map(({ subscriptionId, remindOn, expiresOn }) => ({
-          subscriptionId,
-          remindOn,
-          expiresOn,
-        })),
+      reminders,
     };
   });
 

@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.10.149 — Ventas y renovaciones reanudables
+
+- Mueve las operaciones de Streaming Box al backend del CRM y agrega claves idempotentes también en la API para no repetir cobros ante timeouts.
+- Conserva cifrado el texto de entrega mientras se completa la operación, lo elimina al registrarla y correlaciona el mensaje de WhatsApp para no duplicarlo.
+- Registra venta, recordatorios y estado final juntos; las renovaciones siguen ligadas a la suscripción del cliente.
+- Migración aditiva `0027_same_vapor`; requiere desplegar primero la API compatible con la migración `069_admin_operation_idempotency`.
+
 ## 1.10.148 — Recordatorios agrupados por conversación
 
 - Agrupa en un solo mensaje los recordatorios pendientes y vigentes del mismo chat, también los que ya estaban programados antes de esta versión.

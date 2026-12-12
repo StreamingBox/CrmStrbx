@@ -497,6 +497,7 @@ async function persistOutbound(input: {
   aiGenerated?: boolean;
   origin: "ai" | "operator" | "template";
   mediaAssetId?: string | null;
+  saleOperationId?: string | null;
   media?: typeof schema.mediaAsset.$inferSelect | null;
   replyTo?: {
     messageId: string;
@@ -524,6 +525,7 @@ async function persistOutbound(input: {
       aiGenerated: input.aiGenerated ?? false,
       origin: input.origin,
       mediaAssetId: input.mediaAssetId ?? null,
+      saleOperationId: input.saleOperationId ?? null,
       replyToMessageId: input.replyTo?.messageId ?? null,
       replyToWaMessageId: input.replyTo?.waMessageId ?? null,
       replyToText: input.replyTo?.text ?? null,
@@ -571,7 +573,22 @@ export async function sendText(input: {
   /** Revalida una guía de Netflix ya consumida justo antes de enviar el código. */
   netflixGuideDelivery?: () => Promise<boolean>;
   actorId?: string;
+  /** Operación de venta: evita crear dos salientes correlacionados. */
+  saleOperationId?: string;
 }): Promise<SendResult> {
+  if (input.saleOperationId) {
+    const [existing] = await getDb()
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(and(
+        eq(schema.message.organizationId, input.organizationId),
+        eq(schema.message.conversationId, input.conversationId),
+        eq(schema.message.saleOperationId, input.saleOperationId),
+        eq(schema.message.direction, "out")
+      ))
+      .limit(1);
+    if (existing) return { messageId: existing.id };
+  }
   const target = await prepareSend(
     input.conversationId,
     input.organizationId,
@@ -717,6 +734,7 @@ export async function sendText(input: {
     aiGenerated: input.aiGenerated,
     origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
     replyTo,
+    saleOperationId: input.saleOperationId,
   });
 
   return { messageId };

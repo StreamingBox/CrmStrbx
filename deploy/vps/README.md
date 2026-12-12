@@ -170,6 +170,22 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Ventas y renovaciones reanudables — 1.10.149
+
+Despliega primero la API de Streaming Box con la migración
+`069_admin_operation_idempotency`. Antes de habilitar ventas, el CRM consulta
+`/admin/crm/operations-capabilities`; necesita recibir
+`inventorySale: true`, `renewal: true` y `encryptedReplay: true`. Si la API no
+confirma las tres capacidades, el CRM bloquea la operación antes del cobro.
+
+Luego despliega CRM `1.10.149`. Al iniciar, aplica la migración aditiva
+`0027_same_vapor` para persistir operaciones y correlacionar el mensaje enviado.
+Los reintentos usan la misma clave en CRM y Streaming Box; una entrega de
+resultado incierto queda para revisión y no se vuelve a enviar automáticamente.
+El texto de entrega queda cifrado en CRM hasta 30 minutos mientras la operación
+está pendiente; se purga al registrarla o vence ese plazo. No requiere cambiar
+credenciales ni ejecutar ventas de prueba en producción.
+
 ### Recordatorios agrupados por conversación — 1.10.148
 
 El worker agrupa los recordatorios pendientes, vigentes y listos del mismo chat
