@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.1` / Irene `2.0.2-strbx-commercial.22`; candidato CRM `1.11.2` / Irene `2.0.2-strbx-commercial.23`.
+**Estado:** producción CRM `1.11.2` / Irene `2.0.2-strbx-commercial.23` (2026-12-12).
 **Última actualización:** 2026-12-12
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -782,7 +782,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-| 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` (candidato) | «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
+| 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` | Producción: «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
 
 | 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
 
