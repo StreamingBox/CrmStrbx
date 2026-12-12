@@ -5,14 +5,14 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.0` / agente `2.0.2-strbx-commercial.21`; candidato CRM `1.11.1` / Irene `2.0.2-strbx-commercial.22`.
+**Estado:** producción CRM `1.11.1` / Irene `2.0.2-strbx-commercial.22`; candidato CRM `1.11.2` / Irene `2.0.2-strbx-commercial.23`.
 **Última actualización:** 2026-12-12
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
-### Identidad Irene y escalado silencioso — candidato CRM 1.11.1 / agente 2.0.2-strbx-commercial.22
+### Identidad Irene y escalado silencioso — CRM 1.11.1 / agente 2.0.2-strbx-commercial.22
 
 - El agente comercial se presenta como **Irene**. Este nombre identifica la persona del agente; el proveedor y modelo de lenguaje siguen siendo los configurados en Ajustes → IA.
 - Disparador: soporte, pago que requiere revisión, comprobante, entrega/credenciales, falta de stock o información aprobada, solicitud explícita de atención humana u otro caso que las reglas existentes deban escalar.
@@ -203,6 +203,20 @@ Evidencia: aclaración del propietario del 18/11/2026: disparar al recibir «CÓ
 Evidencia: aclaración del propietario del 15/11/2026 y casos del análisis
 histórico de ese día. Sin stock o con modalidad ambigua, el escalado sigue
 siendo silencioso.
+
+### Disney con ESPN es el producto Disney del catálogo — CRM 1.11.2 / Irene 2.0.2-strbx-commercial.23
+
+- Disparador: el cliente pregunta por «Disney con ESPN», «Disney+ con ESPN» o
+  una frase equivalente que vincule ESPN con Disney.
+- Acción: se reconoce como el único producto Disney activo del catálogo, no
+  como una segunda plataforma ni como un combo. Irene usa la respuesta rápida y
+  la tarifa configuradas para Disney; la configuración vigente es $12.000 COP
+  por 30 días.
+- Silencio/escalado: si Disney no está activo, no tiene stock confirmado o no
+  cuenta con una respuesta rápida única, se conserva el escalado silencioso.
+  «Disney Estándar» o «Disney sin ESPN» sigue sin ofrecerse ni sustituirse.
+
+Evidencia: aclaración del propietario del 2026-12-12.
 
 ### Sin avisos de disponibilidad al cliente — 1.10.94
 
@@ -768,7 +782,9 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-| 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` (candidato) | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
+| 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` (candidato) | «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
+
+| 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
 
 Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
 

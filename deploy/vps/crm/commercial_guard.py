@@ -118,6 +118,7 @@ NEW_PURCHASE = re.compile(r"\b(?:quiero|quisiera|deseo|necesito|me gustaria) (?:
 RENEWAL = re.compile(r"\b(?:renovar|renovacion|reactivar|reactivacion|activar de nuevo|para cancelar el mes|pagar el mes|se (?:me )?vence|ya vencio)\b")
 ALTERNATIVES = re.compile(r"\b(?:aparte de|a parte de|ademas de esas|ademas de esos|excepto|otras plataformas|otras pantallas|que mas (?:plataformas|pantallas|cuentas))\b")
 DISNEY_STANDARD_REQUEST = re.compile(r"\b(?:disney(?:\s+plus)?\s+(?:estandar|standard|basic[oa]?|sin\s+(?:el\s+)?espn)|(?:estandar|standard|basic[oa]?)\s+(?:de\s+)?disney(?:\s+plus)?|sin\s+(?:el\s+)?espn\s+(?:de\s+)?disney(?:\s+plus)?)\b")
+DISNEY_WITH_ESPN_REQUEST = re.compile(r"\bdisney(?:\s*\+|\s+plus)?\s+(?:con(?:\s+el)?|incluye|incluido|incluida|trae|tiene)\s+espn\b")
 DISNEY_PREMIUM_REQUEST = re.compile(r"\bdisney(?:\s*\+|\s+plus)?\s+premium\b")
 ACCOUNT_PROBLEM = re.compile(
     r"\b(?:problema|problemas|probemos|inconveniente|inconvenientes|bloquead[oa]|"
@@ -931,7 +932,11 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
                 return (None, False)
             return (reply, False)
         aliases = _catalog(profile)[platforms[0]][0]
-        if _unresolved_plus_combo(text, platforms[0]) or any(re.search(rf"\b{re.escape(alias)}\b\s+(?:y|mas|con)\s+\S+", normalized_text) for alias in aliases):
+        disney_with_espn = platforms[0] == "disney" and bool(DISNEY_WITH_ESPN_REQUEST.search(normalized_text))
+        if not disney_with_espn and (
+            _unresolved_plus_combo(text, platforms[0])
+            or any(re.search(rf"\b{re.escape(alias)}\b\s+(?:y|mas|con)\s+\S+", normalized_text) for alias in aliases)
+        ):
             return (None, True)  # Otra plataforma solicitada no pudo identificarse.
         requested = [key for key in platforms if not _last_offer_is_for_platform(profile, history, key)]
         if not requested:

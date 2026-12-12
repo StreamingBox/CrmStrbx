@@ -195,6 +195,34 @@ export async function getCatalog(organizationId: string) {
   });
 }
 
+/**
+ * Carga identidad y catálogo en una sola sesión externa. El modal de venta no
+ * necesita autenticar de nuevo por cada lectura del proveedor.
+ */
+export async function getSalesBootstrap(organizationId: string) {
+  return withSession(organizationId, async (session) => {
+    const [identity, platforms, prices] = await Promise.all([
+      requestJson(session, "/auth/me", userSchema),
+      requestJson(session, "/admin/platforms", objectArray),
+      requestJson(session, "/admin/prices", objectArray),
+    ]);
+    if (identity.user.role.trim().toLowerCase() !== "admin") {
+      throw new StreamingBoxProviderError("invalid_admin", "La cuenta guardada de Streaming Box no tiene rol administrador.");
+    }
+    return {
+      user: {
+        id: Number(identity.user.id),
+        name: identity.user.name,
+        email: identity.user.email,
+        role: identity.user.role,
+        currency: identity.user.currency,
+      },
+      platforms,
+      prices,
+    };
+  });
+}
+
 export async function searchUsers(organizationId: string, query: string) {
   return withSession(organizationId, async (session) => {
     const params = new URLSearchParams({ q: query, status: "active", page: "1", limit: "20" });

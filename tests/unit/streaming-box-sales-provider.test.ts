@@ -11,7 +11,7 @@ vi.mock("@/server/streaming-box-codes/automation", () => ({
     callback({ cookie: "fixture-session=private", email: "sales-admin@example.invalid" }),
 }));
 
-import { getInventory, renewSubscription, sellInventory, StreamingBoxProviderError } from "@/server/streaming-box-sales/provider";
+import { getInventory, getSalesBootstrap, renewSubscription, sellInventory, StreamingBoxProviderError } from "@/server/streaming-box-sales/provider";
 
 const capabilities = { version: 1, inventorySale: true, renewal: true, encryptedReplay: true };
 const saleResponse = {
@@ -109,5 +109,23 @@ describe("adaptador seguro de ventas Streaming Box", () => {
     expect(result.items[0]).not.toHaveProperty("email");
     expect(result.items[0]?.maskedEmail).toContain("@example.invalid");
     expect(JSON.stringify(result)).not.toContain("cliente-secreto");
+  });
+
+  it("valida operador y carga catálogo con una sola sesión externa", async () => {
+    const calls = installFetch([
+      { ok: true, user: { id: 20, name: "Operador", email: "sales-admin@example.invalid", role: "admin", currency: "COP", password: "no-exponer" } },
+      [{ id: 1, name: "Disney", is_active: true }],
+      [{ id: 21, platform_id: 1, platform_name: "Disney", days: 30, price: 12000, currency: "COP", is_active: true }],
+    ]);
+
+    const result = await getSalesBootstrap("org_fixture");
+
+    expect(result.user).toEqual({ id: 20, name: "Operador", email: "sales-admin@example.invalid", role: "admin", currency: "COP" });
+    expect(calls.map(({ url }) => new URL(url).pathname)).toEqual([
+      "/api/auth/me", "/api/admin/platforms", "/api/admin/prices",
+    ]);
+    expect(calls).toHaveLength(3);
+    expect(calls.every(({ init }) => new Headers(init?.headers).get("cookie") === "fixture-session=private")).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("no-exponer");
   });
 });

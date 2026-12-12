@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.2 — Consulta de ventas más rápida y Disney con ESPN
+
+- El modal de venta carga la sesión y el catálogo en una sola sesión autenticada de Streaming Box; deja de abrir y cerrar una sesión por plataforma antes de mostrar la pantalla.
+- El stock se consulta cuando eliges una plataforma. El modal ya no espera el inventario de todas las plataformas para abrir.
+- «Disney con ESPN» usa el mismo producto Disney, tarifa y respuesta rápida activos en el CRM; no se interpreta como combo ni como otra plataforma. Disney sin ESPN conserva su regla de escalado.
+- El inventario se vuelve a validar en Streaming Box al consultar la plataforma y antes de confirmar la venta.
+
 ## 1.11.1 — Irene y escalado silencioso
 
 - El agente se presenta como Irene en el CRM y en su perfil; el proveedor/modelo de lenguaje sigue siendo el configurado en Ajustes → IA.

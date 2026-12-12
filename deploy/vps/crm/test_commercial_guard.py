@@ -256,6 +256,21 @@ class CommercialGuardTest(unittest.TestCase):
         history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         self.assertEqual(procedural_only_reply(self.profile, "Me interesa Disney", [], True, history), ("Disney por 30 días: $12.000.", False))
 
+    def test_disney_with_espn_is_the_same_configured_disney_product(self):
+        self.profile.platform_prices.append({
+            "key": "disney", "name": "Disney", "aliases": ["disney", "disney plus"],
+            "priceCop": 12000, "durationDays": 30, "enabled": True, "stockAvailable": True,
+        })
+        self.profile.quick_replies.append({"shortcut": "disney", "body": "Disney: $12.000 COP por 30 días."})
+
+        for text in ("Tienes Disney con ESPN?", "Quiero Disney+ con ESPN"):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    procedural_only_reply(self.profile, text, [], True, []),
+                    ("Disney: $12.000 COP por 30 días.", False),
+                )
+        self.assertEqual(procedural_only_reply(self.profile, "Tienes Disney sin ESPN?", [], True, []), (None, True))
+
     def test_combo_uses_current_integer_prices_and_new_platform_aliases(self):
         self.profile.platform_prices = [
             {"key": "netflix", "name": "Netflix", "aliases": ["netflix"], "priceCop": 15000, "durationDays": 30, "enabled": True, "stockAvailable": True},

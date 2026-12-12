@@ -20,9 +20,8 @@ import type { ConversationDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
 import {
   currentSalesOperator,
-  getSalesCatalog,
+  getSalesBootstrap,
   getSalesInventory,
-  getSalesInventoryCount,
   chooseInventoryAccount,
   renewThroughCrm,
   sellAccountsThroughCrm,
@@ -99,8 +98,6 @@ export function ConversationSaleDialog({
   const [operator, setOperator] = useState<StreamingBoxSession["user"] | null>(null);
   const [platforms, setPlatforms] = useState<StreamingBoxPlatform[]>([]);
   const [platformStock, setPlatformStock] = useState<Record<number, number | null>>({});
-  const [platformStockLoading, setPlatformStockLoading] = useState(false);
-  const [platformStockError, setPlatformStockError] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
   const [platformQuery, setPlatformQuery] = useState("");
   const [prices, setPrices] = useState<StreamingBoxPrice[]>([]);
@@ -163,10 +160,9 @@ export function ConversationSaleDialog({
     setPhaseError("");
     setOperator(null);
     setPlatformStock({});
-    setPlatformStockLoading(false);
-    setPlatformStockError(false);
     try {
-      const session = await currentSalesOperator();
+      const catalog = renewalTarget ? null : await getSalesBootstrap();
+      const session = renewalTarget ? await currentSalesOperator() : { user: catalog!.user };
       if (revision !== loadRevision.current) return;
       if (session.user.role.trim().toLowerCase() !== "admin") {
         setPhase("forbidden");
@@ -181,35 +177,9 @@ export function ConversationSaleDialog({
         setPhase("ready");
         return;
       }
-      const catalog = await getSalesCatalog();
-      const platformRows = catalog.platforms;
-      const priceRows = catalog.prices;
-      if (revision !== loadRevision.current) return;
-      const activePlatforms = platformRows.filter((platform) => active(platform.is_active, platform.status));
+      const activePlatforms = catalog!.platforms.filter((platform) => active(platform.is_active, platform.status));
       setPlatforms(activePlatforms);
-      setPrices(priceRows.filter((price) => active(price.is_active)));
-      setPlatformStockLoading(activePlatforms.length > 0);
-      let nextPlatformIndex = 0;
-      let stockLookupFailed = false;
-      const nextStock: Record<number, number | null> = {};
-      const workers = Array.from({ length: Math.min(activePlatforms.length, 4) }, async () => {
-        while (nextPlatformIndex < activePlatforms.length) {
-          const platform = activePlatforms[nextPlatformIndex++];
-          if (!platform) continue;
-          try {
-            nextStock[platform.id] = await getSalesInventoryCount(platform.id);
-          } catch {
-            // If stock cannot be verified, keep the platform disabled instead of risking an unavailable sale.
-            nextStock[platform.id] = null;
-            stockLookupFailed = true;
-          }
-        }
-      });
-      await Promise.all(workers);
-      if (revision !== loadRevision.current) return;
-      setPlatformStock(nextStock);
-      setPlatformStockError(stockLookupFailed);
-      setPlatformStockLoading(false);
+      setPrices(catalog!.prices.filter((price) => active(price.is_active)));
       setPhase("ready");
     } catch (error) {
       if (revision !== loadRevision.current) return;
@@ -233,8 +203,6 @@ export function ConversationSaleDialog({
     setOperator(null);
     setPlatforms([]);
     setPlatformStock({});
-    setPlatformStockLoading(false);
-    setPlatformStockError(false);
     setPlatformMenuOpen(false);
     setPlatformQuery("");
     setPrices([]);
@@ -273,6 +241,7 @@ export function ConversationSaleDialog({
       const result = await getSalesInventory(id, nextPage);
       if (revision !== inventoryRevision.current) return;
       setInventoryCount(result.total);
+      setPlatformStock((current) => ({ ...current, [id]: result.total }));
       setInventoryPage(result.page);
       setInventoryPages(Math.max(result.totalPages, 1));
       const sorted = sortInventoryAccounts(result.items, id);
@@ -286,6 +255,7 @@ export function ConversationSaleDialog({
       setAccountId(selected ? String(selected.id) : "");
     } catch (error) {
       if (revision !== inventoryRevision.current) return;
+      setPlatformStock((current) => ({ ...current, [id]: null }));
       setInventoryError(errorMessage(error));
     } finally {
       if (revision === inventoryRevision.current) setInventoryBusy(false);
@@ -389,8 +359,7 @@ export function ConversationSaleDialog({
   }
 
   function selectPlatform(platform: StreamingBoxPlatform) {
-    const stock = platformStock[platform.id];
-    if (typeof stock !== "number" || stock <= 0 || saleBusy) return;
+    if (saleBusy || inventoryBusy) return;
     setPlatformId(String(platform.id));
     setPlatformQuery("");
     setPlatformMenuOpen(false);
@@ -465,7 +434,7 @@ export function ConversationSaleDialog({
         {phase === "loading" && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
             <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-            {renewalTarget ? "Consultando la cuenta del cliente en Streaming Box…" : "Verificando cuenta y consultando plataformas y stock en Streaming Box…"}
+            {renewalTarget ? "Verificando cuenta en Streaming Box…" : "Consultando plataformas y precios en Streaming Box…"}
           </div>
         )}
         {phase === "signed-out" && (
@@ -526,7 +495,7 @@ export function ConversationSaleDialog({
                     aria-expanded={platformMenuOpen}
                     aria-controls="conversation-sale-platform-options"
                     autoComplete="off"
-                    placeholder={platformStockLoading ? "Consultando stock en Streaming Box…" : "Buscar plataforma…"}
+                    placeholder="Buscar plataforma…"
                     className="h-10 w-full rounded-md border border-input bg-background py-2 pl-9 pr-9 text-sm"
                     value={platformMenuOpen ? platformQuery : selectedPlatform?.name ?? ""}
                     onFocus={() => {
@@ -543,13 +512,13 @@ export function ConversationSaleDialog({
                         setPlatformQuery("");
                       } else if (event.key === "Enter" && matchingPlatforms.length === 1) {
                         const onlyMatch = matchingPlatforms[0];
-                        if (onlyMatch && (platformStock[onlyMatch.id] ?? 0) > 0) {
+                        if (onlyMatch) {
                           event.preventDefault();
                           selectPlatform(onlyMatch);
                         }
                       }
                     }}
-                    disabled={saleBusy || platforms.length === 0 || platformStockLoading}
+                    disabled={saleBusy || platforms.length === 0}
                   />
                   <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-transform ${platformMenuOpen ? "rotate-180" : ""}`} aria-hidden />
                 </div>
@@ -560,48 +529,35 @@ export function ConversationSaleDialog({
                     aria-label="Plataformas y disponibilidad"
                     className="mt-1 max-h-52 overflow-y-auto rounded-md border border-input bg-card shadow-pop"
                   >
-                    {platformStockLoading ? (
-                      <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
-                        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-                        Consultando stock en Streaming Box…
-                      </p>
-                    ) : matchingPlatforms.length === 0 ? (
+                    {matchingPlatforms.length === 0 ? (
                       <p className="px-3 py-2.5 text-sm text-muted-foreground">
                         {platforms.length ? "No hay plataformas que coincidan con la búsqueda." : "No hay plataformas activas."}
                       </p>
                     ) : matchingPlatforms.map((platform) => {
                       const stock = platformStock[platform.id];
-                      const stockUnknown = stock === null || stock === undefined;
-                      const hasStock = !stockUnknown && stock > 0;
+                      const isSelected = platformId === String(platform.id);
                       return (
                         <button
                           key={platform.id}
                           type="button"
                           role="option"
                           aria-selected={platformId === String(platform.id)}
-                          aria-disabled={!hasStock}
-                          disabled={!hasStock || saleBusy}
+                          aria-disabled={saleBusy || inventoryBusy}
+                          disabled={saleBusy || inventoryBusy}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => selectPlatform(platform)}
-                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${hasStock ? "hover:bg-accent" : "cursor-not-allowed text-muted-foreground opacity-60"} ${platformId === String(platform.id) ? "bg-brand-soft text-brand-text" : ""}`}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${saleBusy || inventoryBusy ? "cursor-not-allowed text-muted-foreground opacity-60" : "hover:bg-accent"} ${isSelected ? "bg-brand-soft text-brand-text" : ""}`}
                         >
                           <span className="truncate">{platform.name}</span>
                           <span className="shrink-0 text-xs">
-                            {stockUnknown ? "Stock no verificado" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
+                            {stock === undefined ? "Selecciona para consultar" : stock === null ? "No se pudo consultar" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
                           </span>
                         </button>
                       );
                     })}
                   </div>
                 )}
-                {platformStockError && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-600">
-                    <span>El stock no se pudo verificar para algunas plataformas; quedaron bloqueadas.</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saleBusy}>
-                      Reintentar
-                    </Button>
-                  </div>
-                )}
+                <p className="mt-2 text-xs text-muted-foreground">El stock actualizado se consulta solo para la plataforma que elijas.</p>
               </div>
             </label>
 

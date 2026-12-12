@@ -191,6 +191,33 @@ si sigue sin responder, pausa la IA y pasa el chat a atención humana. Las filas
 históricas quedan inactivas. Para la imagen opcional de Nea, usa la base `2.0.2`
 con el parche Strbx `.21`; no cambia la versión principal del CRM ni del API.
 
+### Consulta de ventas más rápida y Disney con ESPN — 1.11.2
+
+El modal deja de esperar el inventario de cada plataforma para abrirse. Valida
+administrador y carga plataformas/precios en una sesión de Streaming Box; solo
+consulta el inventario de la plataforma que el operador elige. La venta conserva
+su validación de stock y de operación en el servidor. Irene reconoce Disney con
+ESPN como el mismo producto Disney configurado, no como un combo. No requiere
+migración; recrea `app` y `agent`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.2
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app agent
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Irene y escalado silencioso — 1.11.1
 
 Actualiza CRM y el servicio del agente juntos. Al iniciar, CRM aplica la

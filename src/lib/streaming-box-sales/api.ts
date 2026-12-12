@@ -187,6 +187,34 @@ export async function getSalesCatalog() {
   };
 }
 
+export async function getSalesBootstrap() {
+  const data = await crmRequest<{
+    user: StreamingBoxSession["user"];
+    platforms: Record<string, unknown>[];
+    prices: Record<string, unknown>[];
+  }>("/api/streaming-box-sales/bootstrap");
+  return {
+    user: data.user,
+    platforms: data.platforms.map((platform) => ({
+      id: Number(platform.id),
+      name: String(platform.name || ""),
+      is_active: platform.is_active as StreamingBoxPlatform["is_active"],
+      status: typeof platform.status === "string" ? platform.status : undefined,
+    } satisfies StreamingBoxPlatform)),
+    prices: data.prices.map((price) => ({
+      id: Number(price.id),
+      platform_id: Number(price.platform_id),
+      platform_name: String(price.platform_name || ""),
+      duration_id: Number(price.duration_id),
+      duration_name: String(price.duration_name || ""),
+      days: Number(price.days),
+      price: price.price as number | string,
+      currency: String(price.currency || "COP"),
+      is_active: price.is_active as StreamingBoxPrice["is_active"],
+    } satisfies StreamingBoxPrice)),
+  };
+}
+
 export async function getSalesPrices() {
   const catalog = await crmRequest<{ prices: Record<string, unknown>[] }>("/api/streaming-box-sales/catalog");
   return catalog.prices.map((price) => ({

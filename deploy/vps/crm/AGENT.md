@@ -6,7 +6,7 @@ El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
 conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
 MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.22` presenta al agente como Irene y combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.23` presenta al agente como Irene y combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para preguntas
 informativas respondibles desde la guía aprobada. Interpreta ráfagas y lenguaje
 natural; aclara opciones ambiguas sin inventar datos. Los escalados llevan una
@@ -68,12 +68,17 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-Irene `2.0.2-strbx-commercial.22` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.23` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
 «Disney o Netflix» y toma «me la regalas» como aceptación solo cuando responde
 a una cotización vigente.
+
+«Disney con ESPN» y «Disney+ con ESPN» son el mismo producto Disney del catálogo:
+ESPN es una característica, no una segunda plataforma ni un combo. Se usa la
+tarifa y respuesta rápida configuradas para Disney (actualmente $12.000 COP por
+30 días). Disney Estándar o Disney sin ESPN sigue sin ofrecerse.
 
 Cuando el dueño devuelve el control a la IA, el CRM marca el nuevo despacho como
 `replay`; Irene reevalúa esos mensajes con su memoria previa, pero solo añade al
