@@ -5,12 +5,22 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** CRM `1.10.147` desplegado; agrupación de recordatorios `1.10.148` candidata; agente `2.0.2-strbx-commercial.20`.
-**Última actualización:** 2026-12-10
+**Estado:** producción CRM `1.10.148` / agente `2.0.2-strbx-commercial.20`; candidato CRM `1.11.0` / agente `2.0.2-strbx-commercial.21`.
+**Última actualización:** 2026-12-11
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+### Fiabilidad de turnos y continuidad con atención humana — candidato CRM 1.11.0 / agente 2.0.2-strbx-commercial.21
+
+- Después de que el cerebro acepta un turno, el CRM espera 10 minutos y comprueba si existe una respuesta enviada por ese despacho. Solo reintenta si el mensaje sigue siendo el más reciente, no hay una respuesta humana, no existe otro despacho y la IA continúa elegible.
+- Un turno sin respuesta se reevalúa como `watchdogRetry`; no usa `replay`, que queda reservado para la acción manual del operador. Se intenta hasta dos veces; luego el CRM pausa la IA, registra `sin_respuesta` y publica un aviso visible. Si la ventana del canal ya está cerrada, el motivo pasa a `ventana`.
+- No se persigue al cliente si su último mensaje es un agradecimiento o confirmación breve y la respuesta anterior del agente no dejó una pregunta pendiente. Una respuesta enviada, un nuevo entrante, una intervención humana, una pausa o un despacho más reciente cancelan la revisión anterior.
+- El contexto del turno incorpora hasta ocho mensajes recientes de operador/equipo enviados después de la última respuesta real del agente, con redacción de datos sensibles. No incluye recordatorios automáticos ni plantillas. Estas automatizaciones tampoco sirven como evidencia de respuesta humana en el aprendizaje.
+- La agrupación normal se conserva; los saludos, textos de hasta tres palabras, enlaces de Marketplace y adjuntos pueden esperar hasta el valor largo configurado (por defecto, 8 segundos).
+
+Evidencia: comportamiento aprobado por el propietario para CRM 1.11.0.
 
 ### Recordatorios agrupados por conversación — CRM 1.10.148
 

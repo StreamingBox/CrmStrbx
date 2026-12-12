@@ -314,6 +314,15 @@
     transform-origin: left center;
     animation: support-code-close 5s linear forwards;
   }
+  @keyframes attention-notice-fade {
+    to {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .attention-notice-fade {
+    animation: attention-notice-fade 3s ease-out 17s forwards;
+  }
 
   /* Fondo del hilo: patrón original de doodles, muy tenue para mantener el
      contraste de las burbujas y los mensajes en ambos temas. */

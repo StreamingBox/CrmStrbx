@@ -495,9 +495,10 @@ async function persistOutbound(input: {
   status: "pending" | "sent" | "failed";
   error?: string | null;
   aiGenerated?: boolean;
-  origin: "ai" | "operator" | "template";
+  origin: "ai" | "operator" | "template" | "automation";
   mediaAssetId?: string | null;
   saleOperationId?: string | null;
+  dispatchId?: string | null;
   media?: typeof schema.mediaAsset.$inferSelect | null;
   replyTo?: {
     messageId: string;
@@ -526,6 +527,7 @@ async function persistOutbound(input: {
       origin: input.origin,
       mediaAssetId: input.mediaAssetId ?? null,
       saleOperationId: input.saleOperationId ?? null,
+      dispatchId: input.dispatchId ?? null,
       replyToMessageId: input.replyTo?.messageId ?? null,
       replyToWaMessageId: input.replyTo?.waMessageId ?? null,
       replyToText: input.replyTo?.text ?? null,
@@ -565,7 +567,7 @@ export async function sendText(input: {
   automated?: boolean;
   replyToMessageId?: string;
   /** Automatizaciones de texto guardado, sin generación de IA. */
-  origin?: "template";
+  origin?: "template" | "automation";
   expectedWhatsappWebAccountId?: string;
   /** Permiso interno exclusivo del aviso de ausencia para la activación vigente. */
   awayActivationId?: string;
@@ -575,6 +577,8 @@ export async function sendText(input: {
   actorId?: string;
   /** Operación de venta: evita crear dos salientes correlacionados. */
   saleOperationId?: string;
+  /** Respuesta atribuible al despacho que la produjo. */
+  dispatchId?: string;
 }): Promise<SendResult> {
   if (input.saleOperationId) {
     const [existing] = await getDb()
@@ -732,9 +736,10 @@ export async function sendText(input: {
         ? "pending"
         : "sent",
     aiGenerated: input.aiGenerated,
-    origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
+    origin: input.origin ?? (input.aiGenerated ? "ai" : input.automated ? "automation" : "operator"),
     replyTo,
     saleOperationId: input.saleOperationId,
+    dispatchId: input.dispatchId,
   });
 
   return { messageId };

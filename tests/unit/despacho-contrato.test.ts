@@ -75,6 +75,23 @@ describe("el evento de despacho — la forma es contrato", () => {
     expect(JSON.stringify(evento())).toBe(CUERPO);
   });
 
+  it("marca reintentos sin respuesta sin alterar la marca de reactivación manual", () => {
+    const reintento = armarEvento({
+      ...datosMinimos(),
+      watchdogRetry: true,
+      messages: [{
+        id: "msg_reintento",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "text",
+        text: "hola",
+        media: null,
+      }],
+    });
+    expect(reintento).toMatchObject({ watchdogRetry: true });
+    expect(reintento).not.toHaveProperty("replay");
+    expect(evento()).not.toHaveProperty("watchdogRetry");
+  });
+
   it("y se firma exactamente así", () => {
     expect(firmarCuerpo(CUERPO, SECRETO)).toBe(FIRMA);
     expect(firmarCuerpo(JSON.stringify(evento()), SECRETO)).toBe(FIRMA);

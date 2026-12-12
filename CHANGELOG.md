@@ -1,5 +1,14 @@
 # Cambios de Strbx CRM
 
+## 1.11.0 — Respuestas del agente más confiables
+
+- Revisa los turnos aceptados por el agente: espera 10 minutos, reintenta hasta dos veces sin duplicar el mensaje y pasa el chat a atención humana si sigue sin respuesta. Los reintentos automáticos usan una marca distinta a la reactivación manual.
+- La bandeja muestra el motivo del escalado en un aviso breve que se desvanece a los 20 segundos; también queda indicado en el perfil del chat.
+- El contexto del agente incluye mensajes recientes enviados manualmente por el equipo, y los recordatorios automáticos dejan de contarse como evidencia de respuesta humana.
+- Ajusta la ventana de agrupación: hasta 8 segundos para saludos, mensajes cortos, anuncios y adjuntos; conserva el valor configurado normal para mensajes completos.
+- Correlaciona respuestas de texto y códigos Netflix con el turno para evitar reintentos duplicados.
+- Incluye las ventas/renovaciones idempotentes de 1.10.149. Migración aditiva `0028_reliable_agent_turns`; requiere primero la API de Streaming Box `1.1.5` con `069_admin_operation_idempotency`. Mantiene la base Nea `2.0.2`, con adaptación Strbx `.21`.
+
 ## 1.10.149 — Ventas y renovaciones reanudables
 
 - Mueve las operaciones de Streaming Box al backend del CRM y agrega claves idempotentes también en la API para no repetir cobros ante timeouts.

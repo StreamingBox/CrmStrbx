@@ -26,6 +26,7 @@ const bodySchema = z.object({
   // lo comprueba el envío y sale como el mismo 422 `invalid_body` de siempre.
   text: z.string().min(1).max(MAX_TEXT_CHARS_ANY_CHANNEL, TEXT_TOO_LONG_ANY_CHANNEL),
   contextToken: z.string().max(120).optional(),
+  dispatchId: z.string().min(1).max(128).optional(),
 });
 
 // Última barrera: estas frases revelan al cliente que falta stock o que el CRM
@@ -195,6 +196,7 @@ export async function POST(req: Request) {
       text: responseText,
       aiGenerated: true,
       contextToken: body.data.contextToken,
+      dispatchId: body.data.dispatchId,
     });
     await auditAutomation(organizationId, "sent", body.data.conversationId, undefined, result.messageId);
     const tokenParts = body.data.contextToken?.split(":");

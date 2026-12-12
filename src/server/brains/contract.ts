@@ -55,6 +55,8 @@ export type EventoDespacho = {
   dispatchId: string;
   /** Reprocesamiento manual de mensajes ya leídos por el cerebro. */
   replay?: true;
+  /** Reintento automático por turno sin respuesta; no es una acción del operador. */
+  watchdogRetry?: true;
   organization: { id: string; slug: string | null };
   conversation: {
     id: string;
@@ -108,6 +110,7 @@ export type MensajeParaEvento = {
 export function armarEvento(datos: {
   dispatchId: string;
   replay?: boolean;
+  watchdogRetry?: boolean;
   organization: { id: string; slug: string | null };
   conversation: {
     id: string;
@@ -126,6 +129,7 @@ export function armarEvento(datos: {
   return {
     dispatchId: datos.dispatchId,
     ...(datos.replay ? { replay: true as const } : {}),
+    ...(datos.watchdogRetry ? { watchdogRetry: true as const } : {}),
     organization: {
       id: datos.organization.id,
       slug: datos.organization.slug,

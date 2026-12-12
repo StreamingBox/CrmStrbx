@@ -130,7 +130,7 @@ export async function handleGuidedNetflixCode(organizationId: string, conversati
   }
 }
 
-export async function deliverNetflixCode(organizationId: string, conversationId: string, guidedInboundId?: string): Promise<Response> {
+export async function deliverNetflixCode(organizationId: string, conversationId: string, guidedInboundId?: string, dispatchId?: string): Promise<Response> {
   const db = getDb();
   const contextToken = await automationToken(organizationId, conversationId);
   const { message, outbound } = await lastMessages(organizationId, conversationId);
@@ -245,6 +245,7 @@ export async function deliverNetflixCode(organizationId: string, conversationId:
       text: `Tu código de acceso de Netflix es: ${code}`,
       aiGenerated: true,
       contextToken,
+      dispatchId,
       expectedWhatsappWebAccountId: chat.whatsappWebAccountId ?? undefined,
       ...(guided ? { netflixGuideDelivery: async () => {
         const current = await eligibleChat(organizationId, conversationId, true);

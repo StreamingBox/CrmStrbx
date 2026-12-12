@@ -170,21 +170,26 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Ventas y renovaciones reanudables — 1.10.149
+### Ventas, renovaciones y continuidad del agente — 1.11.0
 
-Despliega primero la API de Streaming Box con la migración
+Despliega primero Streaming Box `1.1.5` con la migración
 `069_admin_operation_idempotency`. Antes de habilitar ventas, el CRM consulta
 `/admin/crm/operations-capabilities`; necesita recibir
 `inventorySale: true`, `renewal: true` y `encryptedReplay: true`. Si la API no
 confirma las tres capacidades, el CRM bloquea la operación antes del cobro.
 
-Luego despliega CRM `1.10.149`. Al iniciar, aplica la migración aditiva
-`0027_same_vapor` para persistir operaciones y correlacionar el mensaje enviado.
-Los reintentos usan la misma clave en CRM y Streaming Box; una entrega de
-resultado incierto queda para revisión y no se vuelve a enviar automáticamente.
-El texto de entrega queda cifrado en CRM hasta 30 minutos mientras la operación
-está pendiente; se purga al registrarla o vence ese plazo. No requiere cambiar
-credenciales ni ejecutar ventas de prueba en producción.
+Luego despliega CRM `1.11.0`. Al iniciar, aplica las migraciones aditivas
+`0027_same_vapor` y `0028_reliable_agent_turns`. La primera conserva las
+operaciones de venta/renovación con una clave compartida por CRM y Streaming
+Box; una entrega incierta queda para revisión y nunca vuelve a cobrar o enviar
+automáticamente. El texto de entrega se mantiene cifrado hasta 30 minutos y se
+purga al registrar la operación o vencer el plazo.
+
+La segunda registra a qué turno corresponde cada respuesta. Si el agente acepta
+un despacho y no hay respuesta en 10 minutos, CRM lo reintenta hasta dos veces;
+si sigue sin responder, pausa la IA y pasa el chat a atención humana. Las filas
+históricas quedan inactivas. Para la imagen opcional de Nea, usa la base `2.0.2`
+con el parche Strbx `.21`; no cambia la versión principal del CRM ni del API.
 
 ### Recordatorios agrupados por conversación — 1.10.148
 

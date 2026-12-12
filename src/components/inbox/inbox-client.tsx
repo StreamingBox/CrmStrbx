@@ -50,6 +50,7 @@ type AttentionNotice = {
   conversationId: string;
   contactName: string;
   reason: ModelHandoffDetail;
+  expiresAt: number;
 };
 
 type HiloCargado = {
@@ -138,6 +139,12 @@ export function InboxClient({
   const [deleteTarget, setDeleteTarget] = useState<ConversationDto | null>(null);
   const [inboxNotice, setInboxNotice] = useState<string | null>(null);
   const [attentionNotices, setAttentionNotices] = useState<AttentionNotice[]>([]);
+  useEffect(() => {
+    const timers = attentionNotices.map((notice) => window.setTimeout(() => {
+      setAttentionNotices((current) => current.filter((item) => item.key !== notice.key));
+    }, Math.max(0, notice.expiresAt - Date.now())));
+    return () => timers.forEach(window.clearTimeout);
+  }, [attentionNotices]);
   // Arranca cerrado: en pantallas angostas el panel de detalles es un cajón
   // ENCIMA del hilo, así que abrirlo por defecto taparía la conversación. El
   // efecto de abajo lo abre solo si de veras hay tres columnas de ancho.
@@ -628,6 +635,7 @@ export function InboxClient({
           conversationId: updatedId,
           contactName,
           reason: attentionRequired.reason,
+          expiresAt: Date.now() + 20_000,
         };
         setAttentionNotices((current) => [...current.filter((item) => item.conversationId !== updatedId), notice].slice(-3));
         playAttentionSound();
@@ -1265,9 +1273,9 @@ export function InboxClient({
         )}
       </section>
       {attentionNotices.length > 0 && (
-        <div className="fixed right-4 top-20 z-[121] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+        <div className="fixed right-4 top-20 z-[121] flex w-[min(21rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
           {attentionNotices.map((notice) => (
-            <div key={notice.key} role="status" className="rounded-xl border border-warning-soft bg-warning-tint p-3 text-warning-text shadow-xl">
+            <div key={notice.key} role="status" className="attention-notice-fade rounded-xl border border-warning-soft bg-warning-tint p-2.5 text-warning-text shadow-xl">
               <div className="flex items-start gap-2.5">
                 <BellRing className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <div className="min-w-0 flex-1">

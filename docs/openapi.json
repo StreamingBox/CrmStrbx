@@ -13,7 +13,7 @@
     "/api/bot/context": {
       "get": {
         "summary": "Contexto de una conversación",
-        "description": "Lo que solo el CRM sabe: quién es la persona, su etapa, si una persona tomó la conversación, si la ventana sigue abierta, de qué anuncio llegó y (con la agenda encendida) sus citas. Incluye hasta 30 mensajes recientes del CRM sin entregas ni códigos y un controlToken para invalidar respuestas de un turno sustituido. Por `conversationId` (recomendado: es el que trae el despacho) o por `identity`.",
+        "description": "Lo que solo el CRM sabe: quién es la persona, su etapa, si una persona tomó la conversación, si la ventana sigue abierta, de qué anuncio llegó y (con la agenda encendida) sus citas. Incluye mensajes recientes sin entregas ni códigos, humanAttention (hasta ocho mensajes recientes del equipo después de la última respuesta real de IA, con datos sensibles redactados) y un controlToken para invalidar respuestas de un turno sustituido. Por `conversationId` (recomendado: es el que trae el despacho) o por `identity`.",
         "parameters": [
           { "name": "conversationId", "in": "query", "schema": { "type": "string" } },
           { "name": "identity", "in": "query", "description": "Teléfono normalizado, `bsuid:<id>`, `ig:<id>`, `fb:<id>` o `tt:<id>`.", "schema": { "type": "string" } },
@@ -31,7 +31,7 @@
       "post": {
         "summary": "Contestarle al cliente",
         "description": "Sale por el mismo camino que la bandeja y queda marcado como IA. El CRM adapta el texto al canal (en Instagram, Messenger y TikTok le quita el formato). En una conversación de prueba del Laboratorio (`conversation.test` del despacho) la respuesta se GUARDA en el hilo y no se envía.",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "text"], "properties": { "conversationId": { "type": "string" }, "text": { "type": "string", "minLength": 1 }, "contextToken": { "type": "string", "maxLength": 120 } } } } } },
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "text"], "properties": { "conversationId": { "type": "string" }, "text": { "type": "string", "minLength": 1 }, "contextToken": { "type": "string", "maxLength": 120 }, "dispatchId": { "type": "string", "maxLength": 128, "description": "Correlaciona esta respuesta con el turno que la produjo para evitar reintentos duplicados." } } } } } },
         "responses": {
           "200": { "description": "Enviado (o guardado, en una de prueba)", "content": { "application/json": { "schema": { "type": "object", "properties": { "messageId": { "type": "string" }, "status": { "type": "string", "enum": ["sent"] } }, "required": ["messageId"] } } } },
           "404": { "$ref": "#/components/responses/NoEncontrada" },
@@ -46,7 +46,7 @@
       "post": {
         "summary": "Solicitar y enviar el código Netflix de esta conversación",
           "description": "Acción cerrada: solo Netflix, el mensaje más reciente del chat debe ser exactamente CÓDIGO (con puntuación final opcional), y debe existir una instrucción previa del CRM para escribir esa palabra. El chat individual de WhatsApp debe tener una única suscripción Netflix vigente asociada, la IA seguir activa y la integración administradora habilitada. El CRM consulta el proveedor y envía el código directamente por el mismo chat; el OTP nunca se devuelve al agente ni se guarda en una tabla de solicitudes. El bot solicita como máximo un código por pedido cada 30 días, compartido entre chats y suscripciones de la organización. Esta restricción no bloquea la generación manual desde Códigos.",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "platform"], "properties": { "conversationId": { "type": "string" }, "platform": { "type": "string", "const": "netflix" } }, "additionalProperties": false } } } },
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "platform"], "properties": { "conversationId": { "type": "string" }, "platform": { "type": "string", "const": "netflix" }, "dispatchId": { "type": "string", "maxLength": 128, "description": "Correlaciona el código enviado con el turno que lo solicitó." } }, "additionalProperties": false } } } },
         "responses": {
           "200": { "description": "El código se envió directamente al chat; no contiene el OTP.", "content": { "application/json": { "schema": { "type": "object", "properties": { "ok": { "type": "boolean", "const": true }, "sent": { "type": "boolean", "const": true }, "platform": { "type": "string", "const": "Netflix" } }, "required": ["ok", "sent", "platform"] } } } },
           "401": { "description": "Clave del agente inválida." },
@@ -249,6 +249,7 @@
         "type": "object",
         "properties": {
           "recentMessages": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "role": { "type": "string", "enum": ["user", "assistant"] }, "content": { "type": "string" } } } },
+          "humanAttention": { "type": "object", "description": "Mensajes textuales del equipo enviados después de la última respuesta real de IA; redactados y limitados a ocho.", "properties": { "afterAgentAt": { "type": ["string", "null"], "format": "date-time" }, "messages": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "at": { "type": "string", "format": "date-time" }, "text": { "type": "string", "maxLength": 500 } } } } } },
           "contact": { "type": "object", "properties": { "id": { "type": "string" }, "name": { "type": ["string", "null"] }, "identity": { "type": "string" }, "waIdentity": { "type": "string" }, "channel": { "$ref": "#/components/schemas/Canal" }, "phone": { "type": ["string", "null"] }, "ficha": { "type": "object", "additionalProperties": true } } },
           "conversation": { "type": "object", "properties": { "id": { "type": "string" }, "controlToken": { "type": ["string", "null"] }, "aiEnabled": { "type": "boolean" }, "handoffAt": { "type": ["string", "null"] }, "windowOpen": { "type": "boolean" }, "windowRemainingMs": { "type": ["integer", "null"] } } },
           "lead": { "type": ["object", "null"], "properties": { "id": { "type": "string" }, "stageName": { "type": "string" } } },

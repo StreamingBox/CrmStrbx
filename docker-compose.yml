@@ -58,6 +58,7 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_JUDGE_MODEL: ${OPENROUTER_JUDGE_MODEL:-}
       AGENT_COALESCE_MS: ${AGENT_COALESCE_MS:-6000}
+      AGENT_COALESCE_LARGO_MS: ${AGENT_COALESCE_LARGO_MS:-8000}
       # Lista separada por comas. Vacía = sin restricción; en el piloto se fija
       # el número de prueba para que solo ese chat reciba respuestas del agente.
       AGENT_AUTO_REPLY_ALLOWLIST: ${AGENT_AUTO_REPLY_ALLOWLIST:-}

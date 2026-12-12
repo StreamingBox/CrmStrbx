@@ -537,6 +537,7 @@ export const conversation = mysqlTable(
         "manual_reply",
         "soporte",
         "renovacion",
+        "sin_respuesta",
       ],
     }),
     /** Último mensaje entrante que el operador marcó atendido en la cola. */
@@ -822,7 +823,7 @@ export const message = mysqlTable(
      * queda el default y la UI lo ignora.
      */
     origin: text("origin", {
-      enum: ["ai", "operator", "manual", "template"],
+      enum: ["ai", "operator", "manual", "template", "automation"],
     })
       .notNull()
       .default("operator"),
@@ -832,6 +833,8 @@ export const message = mysqlTable(
     }),
     /** Correlación para impedir reenvíos de la misma entrega de venta. */
     saleOperationId: text("sale_operation_id"),
+    /** El turno del agente que originó esta respuesta, para su watchdog. */
+    dispatchId: text("dispatch_id"),
     waTimestamp: timestamp("wa_timestamp"),
     createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
@@ -846,6 +849,7 @@ export const message = mysqlTable(
     index("message_org_created_idx").on(t.organizationId, t.createdAt),
     index("message_org_wa_ts_idx").on(t.organizationId, t.waTimestamp),
     uniqueIndex("message_org_sale_operation_uq").on(t.organizationId, t.saleOperationId),
+    index("message_org_dispatch_idx").on(t.organizationId, t.dispatchId),
   ]
 );
 
@@ -1844,6 +1848,16 @@ export const dispatch = mysqlTable(
       .default("pendiente"),
     /** Reactivación manual: permite al cerebro volver a evaluar mensajes ya leídos. */
     replay: boolean("replay").notNull().default(false),
+    /** Raíz estable para agrupar respuestas del turno original y sus reintentos. */
+    watchdogRootId: text("watchdog_root_id"),
+    /** Entrantes que esta respuesta del cerebro realmente recibió. */
+    watchdogMessageIds: jsonb("watchdog_message_ids").$type<string[]>(),
+    /** Reintentos por falta de respuesta, solo se incrementa en la raíz. */
+    watchdogRetryCount: integer("watchdog_retry_count").notNull().default(0),
+    watchdogDueAt: timestamp("watchdog_due_at"),
+    watchdogState: text("watchdog_state", {
+      enum: ["waiting", "responded", "handed_off", "cancelled"],
+    }).notNull().default("cancelled"),
     /** Sube al tomar la fila: distingue a dos dueños de un mismo lease. */
     attempts: integer("attempts").notNull().default(0),
     /**
@@ -1893,6 +1907,7 @@ export const dispatch = mysqlTable(
     ),
     // La consulta del worker: pendientes cuya ventana ya venció.
     index("dispatch_status_notbefore_idx").on(t.status, t.notBefore),
+    index("dispatch_watchdog_due_idx").on(t.status, t.watchdogState, t.watchdogDueAt),
   ]
 );
 

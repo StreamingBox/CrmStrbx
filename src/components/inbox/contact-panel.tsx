@@ -48,6 +48,7 @@ const HANDOFF_LABELS: Record<string, string> = {
   manual_reply: "Respondiste desde el teléfono — IA en pausa",
   soporte: "Soporte de cuenta · IA en pausa",
   renovacion: "Solicitud de renovación · IA en pausa",
+  sin_respuesta: "El agente no respondió tras los reintentos",
 };
 
 export function ContactPanel({

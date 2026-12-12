@@ -21,6 +21,7 @@ import {
   tomarPendientes,
   type FilaDespacho,
 } from "@/server/dispatch/outbox";
+import { revisarTurnosSinRespuesta } from "@/server/dispatch/watchdog";
 
 /**
  * 021 — El worker del despachador.
@@ -58,6 +59,7 @@ type Estado = {
   // dejaría a la primera esperando a la segunda.
   cita: NodeJS.Timeout | null;
   citaEn: number | null;
+  watchdogRevisadoEn: number;
 };
 
 // En globalThis porque en dev los módulos se evalúan más de una vez (una por
@@ -74,6 +76,7 @@ function estado(): Estado {
       corriendo: false,
       cita: null,
       citaEn: null,
+      watchdogRevisadoEn: 0,
     };
   }
   return globalForWorker.__voceroDispatchWorker;
@@ -141,6 +144,14 @@ export async function tanda(ahora: Date = new Date()): Promise<number> {
         await procesar(fila);
       } finally {
         clearInterval(latido);
+      }
+    }
+    if (Date.now() - e.watchdogRevisadoEn >= 30_000) {
+      e.watchdogRevisadoEn = Date.now();
+      try {
+        await revisarTurnosSinRespuesta();
+      } catch {
+        console.error("[despacho] no se pudo revisar la respuesta del agente");
       }
     }
     return count;
@@ -230,7 +241,7 @@ async function procesar(fila: FilaDespacho): Promise<void> {
   if (!(await renovarLease(fila))) return;
 
   if (resultado.ok) {
-    if (!(await marcarEntregado(fila))) return;
+    if (!(await marcarEntregado(fila, evento.messages.map((message) => message.id)))) return;
     /**
      * 025 — Lo que entró mientras el evento iba en vuelo no viajó en él.
      *

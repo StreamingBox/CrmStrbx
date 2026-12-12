@@ -250,6 +250,7 @@ export async function construirEvento(
   return armarEvento({
     dispatchId: fila.id,
     replay: fila.replay,
+    watchdogRetry: fila.watchdogRootId !== fila.id && fila.watchdogRetryCount > 0,
     organization: org,
     conversation: {
       id: conv.id,

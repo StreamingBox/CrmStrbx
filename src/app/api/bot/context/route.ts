@@ -101,9 +101,24 @@ export async function GET(req: Request) {
   }
   const controlToken = await automationToken(organizationId, conversation.id);
   const state = conversation.isTest ? null : await automationState(organizationId, conversation.id);
-  const recent = await db.select({ direction: schema.message.direction, text: schema.message.text, type: schema.message.type, ai: schema.message.aiGenerated })
+  const recent = await db.select({ direction: schema.message.direction, text: schema.message.text, type: schema.message.type, ai: schema.message.aiGenerated, origin: schema.message.origin, status: schema.message.status, createdAt: schema.message.createdAt })
     .from(schema.message).where(and(eq(schema.message.organizationId, organizationId), eq(schema.message.conversationId, conversation.id), ne(schema.message.status, "failed")))
-    .orderBy(desc(schema.message.createdAt), desc(schema.message.id)).limit(30);
+    .orderBy(desc(schema.message.createdAt), desc(schema.message.id)).limit(60);
+  const chronological = recent.reverse();
+  const lastAgentIndex = chronological.findLastIndex((message) =>
+    message.direction === "out" && message.ai && message.origin === "ai"
+      && ["sent", "delivered", "read"].includes(message.status)
+  );
+  const humanAttention = {
+    afterAgentAt: lastAgentIndex >= 0 ? chronological[lastAgentIndex]!.createdAt.toISOString() : null,
+    messages: chronological.slice(lastAgentIndex + 1)
+      .filter((message) => message.direction === "out" && !message.ai && (message.origin === "operator" || message.origin === "manual") && message.status !== "failed")
+      .slice(-8)
+      .flatMap((message) => {
+        const text = redactConversationText(message.text ?? "", 500);
+        return text.trim() ? [{ at: message.createdAt.toISOString(), text }] : [];
+      }),
+  };
 
   const [leadRows, booking, anuncio] = await Promise.all([
     db
@@ -131,7 +146,7 @@ export async function GET(req: Request) {
 
   return Response.json({
     // Contexto acotado y sin entregas/códigos: incorpora las intervenciones humanas.
-    recentMessages: recent.reverse().filter((m) => !(m.ai && m.text === AWAY_MESSAGE)).map((m) => {
+    recentMessages: chronological.filter((m) => !(m.ai && m.text === AWAY_MESSAGE)).map((m) => {
       const text = m.text ?? "";
       const redacted = redactConversationText(text, 2000);
       const secret = redacted.startsWith("[mensaje con datos de acceso")
@@ -142,6 +157,7 @@ export async function GET(req: Request) {
         content: secret ? "[entrega o código oculto]" : redacted,
       };
     }),
+    humanAttention,
     contact: {
       id: contact.id,
       name: contact.name,
