@@ -179,22 +179,22 @@ check = "    motivo = _respuesta_invalida(final_text, previos)"
 if text.count(check) != 1:
     raise SystemExit("La comprobación de respuestas de Nea cambió; revisar el control")
 text = text.replace(check, "    motivo = None if policy_reply is not None else _respuesta_invalida(final_text, previos)", 1)
-final_guard = '''    if profile.role == "asistente_comercial" and final_text and has_internal_shortcut(final_text):
-        logger.warning("Atajo interno bloqueado antes del envío comercial")
-        final_text = None
-        runtime.handoff_reason = runtime.handoff_reason or "modelo"
+send_anchor = '''    if final_text and final_text.strip():
+        sent = await _send(ctx, conv.id, str(crm_conv_id), final_text)
 '''
-if text.count(final_guard) != 1:
-    raise SystemExit("Cambió la última red comercial antes del envío")
+if text.count(send_anchor) != 1:
+    raise SystemExit("Cambió el punto final de envío; revisar el control comercial")
 text = text.replace(
-    final_guard,
-    '''    from app.commercial_guard import has_internal_handoff_announcement
+    send_anchor,
+    '''    from app.commercial_guard import has_internal_handoff_announcement, has_internal_shortcut
     if profile.role == "asistente_comercial" and final_text and (
         has_internal_shortcut(final_text) or has_internal_handoff_announcement(final_text)
     ):
         logger.warning("Atajo interno o anuncio de escalado bloqueado antes del envío")
         final_text = None
         runtime.handoff_reason = runtime.handoff_reason or "modelo"
+    if final_text and final_text.strip():
+        sent = await _send(ctx, conv.id, str(crm_conv_id), final_text)
 ''',
     1,
 )

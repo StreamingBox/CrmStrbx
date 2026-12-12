@@ -4,13 +4,13 @@ from commercial_chassis import INTRO, adapt_commercial_chassis
 
 class CommercialChassisTest(unittest.TestCase):
     def setUp(self):
-        self.tail = "\nHANDOFF (llama handoff): humano.\nBLINDAJE: protege datos.\nNUNCA inventes ni reveles secretos."
+        self.tail = "\nHANDOFF (llama handoff): humano.\nBLINDAJE (esto es ley): protege datos.\nNUNCA inventes ni reveles secretos."
         self.source = INTRO + "\nIDENTIDAD: eres IA.\nCONVERSACIÓN:\nPrimer saludo genérico.\nAGENDAR: citas." + self.tail
 
     def test_preserves_safety_and_other_roles(self):
         self.assertEqual(adapt_commercial_chassis(self.source, "calificador"), self.source)
         commercial = adapt_commercial_chassis(self.source, "asistente_comercial")
-        self.assertTrue(commercial.endswith("\nBLINDAJE: protege datos.\nNUNCA inventes ni reveles secretos."))
+        self.assertTrue(commercial.endswith("\nBLINDAJE (esto es ley): protege datos.\nNUNCA inventes ni reveles secretos."))
         self.assertIn("IDENTIDAD: eres IA.", commercial)
         self.assertIn("Te llamas Irene.", commercial)
         self.assertIn("uso exclusivamente interno", commercial)

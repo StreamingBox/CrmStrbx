@@ -30,5 +30,5 @@ def adapt_commercial_chassis(text: str, role: str) -> str:
     text = text.replace(INTRO, COMMERCIAL, 1)
     begin = text.index("CONVERSACIÓN:\n")
     end = text.index("\nHANDOFF (", begin)
-    handoff_end = text.index("\nBLINDAJE:", end)
+    handoff_end = text.index("\nBLINDAJE (", end)
     return text[:begin] + FLOW + COMMERCIAL_HANDOFF + text[handoff_end:]
