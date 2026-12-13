@@ -317,9 +317,13 @@ a 10.000 COP por 30 días**. Esta autorización incorpora estas reglas:
 - El agente recibe hasta 30 mensajes recientes del CRM, incluidas intervenciones
   humanas, sin cuerpos de entregas o códigos. Evalúa la ráfaga pendiente con ese
   contexto; un token de control invalida envío/escalado si cambia el chat.
-  Responder manualmente pausa la IA e invalida turnos en curso. Reactivar exige
-  una acción explícita; se registra quién y cuándo. Las decisiones y motivos de
-  no despacho se muestran en los detalles del chat sin guardar texto o secretos.
+  Responder manualmente invalida turnos en curso y deja el chat en pausa hasta
+  que llegue un nuevo mensaje del cliente; entonces Irene retoma automáticamente
+  si la causa fue solo `manual_reply`. El modo manual antiguo sin handoff también
+  se recupera al recibir un mensaje. Una pausa explícita más reciente impide esa
+  reactivación. No se reproducen mensajes anteriores. Soporte, handoffs de Irene,
+  exclusiones, grupos, líneas pausadas y No disponible conservan prioridad. Las
+  decisiones y motivos de no despacho se muestran en el chat sin texto sensible.
 - Desde Pendientes o al reactivar se puede retomar explícitamente el turno de ese
   chat anterior al regreso, sin contar el aviso de ausencia como respuesta. El
   negocio debe estar disponible y el agente general habilitado. No se reproduce
@@ -799,6 +803,8 @@ qué mensaje activa la regla y qué hace el agente. Si una regla deja de aplicar
 márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
+
+| 2026-12-13 | `1.11.6` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
 
 | 2026-12-13 | Producción: `1.11.5` / `2.0.2-strbx-commercial.25` | Si preguntan por disponibilidad de Spotify/Spoty, Irene responde «Sí.» y usa solo la oferta aprobada de un mes; la falta de stock, tarifa o plantilla conserva el silencio y el escalado. |
 | 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` | Producción: las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |

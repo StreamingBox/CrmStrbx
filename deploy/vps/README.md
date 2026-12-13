@@ -170,6 +170,33 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Reactivar chats cuando el cliente vuelve a escribir — 1.11.6
+
+Una respuesta manual ya no deja el chat detenido para siempre: el siguiente
+mensaje nuevo del cliente reactiva Irene si el último control fue una respuesta
+humana, o si la conversación quedó apagada por el antiguo modo manual. Una pausa
+explícita posterior y los handoffs de soporte/modelo/pago/renovación siguen
+requiriendo que el operador los retome. Se procesa solo el mensaje nuevo; no se
+reproduce el historial. Sin migración; recrea solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.6
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Confirmar disponibilidad de Spotify — 1.11.5
 
 Cuando el cliente pregunta si hay o manejan Spotify/Spoty, Irene inicia con

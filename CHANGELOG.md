@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.6 — Reactivación segura tras un nuevo mensaje
+
+- Si la IA quedó pausada por una respuesta manual, o por el modo manual anterior sin handoff, el siguiente mensaje nuevo del cliente vuelve a activar el chat y se despacha a Irene.
+- Una pausa explícita posterior, soporte, handoffs del agente, contactos excluidos, grupos, líneas pausadas y No disponible conservan su prioridad.
+- No se reproduce el historial: se entrega únicamente el nuevo mensaje entrante.
+- Sin migración; recrea solo `app`. Irene no cambia de versión.
+
 ## 1.11.5 — Confirmación de disponibilidad de Spotify
 
 - Cuando preguntan si hay cuentas de Spotify/Spoty, Irene abre la respuesta con «Sí.» y conserva únicamente la respuesta rápida aprobada.

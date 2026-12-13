@@ -30,7 +30,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
-import { auditAutomation } from "@/server/dispatch/audit";
+import { auditAutomation, resumeForEligibleInbound } from "@/server/dispatch/audit";
 import { handleAwayInbound } from "@/server/away/service";
 import { handleGuidedNetflixCode, isNetflixCodeKeyword } from "@/server/streaming-box-codes/delivery";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
@@ -995,6 +995,7 @@ export async function ingestInboundMessage(input: {
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
   if (!supportRequest && !greeted && !input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+    await resumeForEligibleInbound(organizationId, conversation.id, message.id);
     await despacharAlCerebro(conversation.id, organizationId, message.id);
   }
 }

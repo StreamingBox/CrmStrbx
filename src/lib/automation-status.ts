@@ -16,6 +16,7 @@ export const AUTOMATION_REASON_LABELS: Record<string, string> = {
   before_return: "Pendiente anterior al regreso; requiere retomarlo", outside_allowlist: "Fuera de los contactos permitidos",
   resumed: "El operador retomó el chat con IA", paused: "El operador pausó la IA", support: "El operador pasó el chat a soporte",
   human_reply: "Intervención humana; se invalidaron los turnos anteriores", stale_turn: "Respuesta descartada por cambio de control o intervención humana",
+  inbound_auto_resumed: "Irene se reactivó con el nuevo mensaje del cliente",
   watchdog_retry: "El CRM pidió al agente revisar de nuevo el mensaje sin respuesta",
   watchdog_handoff: "El agente no respondió tras los reintentos; requiere atención humana",
   sent: "Respuesta automática enviada", model_handoff: "El agente solicitó atención humana",
