@@ -5,14 +5,14 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.2` / Irene `2.0.2-strbx-commercial.23`; candidato CRM `1.11.3` / Irene `2.0.2-strbx-commercial.24`.
+**Estado:** producción CRM `1.11.3` / Irene `2.0.2-strbx-commercial.24` (2026-12-12).
 **Última actualización:** 2026-12-12
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
-### Dudas de garantía y retractaciones comerciales — candidato CRM 1.11.3 / Irene 2.0.2-strbx-commercial.24
+### Dudas de garantía y retractaciones comerciales — CRM 1.11.3 / Irene 2.0.2-strbx-commercial.24
 
 - Disparador: el cliente cuestiona o pregunta por la garantía durante una venta, o Irene intenta retractarse de un precio, garantía o condición comercial y decir que no puede confirmarlo.
 - Acción: el agente no redacta ni envía una confirmación improvisada. La regla determinista deja el mensaje sin respuesta y ejecuta handoff en ese mismo turno. Si el modelo produce una retractación, Irene la retiene antes del envío y la API del CRM funciona como segunda barrera: pausa la IA, registra atención humana con motivo `unconfirmed_offer` y no guarda ese texto en el chat.
@@ -791,7 +791,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-| 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` (candidato) | Las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |
+| 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` | Producción: las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |
 | 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` | Producción: «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
 
 | 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
