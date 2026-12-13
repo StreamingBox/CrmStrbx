@@ -12,6 +12,13 @@ conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
+### Confirmar disponibilidad de Spotify — CRM 1.11.5 / Irene 2.0.2-strbx-commercial.25
+
+- Disparador: la persona pregunta si hay, tienen o manejan cuentas de Spotify; se reconocen variantes como «Spoty».
+- Acción: solo con stock vigente, tarifa y respuesta rápida aprobadas, Irene contesta con un «Sí.» y después usa la respuesta rápida configurada, conservando su contenido.
+- Límite: el producto aprobado sigue siendo de un mes. No inventa ni agrega ofertas, precios o duraciones de varios meses.
+- Silencio/escalado: si no se confirma stock, tarifa o una plantilla única, no promete disponibilidad; guarda silencio y pasa el chat al dueño.
+
 ### Dudas de garantía y retractaciones comerciales — CRM 1.11.3 / Irene 2.0.2-strbx-commercial.24
 
 - Disparador: el cliente cuestiona o pregunta por la garantía durante una venta, o Irene intenta retractarse de un precio, garantía o condición comercial y decir que no puede confirmarlo.
@@ -678,8 +685,10 @@ las posteriores.
 - Se reconocen algunos errores frecuentes al escribir Netflix, como «neflix»,
   «netlix», «netflx» y «netfilx».
 - «Amazon» también se interpreta como Prime Video. «Spoty» se reconoce como
-  Spotify, pero no recibe un precio si no hay respuesta rápida aprobada para
-  Spotify. No se toman tarifas de las conversaciones para crear esa plantilla.
+  Spotify. Si preguntan si hay o manejan cuentas, Irene responde «Sí.» y usa
+  solo la respuesta rápida aprobada de un mes; no agrega ofertas de varios
+  meses. Sin stock confirmado, tarifa o plantilla única guarda silencio y escala.
+  No se toman tarifas de las conversaciones para crear esa plantilla.
 - Si el cliente pregunta por Disney o Prime Video como producto, se envía la
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
@@ -791,6 +800,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+| 2026-12-13 | `1.11.5` / `2.0.2-strbx-commercial.25` | Si preguntan por disponibilidad de Spotify/Spoty, Irene responde «Sí.» y usa solo la oferta aprobada de un mes; la falta de stock, tarifa o plantilla conserva el silencio y el escalado. |
 | 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` | Producción: las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |
 | 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` | Producción: «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
 

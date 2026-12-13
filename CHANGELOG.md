@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.5 — Confirmación de disponibilidad de Spotify
+
+- Cuando preguntan si hay cuentas de Spotify/Spoty, Irene abre la respuesta con «Sí.» y conserva únicamente la respuesta rápida aprobada.
+- La confirmación requiere stock vigente, tarifa y plantilla; si falta cualquiera, guarda silencio y escala.
+- Spotify conserva su plan aprobado de un mes; Irene no agrega precios ni ofertas de varios meses.
+- Actualiza Irene a `2.0.2-strbx-commercial.25`. Sin migración de base de datos; recrea `app` y `agent`.
+
 ## 1.11.4 — Stock visible al consultar plataformas
 
 - Restaura el conteo de inventario junto a cada plataforma del selector de ventas.

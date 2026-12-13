@@ -113,6 +113,10 @@ PLATFORM_TYPOS = {
     "prime": ("primevideo",),
     "crunchyroll": ("cronyiroll",),
 }
+SPOTIFY_AVAILABILITY_QUESTION = re.compile(
+    r"\b(?:tiene|tienes|tienen|tenemos|hay|manejas|manejan|vendes|venden|"
+    r"consigues|consiguen|ofreces|ofrecen|disponible|disponibilidad)\b"
+)
 PLATFORM_NAMES = {
     "netflix": "Netflix", "disney": "Disney", "prime": "Prime Video",
     "spotify": "Spotify", "max": "HBO/Max", "paramount": "Paramount",
@@ -714,7 +718,7 @@ def _learned_reply(profile, text: str):
     return None
 
 
-def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
+def _procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
     """Devuelve (texto, handoff) en el piloto; None deja el flujo normal.
 
     Las ofertas y acciones sensibles se resuelven con datos aprobados del CRM.
@@ -981,3 +985,37 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
         return (None, False)
 
     return None  # Comprensión abierta limitada por el prompt y el conocimiento aprobado.
+
+
+def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
+    """Afirma disponibilidad de Spotify solo junto a la oferta aprobada y stock vigente."""
+    result = _procedural_only_reply(profile, text, images, greeted, history, stock_blocks)
+    if result is None:
+        return None
+    reply, handoff = result
+    if not reply or handoff:
+        return result
+    normalized_text = _normalized(text)
+    platforms = _platforms_in_text(normalized_text, profile)
+    if (
+        platforms != ["spotify"]
+        or not SPOTIFY_AVAILABILITY_QUESTION.search(normalized_text)
+        or _requested_days(text)
+        or QUANTITY_REQUEST.search(normalized_text)
+    ):
+        return result
+    approved_reply = _find_reply(profile, "spotify")
+    if not approved_reply or not _same_message(reply, approved_reply):
+        return result
+    greeting = re.match(
+        r"^\s*((?:¡\s*)?(?:hola|buenos?\s+d[ií]as|buenas?\s+(?:tardes|noches))\b[!,¡.\s]*)",
+        reply,
+        flags=re.IGNORECASE,
+    )
+    greeting_text = greeting.group(1).strip() if greeting else ""
+    body = reply[greeting.end():].lstrip() if greeting else reply
+    if re.match(r"^\s*(?:si\b|claro\b|por supuesto\b)", _normalized(body)):
+        return result
+    affirmative = "Sí. "
+    prefix = f"{greeting_text} " if greeting_text else ""
+    return (f"{prefix}{affirmative}{body or approved_reply}", handoff)

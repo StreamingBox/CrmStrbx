@@ -6,7 +6,7 @@ El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
 conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
 MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.24` presenta al agente como Irene y combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.25` presenta al agente como Irene y combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para preguntas
 informativas respondibles desde la guía aprobada. Interpreta ráfagas y lenguaje
 natural; aclara opciones ambiguas sin inventar datos. Los escalados llevan una
@@ -68,7 +68,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-Irene `2.0.2-strbx-commercial.24` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.25` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
@@ -176,8 +176,10 @@ las variables de atención manual de WhatsApp 4 y todas las pausas individuales.
 4. Envía un saludo con enlace de Marketplace, responde `Netflix`, luego `Sí, me
    interesa` y pide `el medio de pago` o `Nequi`; también prueba `Te voy a
    pagar por Daviplata`. Verifica que salgan los atajos guardados y que la IA
-   se pause tras la respuesta de pago. Una respuesta
-   `Spotify` debe quedar sin mensaje del bot y pasar a atención humana. `/reset`
+   se pause tras la respuesta de pago. Si consultas «¿tienes cuentas de Spoty?»
+   con stock confirmado, Irene responde «Sí.» y usa únicamente la oferta
+   aprobada de Spotify de un mes; no agrega precios o planes de varios meses.
+   Si falta stock o la respuesta aprobada, guarda silencio y escala. `/reset`
    desde el teléfono tester borra la memoria de esa prueba en Nea, pero no
    elimina los mensajes del CRM.
 
