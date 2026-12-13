@@ -5,7 +5,7 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.5` / Irene `2.0.2-strbx-commercial.25` (2026-12-13).
+**Estado:** producción CRM `1.11.6` / Irene `2.0.2-strbx-commercial.25` (2026-12-13).
 **Última actualización:** 2026-12-13
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
@@ -804,7 +804,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-| 2026-12-13 | `1.11.6` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
+| 2026-12-13 | Producción: `1.11.6` / Irene `2.0.2-strbx-commercial.25` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
 
 | 2026-12-13 | Producción: `1.11.5` / `2.0.2-strbx-commercial.25` | Si preguntan por disponibilidad de Spotify/Spoty, Irene responde «Sí.» y usa solo la oferta aprobada de un mes; la falta de stock, tarifa o plantilla conserva el silencio y el escalado. |
 | 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` | Producción: las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |
