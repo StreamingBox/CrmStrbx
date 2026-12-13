@@ -5,12 +5,22 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.6` / Irene `2.0.2-strbx-commercial.25` (2026-12-13).
+**Estado:** candidato CRM `1.11.7` / Irene `2.0.2-strbx-commercial.26` (2026-12-13).
 **Última actualización:** 2026-12-13
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+### Respuestas estrictamente dentro del árbol — candidato CRM 1.11.7 / Irene 2.0.2-strbx-commercial.26
+
+- Disparador: cualquier turno de una conversación comercial atendida por Irene.
+- Acción: responde con la rama del árbol y las respuestas rápidas/datos aprobados. En una pregunta informativa permitida, responde solo con el dato explícito de la guía y ciñéndose a lo preguntado.
+- Límites: no añade ejemplos, plataformas sugeridas, explicaciones, frases de seguimiento ni preguntas que el árbol no autorice. Las preguntas aclaratorias se generan desde ramas deterministas y solo pueden enumerar opciones que el cliente haya mencionado. Si el cliente dice «de fútbol» sin nombrar plataforma, Irene no infiere Disney/ESPN ni otra oferta.
+- Silencio/escalado: si no hay una rama o dato aprobado aplicable, guarda silencio y ejecuta el handoff interno; nunca dice que dejó una nota, que el dueño revisará el caso ni que alguien contactará al cliente. La configuración de saludo no se completa con texto inventado si está vacía.
+- Barreras: el agente bloquea antes del envío las plataformas no solicitadas, preguntas improvisadas y anuncios indirectos de revisión; la API del CRM también retiene promesas de dejar el caso anotado para revisión del dueño y asigna el chat a atención humana.
+
+Evidencia: ejemplos reportados por el propietario el 2026-12-13.
 
 ### Confirmar disponibilidad de Spotify — CRM 1.11.5 / Irene 2.0.2-strbx-commercial.25
 
@@ -804,6 +814,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+| 2026-12-13 | Candidato `1.11.7` / Irene `2.0.2-strbx-commercial.26` | Limita las respuestas a ramas e información aprobadas, bloquea ejemplos de plataformas no solicitadas, preguntas improvisadas y frases indirectas de revisión del dueño; ambigüedad sin rama aprobada queda en silencio y con handoff interno. |
 | 2026-12-13 | Producción: `1.11.6` / Irene `2.0.2-strbx-commercial.25` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
 
 | 2026-12-13 | Producción: `1.11.5` / `2.0.2-strbx-commercial.25` | Si preguntan por disponibilidad de Spotify/Spoty, Irene responde «Sí.» y usa solo la oferta aprobada de un mes; la falta de stock, tarifa o plantilla conserva el silencio y el escalado. |

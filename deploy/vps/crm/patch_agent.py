@@ -186,16 +186,29 @@ if text.count(send_anchor) != 1:
     raise SystemExit("Cambió el punto final de envío; revisar el control comercial")
 text = text.replace(
     send_anchor,
-    '''    from app.commercial_guard import has_internal_handoff_announcement, has_internal_shortcut, has_unconfirmed_commercial_correction
+    '''    from app.commercial_guard import has_internal_handoff_announcement, has_internal_shortcut, has_unconfirmed_commercial_correction, has_unrequested_platform_reference, has_unapproved_model_question
     correction = profile.role == "asistente_comercial" and final_text and has_unconfirmed_commercial_correction(final_text)
+    unrequested_platform = (
+        profile.role == "asistente_comercial" and policy_reply is None and final_text
+        and has_unrequested_platform_reference(final_text, policy_text, policy_history, profile)
+    )
+    unapproved_question = (
+        profile.role == "asistente_comercial" and policy_reply is None and final_text
+        and has_unapproved_model_question(final_text)
+    )
     if profile.role == "asistente_comercial" and final_text and (
-        has_internal_shortcut(final_text) or has_internal_handoff_announcement(final_text) or correction
+        has_internal_shortcut(final_text) or has_internal_handoff_announcement(final_text)
+        or correction or unrequested_platform or unapproved_question
     ):
-        logger.warning("Texto interno o retractación comercial bloqueada antes del envío")
+        logger.warning("Texto comercial fuera de regla bloqueado antes del envío")
         final_text = None
         runtime.handoff_reason = runtime.handoff_reason or "modelo"
         if correction and hasattr(ctx.crm, "set_handoff_detail"):
             ctx.crm.set_handoff_detail("unconfirmed_offer")
+        elif unrequested_platform and hasattr(ctx.crm, "set_handoff_detail"):
+            ctx.crm.set_handoff_detail("unclassified")
+        elif unapproved_question and hasattr(ctx.crm, "set_handoff_detail"):
+            ctx.crm.set_handoff_detail("unclassified")
     if final_text and final_text.strip():
         sent = await _send(ctx, conv.id, str(crm_conv_id), final_text)
 ''',

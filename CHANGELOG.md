@@ -1,5 +1,13 @@
 # Cambios de Strbx CRM
 
+## 1.11.7 — Respuestas comerciales ceñidas al árbol
+
+- Irene ya no inventa ejemplos de plataformas ni preguntas fuera del árbol; las aclaraciones neutrales salen únicamente de las ramas del CRM y usan opciones mencionadas por el cliente.
+- Una consulta ambigua como «de fútbol» no provoca que sugiera Disney con ESPN. Sin una regla o dato aprobado, el chat queda en silencio y pasa a atención humana.
+- El agente y la API del CRM bloquean anuncios indirectos como «lo dejo anotado para que el dueño lo revise contigo» antes de enviarlos.
+- No agrega preguntas ni presentaciones a un saludo configurado, y no inventa uno si falta.
+- Actualiza Irene a `2.0.2-strbx-commercial.26`. Sin migración de base de datos; recrea `app` y `agent`.
+
 ## 1.11.6 — Reactivación segura tras un nuevo mensaje
 
 - Si la IA quedó pausada por una respuesta manual, o por el modo manual anterior sin handoff, el siguiente mensaje nuevo del cliente vuelve a activar el chat y se despacha a Irene.

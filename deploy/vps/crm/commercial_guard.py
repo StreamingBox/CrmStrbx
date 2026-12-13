@@ -29,6 +29,18 @@ INTERNAL_HANDOFF_ANNOUNCEMENT = re.compile(
     r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b",
     re.I,
 )
+INTERNAL_NOTE_OR_REVIEW = re.compile(
+    r"\b(?:lo|la|eso|tu caso|tu solicitud)\s+(?:dejo|deje|dejamos|dejan|"
+    r"anoto|anote|anotamos|registro|registre|registramos)\b.{0,120}\b"
+    r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b|"
+    r"\b(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b"
+    r".{0,80}\b(?:lo\s+)?(?:revise|revisar|verifique|verificar|valide|validar|"
+    r"resuelva|resolver|atienda|atender|mire|mirar|analice|analizar)\b|"
+    r"\b(?:dejo|deje|dejamos|anoto|anote|registre|registramos)\b.{0,100}\b"
+    r"(?:anotado|registrado|nota)\b.{0,100}\b(?:para que|al|a)\b.{0,60}\b"
+    r"(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b",
+    re.I,
+)
 
 
 def _normalizar_texto(texto: str) -> str:
@@ -44,7 +56,11 @@ def has_internal_shortcut(texto: str) -> bool:
 
 def has_internal_handoff_announcement(texto: str) -> bool:
     """Detecta promesas al cliente sobre un handoff que solo debe ocurrir en CRM."""
-    return bool(INTERNAL_HANDOFF_ANNOUNCEMENT.search(_normalizar_texto(texto)))
+    normalized = _normalizar_texto(texto)
+    return bool(
+        INTERNAL_HANDOFF_ANNOUNCEMENT.search(normalized)
+        or INTERNAL_NOTE_OR_REVIEW.search(normalized)
+    )
 
 
 UNCONFIRMED_COMMERCIAL_CORRECTION = re.compile(
@@ -505,6 +521,19 @@ def _platforms_in_text(text: str, profile=None):
     return list(dict.fromkeys(span[2] for span in _platform_spans(text, profile)))
 
 
+def has_unrequested_platform_reference(text: str, customer_text: str, history=None, profile=None) -> bool:
+    """Bloquea ejemplos de plataformas que el cliente no pidió ni se le cotizaron."""
+    mentioned = set(_platforms_in_text(text, profile))
+    allowed = set(_platforms_in_text(customer_text, profile))
+    allowed.update(_last_quoted_platforms(profile, history))
+    return bool(mentioned - allowed)
+
+
+def has_unapproved_model_question(text: str) -> bool:
+    """Las preguntas del árbol son deterministas; el modelo no improvisa nuevas."""
+    return "?" in text or "¿" in text
+
+
 def _alternative_platform_choice(text: str, profile=None):
     normalized = _normalized(text)
     mentions = _platform_spans(normalized, profile)
@@ -719,12 +748,7 @@ def _learned_reply(profile, text: str):
 
 
 def _procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
-    """Devuelve (texto, handoff) en el piloto; None deja el flujo normal.
-
-    Las ofertas y acciones sensibles se resuelven con datos aprobados del CRM.
-    Las preguntas informativas seguras no clasificadas pasan al modelo con la
-    guía y el conocimiento del negocio; el prompt le prohíbe inventar datos.
-    """
+    """Devuelve (texto, handoff) para las ramas comerciales aprobadas del árbol."""
     kb = profile.kb_text or ""
     if profile.role != "asistente_comercial" or START not in kb:
         return None
@@ -751,9 +775,7 @@ def _procedural_only_reply(profile, text: str, images: list, greeted: bool, hist
             return (None, False)
         greeting = (profile.greeting or "").strip()
         if not greeting:
-            greeting = f"Hola, soy {profile.agent_name}, el asistente virtual."
-        if "plataforma" not in _normalized(greeting):
-            greeting += "\n¿En qué plataforma tienes interés?"
+            return (None, True)
         return (greeting, False)
 
     last = _last_assistant(history)
@@ -851,6 +873,8 @@ def _procedural_only_reply(profile, text: str, images: list, greeted: bool, hist
             if reply is None:
                 record_stock_blocks(platforms)
             return (reply, reply is None)
+        if not platforms and not relevant:
+            return (None, True)  # No proponer plataformas ante una petición ambigua como «de fútbol».
         return None  # El modelo puede responder solo con datos explícitos de la guía aprobada.
     if re.search(r"\b(?:no (?:son |sean |las quiero )?independientes|compartid[oa]s?|misma cuenta)\b", normalized_text):
         return (None, True)
@@ -984,7 +1008,7 @@ def _procedural_only_reply(profile, text: str, images: list, greeted: bool, hist
         # Plataforma nueva o respuesta ambigua: el dueño puede intervenir sin inventar oferta.
         return (None, False)
 
-    return None  # Comprensión abierta limitada por el prompt y el conocimiento aprobado.
+    return (None, True)  # Sin una rama aprobada, silencio y handoff interno; no respuesta abierta.
 
 
 def procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):

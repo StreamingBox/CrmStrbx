@@ -126,9 +126,9 @@ export async function POST(req: Request) {
     return Response.json({ messageId: guardada.messageId, status: "sent" });
   }
 
-  // Último control independiente del agente: los anuncios de escalado y los
-  // atajos internos no se envían. Se retiene el texto, se pausa la IA y se
-  // deja el chat en atención humana.
+  // Último control independiente del agente: los anuncios de escalado,
+  // promesas de revisión por el dueño y atajos internos no se envían. Se
+  // retiene el texto, se pausa la IA y se deja el chat en atención humana.
   if (isInternalHandoffAnnouncement(body.data.text) || isInternalQuickReplyShortcut(body.data.text)) {
     const now = new Date();
     const [updated] = await db

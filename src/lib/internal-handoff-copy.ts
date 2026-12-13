@@ -23,7 +23,23 @@ export function isInternalHandoffAnnouncement(text: string): boolean {
       normalized
     );
 
-  return announcesTransfer || promisesFollowUp || promisesInternalReview;
+  const recordsForOwnerReview =
+    /\b(?:lo|la|eso|tu caso|tu solicitud)\s+(?:dejo|deje|dejamos|dejan|anoto|anote|anotamos|registro|registre|registramos)\b.{0,120}\b(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b/.test(
+      normalized
+    );
+
+  const promisesOwnerReview =
+    /\b(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b.{0,80}\b(?:lo\s+)?(?:revise|revisar|verifique|verificar|valide|validar|resuelva|resolver|atienda|atender|mire|mirar|analice|analizar)\b|\b(?:dejo|deje|dejamos|anoto|anote|registre)\b.{0,100}\b(?:anotado|registrado|nota)\b.{0,100}\b(?:para que|al|a)\b.{0,60}\b(?:dueno|propietario|equipo|persona|alguien|asesor(?:a)?)\b/.test(
+      normalized
+    );
+
+  return (
+    announcesTransfer ||
+    promisesFollowUp ||
+    promisesInternalReview ||
+    recordsForOwnerReview ||
+    promisesOwnerReview
+  );
 }
 
 /** Retiene retractaciones comerciales para escalar el chat sin exponerlas. */
