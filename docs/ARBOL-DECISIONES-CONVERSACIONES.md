@@ -5,20 +5,20 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** candidato CRM `1.11.8` / Irene `2.0.2-strbx-commercial.27` (2026-12-13).
+**Estado:** producción CRM `1.11.8` / Irene `2.0.2-strbx-commercial.27`, commit `b8fae31` (2026-12-13).
 **Última actualización:** 2026-12-13
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
-### No responder con el modelo abierto si falta el árbol — candidato CRM 1.11.8 / Irene 2.0.2-strbx-commercial.27
+### No responder con el modelo abierto si falta el árbol — producción CRM 1.11.8 / Irene 2.0.2-strbx-commercial.27
 
 - Disparador: el perfil tiene rol comercial, pero no contiene el bloque único del árbol de decisiones.
 - Acción: no se inicia generación abierta ni se envía texto al cliente; Irene deja el turno en silencio y ejecuta el handoff interno.
 - Alcance: se conserva para otros roles el comportamiento existente. El CRM mantiene su bloqueo independiente de mensajes que anuncian escalado o prometen revisión del dueño.
 
-Evidencia: revisión de cierre del release 1.11.7, 2026-12-13.
+Evidencia: despliegue verificado en producción, commit `b8fae31`, 2026-12-13.
 
 ### Respuestas estrictamente dentro del árbol — CRM 1.11.7 / Irene 2.0.2-strbx-commercial.26
 
@@ -822,7 +822,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
-| 2026-12-13 | Candidato `1.11.8` / Irene `2.0.2-strbx-commercial.27` | Si falta el bloque del árbol comercial, no se abre el modelo; silencio y handoff interno. |
+| 2026-12-13 | Producción `1.11.8` / Irene `2.0.2-strbx-commercial.27`, commit `b8fae31` | Si falta el bloque del árbol comercial, no se abre el modelo; silencio y handoff interno. |
 | 2026-12-13 | Producción `1.11.7` / Irene `2.0.2-strbx-commercial.26`, commit `5986003` | Limita las respuestas a ramas e información aprobadas, bloquea ejemplos de plataformas no solicitadas, preguntas improvisadas y frases indirectas de revisión del dueño; ambigüedad sin rama aprobada queda en silencio y con handoff interno. |
 | 2026-12-13 | Producción: `1.11.6` / Irene `2.0.2-strbx-commercial.25` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
 
