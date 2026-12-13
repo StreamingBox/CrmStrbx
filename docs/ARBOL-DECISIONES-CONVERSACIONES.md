@@ -5,8 +5,8 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** producción CRM `1.11.3` / Irene `2.0.2-strbx-commercial.24` (2026-12-12).
-**Última actualización:** 2026-12-12
+**Estado:** producción CRM `1.11.4` / Irene `2.0.2-strbx-commercial.24` (2026-12-13).
+**Última actualización:** 2026-12-13
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
