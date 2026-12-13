@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut } from "@/lib/internal-handoff-copy";
+import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut, isUnconfirmedCommercialCorrection } from "@/lib/internal-handoff-copy";
 
 describe("frases internas de escalado", () => {
   it.each([
@@ -35,5 +35,22 @@ describe("atajos internos del CRM", () => {
     "Te paso los datos de pago configurados.",
   ])("conserva texto normal y enlaces legítimos: %s", (text) => {
     expect(isInternalQuickReplyShortcut(text)).toBe(false);
+  });
+});
+
+describe("correcciones comerciales internas", () => {
+  it.each([
+    "Antes de seguir, quiero corregir mi mensaje anterior: no puedo confirmar ese precio ni la garantía de Netflix, así que no los tomes como válidos por ahora.",
+    "No te puedo asegurar la disponibilidad; no lo tomes como confirmado.",
+    "Por aquí no puedo darte el proceso de compra.",
+  ])("retiene la retractación para escalar sin exponerla: %s", (text) => {
+    expect(isUnconfirmedCommercialCorrection(text)).toBe(true);
+  });
+
+  it.each([
+    "Netflix tiene garantía completa por 30 días.",
+    "Te comparto el proceso de compra aprobado.",
+  ])("no marca una respuesta comercial normal como retractación: %s", (text) => {
+    expect(isUnconfirmedCommercialCorrection(text)).toBe(false);
   });
 });

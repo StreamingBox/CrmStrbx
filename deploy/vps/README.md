@@ -191,6 +191,32 @@ si sigue sin responder, pausa la IA y pasa el chat a atención humana. Las filas
 históricas quedan inactivas. Para la imagen opcional de Nea, usa la base `2.0.2`
 con el parche Strbx `.21`; no cambia la versión principal del CRM ni del API.
 
+### Escalado silencioso ante dudas de garantía — 1.11.3
+
+Una pregunta o reclamo sobre garantía durante una venta se deja para el dueño,
+sin responder afirmativamente ni explicar el escalado. Si el modelo intenta
+retractarse de un precio, garantía o condición comercial, el texto se bloquea
+antes de enviarse; CRM pausa la IA y registra la atención humana. Actualiza
+CRM e Irene juntos. No requiere migración:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.3
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app agent
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Consulta de ventas más rápida y Disney con ESPN — 1.11.2
 
 El modal deja de esperar el inventario de cada plataforma para abrirse. Valida

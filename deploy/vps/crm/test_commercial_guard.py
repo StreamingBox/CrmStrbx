@@ -5,6 +5,7 @@ from commercial_guard import (
     END,
     has_internal_handoff_announcement,
     has_internal_shortcut,
+    has_unconfirmed_commercial_correction,
     procedural_only_reply,
 )
 
@@ -33,6 +34,23 @@ class CommercialGuardTest(unittest.TestCase):
             self.assertTrue(has_internal_shortcut(text), text)
         self.assertFalse(has_internal_shortcut("Consulta https://crm.example/pago para ver el estado."))
         self.assertFalse(has_internal_shortcut("Listo, te envío los datos de pago."))
+
+    def test_unconfirmed_commercial_corrections_are_internal(self):
+        for text in [
+            "Antes de seguir, quiero corregir mi mensaje anterior: no puedo confirmar ese precio ni la garantía de Netflix, así que no los tomes como válidos por ahora.",
+            "No te puedo asegurar la disponibilidad; no lo tomes como confirmado.",
+            "Por aquí no puedo darte el proceso de compra.",
+        ]:
+            self.assertTrue(has_unconfirmed_commercial_correction(text), text)
+        self.assertFalse(has_unconfirmed_commercial_correction("Te comparto el proceso de compra aprobado."))
+
+    def test_warranty_questions_and_objections_escalate_silently(self):
+        history = [
+            {"role": "assistant", "content": self.profile.quick_replies[0]["body"]},
+            {"role": "assistant", "content": self.profile.quick_replies[1]["body"]},
+        ]
+        for text in ["Aaaaa no me das garantía", "Netflix tiene garantía?", "La garantía es completa?"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
 
     def test_unconfirmed_stock_is_internal_and_only_for_a_quote(self):
         self.profile.platform_prices[0]["stockAvailable"] = False

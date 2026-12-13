@@ -23,6 +23,7 @@ class CommercialChassisTest(unittest.TestCase):
         self.assertIn("handoff EN ESE MISMO TURNO", commercial)
         self.assertIn("No escribas atajos como `/proceso`", commercial)
         self.assertIn("el CRM responde solo con la respuesta rápida aprobada de proceso", commercial)
+        self.assertIn("Si la persona cuestiona la garantía", commercial)
         self.assertIn("no un catálogo", commercial)
 
     def test_upstream_drift_fails_closed(self):

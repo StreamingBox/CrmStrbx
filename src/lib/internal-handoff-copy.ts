@@ -26,6 +26,16 @@ export function isInternalHandoffAnnouncement(text: string): boolean {
   return announcesTransfer || promisesFollowUp || promisesInternalReview;
 }
 
+/** Retiene retractaciones comerciales para escalar el chat sin exponerlas. */
+export function isUnconfirmedCommercialCorrection(text: string): boolean {
+  const normalized = text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-CO");
+
+  return /\bno (?:te )?puedo (?:confirmar|asegurar|garantizar|validar)\b.{0,160}\b(?:precio|valor|tarifa|garantia|disponibilidad|stock|oferta|producto)\b|\bno (?:lo|la|los|las) tomes? como (?:valido|validos|confirmado|confirmados)\b|\bno puedo darte (?:el )?(?:proceso|precio|valor|garantia|disponibilidad)\b|\b(?:quiero|debo) corregir (?:mi )?(?:mensaje|respuesta|oferta) anterior\b/i.test(normalized);
+}
+
 const INTERNAL_SHORTCUT =
   /(?:^|\s)\/(?:proceso|pago|nequi|saludo|netflix|disney|prime|spotify|max|paramount|crunchyroll|youtube|apple_tv|iptv|canva|capcut|chatgpt|notion|directv|gemini)\b/i;
 

@@ -47,6 +47,20 @@ def has_internal_handoff_announcement(texto: str) -> bool:
     return bool(INTERNAL_HANDOFF_ANNOUNCEMENT.search(_normalizar_texto(texto)))
 
 
+UNCONFIRMED_COMMERCIAL_CORRECTION = re.compile(
+    r"\bno (?:te )?puedo (?:confirmar|asegurar|garantizar|validar)\b.{0,160}\b"
+    r"(?:precio|valor|tarifa|garantia|disponibilidad|stock|oferta|producto)\b|"
+    r"\bno (?:lo|la|los|las) tomes? como (?:valido|validos|confirmado|confirmados)\b|"
+    r"\bno puedo darte (?:el )?(?:proceso|precio|valor|garantia|disponibilidad)\b|"
+    r"\b(?:quiero|debo) corregir (?:mi )?(?:mensaje|respuesta|oferta) anterior\b"
+)
+
+
+def has_unconfirmed_commercial_correction(texto: str) -> bool:
+    """Una retractación comercial es un handoff interno, nunca texto al cliente."""
+    return bool(UNCONFIRMED_COMMERCIAL_CORRECTION.search(_normalizar_texto(texto)))
+
+
 MARKETPLACE = re.compile(r"https?://(?:www\.|m\.)?facebook\.com/marketplace/item/[0-9]+/?(?:\?[^\s]*)?", re.I)
 GREETINGS = re.compile(
     r"(?:(?:hola|buenas noches|buenas tardes|buenos dias|buen dia|buenas|"
@@ -167,6 +181,7 @@ PAID = re.compile(
 PAYMENT_PROOF = re.compile(r"\b(?:pago aprobado|transferencia exitosa|(?:comparto|adjunto|aqui esta|aqui va) (?:el |mi )?(?:comprobante|soporte)|(?:te acabo de enviar|ya te envie|te envie|te mande) (?:el |mi )?(?:soporte|comprobante))\b|^(?:hola )?(?:comprobante|soporte de pago)\b")
 CATALOG_REQUEST = re.compile(r"\b(?:cuales (?:tienes|manejas|vendes)|(?:que|cuales) (?:plataformas|apps|servicios|cuentas) (?:tienes|manejas|vendes|hay)|catalogo|lista(?:do)? (?:de )?precios)\b")
 PRODUCT_DETAILS = re.compile(r"\b(?:dispositivos?|equipos?|televisor|tv|celular|computador|simultane[oa]s?|premium|estandar|anuncios|publicidad|4k|resolucion|garantia|peliculas?|series?|partidos?|futbol|canales|instalar|instalacion)\b")
+WARRANTY_REQUEST = re.compile(r"\b(?:garantia|garantias|garantizado|cobertura)\b")
 PRICE_REQUEST = re.compile(r"\b(?:cuanto cuesta|cuanto vale|que vale|que precio|precio|tarifa|valor|cuanto es)\b")
 DISCOUNT_REQUEST = re.compile(r"\b(?:descuento|descuentito|rebaja|rebajas|mas barato|mas economico|mejora el precio|precio especial|negociar el precio|bajame)\b")
 VISUAL_HELP_REQUEST = re.compile(r"\b(?:mira|revisa|ayudame|ayuda|que dice|que aparece|que error|lee|interpreta|puedes ayudar)")
@@ -500,6 +515,8 @@ def handoff_detail(profile, text: str, images=None, stock_blocks=None) -> str:
     normalized = _normalized(text)
     if stock_blocks:
         return "stock"
+    if WARRANTY_REQUEST.search(normalized):
+        return "unconfirmed_offer"
     if PAID.search(normalized) or PAYMENT_PROOF.search(normalized) or PAYMENT_REQUEST.search(normalized):
         return "payment"
     if (SUPPORT_ISSUE.search(normalized) or ACCOUNT_SUPPORT_REQUEST.search(normalized)
@@ -782,6 +799,10 @@ def procedural_only_reply(profile, text: str, images: list, greeted: bool, histo
             and not NEW_PURCHASE.search(normalized_text)):
         return (None, True)  # Consultas personales/de soporte sobre números o cuentas.
     platforms = _platforms_in_text(normalized_text, profile)
+    # No hay un dato estructurado de garantía que autorice al modelo a asegurarla.
+    # Una duda o reclamo en contexto de venta pasa al dueño sin contestación.
+    if WARRANTY_REQUEST.search(normalized_text):
+        return (None, True)
     if re.search(r"(?:[-−]\s*\d+|\b\d+[.,/]\d+)\s+(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)\b", text, re.I):
         return (None, True)
     units = r"(?:cuentas?|pantallas?|perfiles?|dias?|mes(?:es)?|anos?)"

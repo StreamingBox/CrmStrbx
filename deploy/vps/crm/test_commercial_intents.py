@@ -60,8 +60,9 @@ class CommercialIntentsTest(unittest.TestCase):
 
     def test_product_details_are_not_answered_with_a_price(self):
         for text in ["Disney sirve en dos dispositivos?", "Netflix tiene la película?", "Netflix con anuncios?",
-                     "Netflix tiene garantía?", "La de Netflix es premium?", "Sirve para televisor?"]:
+                     "La de Netflix es premium?", "Sirve para televisor?"]:
             self.assertIsNone(self.ask(text), text)  # None entrega la pregunta informativa al LLM.
+        self.assertEqual(self.ask("Netflix tiene garantía?"), (None, True))
 
     def test_two_accounts_quote_and_acceptance_and_payment(self):
         expected = "Netflix: 2 cuentas independientes × $15.000 COP = $30.000 COP por 30 días. La disponibilidad puede cambiar al confirmar."

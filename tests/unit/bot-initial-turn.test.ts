@@ -55,6 +55,7 @@ describe("409 de saludo obsoleto sin entrega ficticia", () => {
   it.each([
     "Te paso con el dueño para resolver tu acceso.",
     "/proceso",
+    "Antes de seguir, quiero corregir mi mensaje anterior: no puedo confirmar ese precio ni la garantía de Netflix, así que no los tomes como válidos por ahora. Por aquí no puedo darte el proceso de compra.",
   ])("retiene texto interno (%s) y pausa la IA sin enviarlo", async (text) => {
     state.queue = [[{ whatsappWebAccountId: "wa2", aiEnabled: true, handoffAt: null, isTest: false, channel: "whatsapp", isGroup: false }]];
     const response = await POST(request(text));

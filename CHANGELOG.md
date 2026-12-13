@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.3 — Escalado silencioso ante dudas de garantía
+
+- Si el cliente cuestiona una garantía en una conversación de venta, Irene deja el chat en silencio y lo escala internamente; ya no permite que el modelo confirme garantías por inferencia.
+- Si el modelo intenta retractarse o decir que un precio, garantía o condición comercial no está confirmado, el agente y la API del CRM retienen ese texto, pausan la IA y generan atención humana sin informar al cliente del escalado.
+- Los pasos de compra no se envían después de una retractación comercial; el dueño retoma el chat.
+- Actualiza Irene a `2.0.2-strbx-commercial.24`. No requiere migración de base de datos.
+
 ## 1.11.2 — Consulta de ventas más rápida y Disney con ESPN
 
 - El modal de venta carga la sesión y el catálogo en una sola sesión autenticada de Streaming Box; deja de abrir y cerrar una sesión por plataforma antes de mostrar la pantalla.

@@ -17,7 +17,7 @@ import { anteponerSaludoComercial, saludoDesactualizado, inicioDiaComercial } fr
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
 import { publish } from "@/server/events/bus";
-import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut } from "@/lib/internal-handoff-copy";
+import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut, isUnconfirmedCommercialCorrection } from "@/lib/internal-handoff-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -159,7 +159,10 @@ export async function POST(req: Request) {
     return apiError(409, "ai_paused", "Respuesta retenida y conversación asignada a atención humana");
   }
 
-  if (INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text))) {
+  if (
+    INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text)) ||
+    isUnconfirmedCommercialCorrection(body.data.text)
+  ) {
     const now = new Date();
     const [updated] = await db
       .update(schema.conversation)
