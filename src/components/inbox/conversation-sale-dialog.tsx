@@ -22,6 +22,7 @@ import {
   currentSalesOperator,
   getSalesBootstrap,
   getSalesInventory,
+  getSalesInventoryCounts,
   chooseInventoryAccount,
   renewThroughCrm,
   sellAccountsThroughCrm,
@@ -98,6 +99,7 @@ export function ConversationSaleDialog({
   const [operator, setOperator] = useState<StreamingBoxSession["user"] | null>(null);
   const [platforms, setPlatforms] = useState<StreamingBoxPlatform[]>([]);
   const [platformStock, setPlatformStock] = useState<Record<number, number | null>>({});
+  const [platformStockLoading, setPlatformStockLoading] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
   const [platformQuery, setPlatformQuery] = useState("");
   const [prices, setPrices] = useState<StreamingBoxPrice[]>([]);
@@ -121,6 +123,7 @@ export function ConversationSaleDialog({
   const [deliverySent, setDeliverySent] = useState(false);
   const loadRevision = useRef(0);
   const inventoryRevision = useRef(0);
+  const inventoryTouched = useRef(new Set<number>());
 
   const selectedPrice = useMemo(
     () => prices.find((price) => String(price.id) === priceId) ?? null,
@@ -181,6 +184,30 @@ export function ConversationSaleDialog({
       setPlatforms(activePlatforms);
       setPrices(catalog!.prices.filter((price) => active(price.is_active)));
       setPhase("ready");
+      if (activePlatforms.length) {
+        setPlatformStockLoading(true);
+        void getSalesInventoryCounts(activePlatforms.map((platform) => platform.id)).then((counts) => {
+          if (revision !== loadRevision.current) return;
+          setPlatformStock((current) => {
+            const next = { ...current };
+            for (const platform of activePlatforms) {
+              if (!inventoryTouched.current.has(platform.id)) next[platform.id] = counts[platform.id] ?? null;
+            }
+            return next;
+          });
+        }).catch(() => {
+          if (revision !== loadRevision.current) return;
+          setPlatformStock((current) => {
+            const next = { ...current };
+            for (const platform of activePlatforms) {
+              if (!inventoryTouched.current.has(platform.id)) next[platform.id] = null;
+            }
+            return next;
+          });
+        }).finally(() => {
+          if (revision === loadRevision.current) setPlatformStockLoading(false);
+        });
+      }
     } catch (error) {
       if (revision !== loadRevision.current) return;
       if (error instanceof StreamingBoxApiError && error.status === 401) {
@@ -203,6 +230,8 @@ export function ConversationSaleDialog({
     setOperator(null);
     setPlatforms([]);
     setPlatformStock({});
+    setPlatformStockLoading(false);
+    inventoryTouched.current.clear();
     setPlatformMenuOpen(false);
     setPlatformQuery("");
     setPrices([]);
@@ -228,6 +257,7 @@ export function ConversationSaleDialog({
 
   const loadInventoryFor = useCallback(async (id: number, nextPage = 1, preserveSelection = false) => {
     if (!id) return;
+    inventoryTouched.current.add(id);
     const revision = ++inventoryRevision.current;
     const previousAccountId = preserveSelection ? accountId : "";
     const previousSelectionWasManual = preserveSelection && manualAccountSelection;
@@ -550,14 +580,18 @@ export function ConversationSaleDialog({
                         >
                           <span className="truncate">{platform.name}</span>
                           <span className="shrink-0 text-xs">
-                            {stock === undefined ? "Selecciona para consultar" : stock === null ? "No se pudo consultar" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
+                            {stock === undefined ? (platformStockLoading ? "Consultando…" : "Stock no actualizado") : stock === null ? "No se pudo consultar" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
                           </span>
                         </button>
                       );
                     })}
                   </div>
                 )}
-                <p className="mt-2 text-xs text-muted-foreground">El stock actualizado se consulta solo para la plataforma que elijas.</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {platformStockLoading
+                    ? "Consultando cantidades en segundo plano; al elegir una plataforma se valida de nuevo."
+                    : "El stock se actualiza al abrir esta ventana y se valida de nuevo al elegir una plataforma."}
+                </p>
               </div>
             </label>
 

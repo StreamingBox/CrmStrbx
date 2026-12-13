@@ -253,6 +253,17 @@ export async function getSalesInventoryCount(platformId: number) {
   return (await getSalesInventory(platformId, 1)).total;
 }
 
+export async function getSalesInventoryCounts(platformIds: number[]) {
+  const data = await crmRequest<{ counts: Record<string, number | null> }>("/api/streaming-box-sales/inventory-counts", {
+    method: "POST",
+    body: JSON.stringify({ platformIds }),
+  });
+  return Object.fromEntries(Object.entries(data.counts).map(([id, count]) => {
+    const numericId = Number(id);
+    return [numericId, typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null];
+  })) as Record<number, number | null>;
+}
+
 export async function sellAccountsThroughCrm(input: {
   items: StreamingBoxSaleSelection[];
   userId: number | string;

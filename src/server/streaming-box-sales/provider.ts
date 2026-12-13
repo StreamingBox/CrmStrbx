@@ -253,6 +253,30 @@ export async function getInventoryCount(organizationId: string, platformId: numb
   return result.total;
 }
 
+/** Consulta varios conteos con una sola sesión de administrador. */
+export async function getInventoryCounts(organizationId: string, platformIds: number[]) {
+  return withSession(organizationId, async (session) => {
+    const counts: Record<number, number | null> = {};
+    let nextPlatformIndex = 0;
+    const workers = Array.from({ length: Math.min(platformIds.length, 4) }, async () => {
+      while (nextPlatformIndex < platformIds.length) {
+        const platformId = platformIds[nextPlatformIndex++];
+        if (platformId === undefined) continue;
+        const params = new URLSearchParams({ platformId: String(platformId), page: "1", limit: "1" });
+        try {
+          const result = await requestJson(session, `/admin/sales/inventory?${params}`, inventorySchema);
+          counts[platformId] = result.total;
+        } catch (error) {
+          if (error instanceof StreamingBoxProviderError && error.code === "invalid_admin") throw error;
+          counts[platformId] = null;
+        }
+      }
+    });
+    await Promise.all(workers);
+    return counts;
+  });
+}
+
 async function requireCapabilities(session: StreamingBoxAdminSession, type: "inventorySale" | "renewal") {
   const capabilities = await requestJson(session, "/admin/crm/operations-capabilities", capabilitiesSchema);
   if (!capabilities[type] || !capabilities.encryptedReplay) {

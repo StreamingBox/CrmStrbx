@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.4 — Stock visible al consultar plataformas
+
+- Restaura el conteo de inventario junto a cada plataforma del selector de ventas.
+- Consulta los conteos en segundo plano con una sola sesión de Streaming Box y concurrencia limitada; el modal sigue abriendo sin esperar el inventario completo.
+- Al seleccionar una plataforma, vuelve a validar su stock en tiempo real antes de elegir la cuenta y vender.
+- Sin migración de base de datos; recrea solo `app`.
+
 ## 1.11.3 — Escalado silencioso ante dudas de garantía
 
 - Si el cliente cuestiona una garantía en una conversación de venta, Irene deja el chat en silencio y lo escala internamente; ya no permite que el modelo confirme garantías por inferencia.

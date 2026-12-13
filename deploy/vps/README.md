@@ -170,6 +170,32 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Conteos de stock visibles en ventas — 1.11.4
+
+El selector vuelve a mostrar la cantidad disponible de cada plataforma. Los
+conteos se consultan en segundo plano dentro de una única sesión de Streaming
+Box, con hasta cuatro consultas simultáneas, para que el modal no espere a que
+termine el inventario. Al elegir una plataforma, se vuelve a consultar su
+inventario antes de vender. Sin migración; recrea solo `app`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.4
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Ventas, renovaciones y continuidad del agente — 1.11.0
 
 Despliega primero Streaming Box `1.1.5` con la migración
