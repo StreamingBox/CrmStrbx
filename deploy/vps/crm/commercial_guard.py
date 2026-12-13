@@ -750,8 +750,10 @@ def _learned_reply(profile, text: str):
 def _procedural_only_reply(profile, text: str, images: list, greeted: bool, history=None, stock_blocks=None):
     """Devuelve (texto, handoff) para las ramas comerciales aprobadas del árbol."""
     kb = profile.kb_text or ""
-    if profile.role != "asistente_comercial" or START not in kb:
+    if profile.role != "asistente_comercial":
         return None
+    if START not in kb:
+        return (None, True)  # Sin árbol comercial no se permite la respuesta abierta del modelo.
     if kb.count(START) != 1 or kb.count(END) != 1 or kb.index(START) > kb.index(END):
         return (None, True)  # Guía incompleta: nunca habilitar una respuesta abierta.
 

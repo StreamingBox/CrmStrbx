@@ -170,6 +170,31 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Fallar cerrado cuando Irene no tiene árbol comercial — 1.11.8
+
+Si falta el bloque del árbol en el perfil comercial, Irene guarda silencio y
+deja el turno para atención humana; no recurre al modelo abierto. Sin migración;
+recrea `app` y `agent`:
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.8
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE \
+  --build-arg RUN_AGENT_TESTS=false app agent
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml up -d app agent
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
 ### Respuestas comerciales ceñidas al árbol — 1.11.7
 
 Irene no propone plataformas que el cliente no nombró, improvisa preguntas ni

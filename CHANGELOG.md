@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.8 — Cierre seguro si falta el árbol de Irene
+
+- Si el perfil comercial no tiene el bloque del árbol de decisiones, Irene ya no recurre al modelo abierto: guarda silencio y deja el chat para atención humana.
+- Endurecimiento adicional de `1.11.7`; sin migración. Actualiza Irene a `2.0.2-strbx-commercial.27` y recrea `app` y `agent`.
+
 ## 1.11.7 — Respuestas comerciales ceñidas al árbol
 
 - Irene ya no inventa ejemplos de plataformas ni preguntas fuera del árbol; las aclaraciones neutrales salen únicamente de las ramas del CRM y usan opciones mencionadas por el cliente.

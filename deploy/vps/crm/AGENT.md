@@ -6,13 +6,14 @@ El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
 conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
 MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.26` presenta al agente como Irene y combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.27` presenta al agente como Irene y combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para interpretar lenguaje
 natural y responder preguntas informativas solo con datos explícitos de la guía.
 Las respuestas quedan dentro del árbol: no se inventan ejemplos de plataformas,
 preguntas o frases de seguimiento; las aclaraciones solo salen de ramas
 deterministas y usan opciones que el cliente nombró. Si no hay regla o dato aprobado, Irene guarda silencio y escala
-internamente. Los escalados llevan una causa interna cerrada y se notifican en
+internamente. Si falta el bloque del árbol, el modelo abierto también queda
+bloqueado. Los escalados llevan una causa interna cerrada y se notifican en
 la Bandeja, sin anunciar al cliente que lo atenderá el dueño o el equipo. El
 agente y la API del CRM bloquean anuncios directos e indirectos de revisión, y
 atajos internos. La construcción falla si cambia el punto de extensión esperado
@@ -71,7 +72,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-Irene `2.0.2-strbx-commercial.26` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.27` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
