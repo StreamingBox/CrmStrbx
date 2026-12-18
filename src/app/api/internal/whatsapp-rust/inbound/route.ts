@@ -35,13 +35,16 @@ export async function POST(req: Request) {
   try {
     const account = await getOrCreateWhatsappRustPilotAccount(organizationId);
 
-    const digits = body.data.remoteJid.slice(0, -"@s.whatsapp.net".length);
-    const phone = normalizeMx(digits);
+    const esTelefono = body.data.remoteJid.endsWith("@s.whatsapp.net");
+    const digits = esTelefono
+      ? body.data.remoteJid.slice(0, -"@s.whatsapp.net".length)
+      : body.data.phone ?? null;
+    const phone = digits ? normalizeMx(digits) : null;
     await ingestInboundMessage({
       organizationId,
       whatsappWebAccountId: account.id,
       identity: {
-        identity: phone,
+        identity: esTelefono && phone ? phone : body.data.remoteJid,
         phone,
         waUserId: null,
         profileName: body.data.senderName.trim() || null,

@@ -16,7 +16,7 @@ services:
           - crm
 
   whatsapp-rust:
-    image: strbx-qr-piloto:0.2.0
+    image: strbx-qr-piloto:0.2.1
     build:
       context: ./deploy/vps/qr-piloto
     profiles: ["whatsapp-rust"]

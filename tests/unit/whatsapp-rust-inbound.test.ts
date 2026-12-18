@@ -11,6 +11,17 @@ const base = {
 };
 
 describe("ingesta de archivos del piloto WhatsApp Rust", () => {
+  it("acepta una identidad LID sin confundirla con un teléfono", () => {
+    expect(whatsappRustInboundSchema.parse({
+      ...base, remoteJid: "123456789012345@lid", text: "Hola",
+    }).remoteJid).toBe("123456789012345@lid");
+    expect(whatsappRustInboundSchema.safeParse({
+      ...base, remoteJid: "123456789012345@lid", phone: "573001234567", text: "Hola",
+    }).success).toBe(true);
+    expect(whatsappRustInboundSchema.safeParse({
+      ...base, remoteJid: "123456789@g.us", text: "Hola",
+    }).success).toBe(false);
+  });
   it("acepta el mensaje de texto del conector anterior durante la actualización", () => {
     expect(whatsappRustInboundSchema.parse({ ...base, text: "Hola" }).media).toBeNull();
   });

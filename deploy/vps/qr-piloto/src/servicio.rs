@@ -97,11 +97,51 @@ struct AdjuntoEntrante {
 struct MensajeEntrante {
     account_id: &'static str,
     remote_jid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phone: Option<String>,
     wa_message_id: String,
     sender_name: String,
     timestamp: u64,
     text: Option<String>,
     media: Option<AdjuntoEntrante>,
+}
+
+fn telefono_de(jid: &str) -> Option<String> {
+    let numero = jid.strip_suffix("@s.whatsapp.net")?;
+    ((7..=15).contains(&numero.len()) && numero.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| numero.to_owned())
+}
+
+fn es_lid(jid: &str) -> bool {
+    jid.strip_suffix("@lid").is_some_and(|id|
+        (1..=30).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+    )
+}
+
+// Conserva el identificador de WhatsApp cuando no se conoce el teléfono.
+// Un LID no es un número telefónico y nunca se convierte en uno por sus dígitos.
+async fn identidad_individual(cliente: &Client, mensaje: &InboundMessage) -> Option<(String, Option<String>)> {
+    let origen = &mensaje.info.source;
+    let chat = origen.chat.to_non_ad_string();
+    let alterno = origen.sender_alt.as_ref().map(|jid| jid.to_non_ad_string());
+    let lid = if es_lid(&chat) {
+        Some(chat.clone())
+    } else {
+        alterno.as_ref().filter(|jid| es_lid(jid)).cloned()
+    };
+    let mut telefono = telefono_de(&chat).or_else(|| alterno.as_deref().and_then(telefono_de));
+    if let Some(lid) = lid {
+        if telefono.is_none() && es_lid(&chat) {
+            if let Ok(Some(entrada)) = cliente.get_lid_pn_entry(&origen.chat).await {
+                let numero = entrada.phone_number.as_ref();
+                if (7..=15).contains(&numero.len()) && numero.bytes().all(|b| b.is_ascii_digit()) {
+                    telefono = Some(numero.to_owned());
+                }
+            }
+        }
+        return Some((lid, telefono));
+    }
+    telefono.map(|numero| (chat, Some(numero)))
 }
 
 struct Adjunto<'a> {
@@ -185,24 +225,22 @@ impl InboundDurabilityHook for EntregarAlCrm {
             {
                 continue;
             }
-            let remote_jid = origen.chat.to_non_ad_string();
-            let Some(numero) = remote_jid.strip_suffix("@s.whatsapp.net") else {
-                // El piloto acepta solo identidades telefónicas individuales conocidas.
+            let Some((remote_jid, phone)) = identidad_individual(&cliente, mensaje).await else {
+                eprintln!("[whatsapp-rust] entrante individual con identidad no admitida");
                 continue;
             };
-            if !(7..=15).contains(&numero.len()) || !numero.bytes().all(|b| b.is_ascii_digit()) {
-                continue;
-            }
             let texto = mensaje.message.text_content().map(str::to_owned)
                 .filter(|text| !text.trim().is_empty());
             let media = adjunto_para_crm(&cliente, mensaje).await?;
             if (texto.is_none() && media.is_none()) || mensaje.info.id.as_str().is_empty() {
+                eprintln!("[whatsapp-rust] entrante sin contenido compatible o sin identificador");
                 continue;
             }
 
             let cuerpo = MensajeEntrante {
                 account_id: CUENTA_CRM,
                 remote_jid,
+                phone,
                 wa_message_id: mensaje.info.id.as_str().to_owned(),
                 sender_name: mensaje.info.push_name.to_string(),
                 timestamp: mensaje.info.timestamp.as_secs().try_into().unwrap_or_default(),
@@ -215,10 +253,16 @@ impl InboundDurabilityHook for EntregarAlCrm {
                 .bearer_auth(&self.token)
                 .json(&cuerpo)
                 .send()
-                .await?;
+                .await
+                .map_err(|_| {
+                    eprintln!("[whatsapp-rust] fallo al contactar al CRM");
+                    std::io::Error::other("No se pudo contactar al CRM")
+                })?;
             if !respuesta.status().is_success() {
+                eprintln!("[whatsapp-rust] CRM rechazó entrante: HTTP {}", respuesta.status());
                 return Err(std::io::Error::other("El CRM no confirmó el mensaje entrante").into());
             }
+            eprintln!("[whatsapp-rust] entrante guardado por el CRM");
         }
         Ok(())
     }
@@ -286,7 +330,18 @@ async fn status(State(servicio): State<Servicio>, headers: HeaderMap) -> impl In
         )
             .into_response();
     }
-    (StatusCode::OK, Json(obtener_estado(&servicio.estado).await)).into_response()
+    let mut estado = obtener_estado(&servicio.estado).await;
+    if estado.state == "ready" {
+        let activa = servicio.sesion.lock().await;
+        if !activa.client.as_ref().is_some_and(|cliente|
+            cliente.is_session_ready() && numero_conectado(cliente)
+        ) {
+            estado.state = "starting".into();
+            estado.phone = None;
+            estado.error = Some("WhatsApp está recuperando la conexión.".into());
+        }
+    }
+    (StatusCode::OK, Json(estado)).into_response()
 }
 
 async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
@@ -454,6 +509,16 @@ struct Envio {
     text: String,
 }
 
+fn jid_destino(recipient: &str) -> Option<whatsapp_rust::Jid> {
+    if es_lid(recipient) {
+        return recipient.parse().ok();
+    }
+    if !(7..=15).contains(&recipient.len()) || !recipient.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    format!("{recipient}@s.whatsapp.net").parse().ok()
+}
+
 async fn enviar(
     State(servicio): State<Servicio>,
     headers: HeaderMap,
@@ -476,15 +541,13 @@ async fn enviar(
         )
             .into_response();
     }
-    if !(7..=15).contains(&envio.recipient.len())
-        || !envio.recipient.bytes().all(|b| b.is_ascii_digit())
-    {
+    let Some(destino) = jid_destino(&envio.recipient) else {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(serde_json::json!({"error":"invalid_recipient"})),
         )
             .into_response();
-    }
+    };
     let client = servicio.sesion.lock().await.client.clone();
     let Some(client) =
         client.filter(|client| client.is_session_ready() && numero_conectado(client))
@@ -494,16 +557,6 @@ async fn enviar(
             Json(serde_json::json!({"error":"line_not_ready"})),
         )
             .into_response();
-    };
-    let destino: whatsapp_rust::Jid = match format!("{}@s.whatsapp.net", envio.recipient).parse() {
-        Ok(destino) => destino,
-        Err(_) => {
-            return (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Json(serde_json::json!({"error":"invalid_recipient"})),
-            )
-                .into_response();
-        }
     };
     let resultado = tokio::time::timeout(
         Duration::from_secs(25),
@@ -542,8 +595,7 @@ async fn enviar_archivo(
     if !autorizar(&headers, &servicio.token) {
         return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"unauthorized"}))).into_response();
     }
-    if envio.account_id != CUENTA_CRM || !(7..=15).contains(&envio.recipient.len())
-        || !envio.recipient.bytes().all(|b| b.is_ascii_digit())
+    if envio.account_id != CUENTA_CRM
         || envio.data_base64.len() > 4 * ((MAX_ARCHIVO_BYTES as usize + 2) / 3)
         || envio.mime_type.len() > 200 || envio.caption.as_ref().is_some_and(|s| s.chars().count() > 4096)
     {
@@ -564,7 +616,7 @@ async fn enviar_archivo(
     let Some(client) = client.filter(|client| client.is_session_ready() && numero_conectado(client)) else {
         return (StatusCode::CONFLICT, Json(serde_json::json!({"error":"line_not_ready"}))).into_response();
     };
-    let Ok(destino) = format!("{}@s.whatsapp.net", envio.recipient).parse::<whatsapp_rust::Jid>() else {
+    let Some(destino) = jid_destino(&envio.recipient) else {
         return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_recipient"}))).into_response();
     };
     let resultado = tokio::time::timeout(Duration::from_secs(90), async {

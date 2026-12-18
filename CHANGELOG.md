@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.9 — Recepción de la línea sin Chromium
+
+- El piloto conserva los identificadores LID de WhatsApp y resuelve el teléfono cuando está disponible.
+- El estado conectado comprueba que la sesión esté lista. El conector registra resultados de recepción sin guardar contenido ni números en los logs.
+- Sin cambios de base de datos ni de otras líneas.
+
 ## 1.11.8 — Cierre seguro si falta el árbol de Irene
 
 - Si el perfil comercial no tiene el bloque del árbol de decisiones, Irene ya no recurre al modelo abierto: guarda silencio y deja el chat para atención humana.

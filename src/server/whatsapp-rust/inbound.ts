@@ -30,7 +30,8 @@ const mediaSchema = z.object({
 
 export const whatsappRustInboundSchema = z.object({
   accountId: z.literal("waweb_rust_pilot"),
-  remoteJid: z.string().regex(/^\d{7,15}@s\.whatsapp\.net$/),
+  remoteJid: z.string().regex(/^(?:\d{7,15}@s\.whatsapp\.net|\d{1,30}@lid)$/),
+  phone: z.string().regex(/^\d{7,15}$/).nullable().optional(),
   waMessageId: z.string().min(1).max(256),
   senderName: z.string().max(200),
   timestamp: z.number().int().positive(),

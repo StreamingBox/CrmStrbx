@@ -343,9 +343,10 @@ async function prepareSend(
       if (row.contact.isGroup) {
         throw new SendError("message_limit", "La línea piloto solo permite chats individuales");
       }
+      const lid = /^\d{1,30}@lid$/.test(row.contact.waIdentity) ? row.contact.waIdentity : null;
       const rawRecipient = row.contact.phone ?? row.contact.waIdentity;
-      const recipient = rawRecipient.replace(/\D/g, "");
-      if (rawRecipient.includes("@") || !/^\d{7,15}$/.test(recipient)) {
+      const recipient = lid ?? rawRecipient.replace(/\D/g, "");
+      if (!lid && (rawRecipient.includes("@") || !/^\d{7,15}$/.test(recipient))) {
         throw new SendError("meta_error", "Este chat no tiene un número compatible con la línea piloto");
       }
       if (isWhatsappWebManualOnly(account.id, account.phone) && !canSendOnManualWhatsappLine({
