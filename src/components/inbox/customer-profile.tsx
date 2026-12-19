@@ -14,6 +14,7 @@ type Purchase = {
   platformPriceId: number;
   platformName: string;
   durationDays: number;
+  profileNumber: number | null;
   soldOn: string;
   expiresOn: string;
   totalCents: number | null;
@@ -46,6 +47,7 @@ type CustomerProfileData = {
   salesEnabled: boolean;
   calendarEnabled: boolean;
   purchases: Purchase[];
+  recoverableDeliveries: Array<{ messageId: string; orderCode: string; subscriptionId: number }>;
   purchasesMayHaveMore: boolean;
   reminders: Reminder[];
   remindersMayHaveMore: boolean;
@@ -53,8 +55,8 @@ type CustomerProfileData = {
   appointmentsMayHaveMore: boolean;
 };
 
-type PurchaseOrder = Omit<Purchase, "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn"> & {
-  items: Array<Pick<Purchase, "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn">>;
+type PurchaseOrder = Omit<Purchase, "profileNumber" | "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn"> & {
+  items: Array<Pick<Purchase, "id" | "subscriptionId" | "accountId" | "platformPriceId" | "platformName" | "durationDays" | "expiresOn" | "profileNumber">>;
 };
 
 function groupPurchases(rows: Purchase[]): PurchaseOrder[] {
@@ -79,6 +81,7 @@ function groupPurchases(rows: Purchase[]): PurchaseOrder[] {
       platformPriceId: row.platformPriceId,
       platformName: row.platformName,
       durationDays: row.durationDays,
+      profileNumber: row.profileNumber,
       expiresOn: row.expiresOn,
     });
   }
@@ -133,6 +136,7 @@ export function CustomerProfile({
   const [retry, setRetry] = useState(0);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [disablingId, setDisablingId] = useState<string | null>(null);
+  const [recoveringId, setRecoveringId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const purchases = useMemo(() => groupPurchases(profile?.purchases ?? []), [profile?.purchases]);
 
@@ -158,6 +162,26 @@ export function CustomerProfile({
       });
     return () => controller.abort();
   }, [contactId, open, refreshKey, retry]);
+
+  async function recoverDelivery(messageId: string) {
+    setRecoveringId(messageId);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/contacts/${encodeURIComponent(contactId)}/profile`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messageId }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message ?? "No se pudo recuperar la entrega");
+      setRetry((value) => value + 1);
+      setNotice("Venta recuperada. No se realizó ningún cobro ni envío.");
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : "No se pudo recuperar la entrega");
+    } finally {
+      setRecoveringId(null);
+    }
+  }
 
   async function disableReminder(reminderId: string) {
     setDisablingId(reminderId);
@@ -244,6 +268,7 @@ export function CustomerProfile({
                               <li key={item.id} className="flex items-center justify-between gap-2 text-[11px] leading-snug">
                                 <span className="min-w-0">
                                   <span className="block">{item.platformName} · {item.durationDays} días</span>
+                                  <span className="block text-[10px] text-text-3">Cuenta #{item.accountId} · ID #{item.subscriptionId}{item.profileNumber !== null ? ` · Perfil ${item.profileNumber}` : ""}</span>
                                   <span className="block text-[10px] text-text-3">Vence {dateLabel(item.expiresOn)}</span>
                                 </span>
                                 {onRenew && (
@@ -280,6 +305,16 @@ export function CustomerProfile({
                       )}
                     </>
                   )}
+                  {profile.salesEnabled && profile.recoverableDeliveries?.map((delivery) => (
+                    <div key={delivery.messageId} className="space-y-1 rounded-md border p-2">
+                      <p className="text-[11px] font-medium">Entrega sin registrar · #{delivery.subscriptionId}</p>
+                      <p className="break-all text-[10px] text-text-3">{delivery.orderCode}</p>
+                      <Button size="sm" variant="outline" disabled={recoveringId !== null}
+                        onClick={() => recoverDelivery(delivery.messageId)}>
+                        {recoveringId === delivery.messageId ? "Verificando…" : "Verificar y recuperar"}
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               </details>
 

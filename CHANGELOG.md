@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.10 — Recuperación de ventas del chat
+
+- El perfil permite verificar con Streaming Box y recuperar entregas individuales sin registro, sin realizar cobros ni enviar mensajes.
+- Las cuentas muestran sus identificadores y el perfil cuando consta en la entrega. Las recuperaciones no disparan recordatorios vencidos.
+
+
 ## 1.11.9 — Recepción de la línea sin Chromium
 
 - El piloto conserva los identificadores LID de WhatsApp y resuelve el teléfono cuando está disponible.

@@ -1,3 +1,4 @@
+import { verifiedDeliverySchema } from "@/server/streaming-box-sales/delivered-reference";
 import { z } from "zod";
 import { STREAMING_BOX_SALES_OPERATOR_EMAIL } from "@/lib/streaming-box-sales/operator";
 import {
@@ -303,5 +304,40 @@ export async function renewSubscription(organizationId: string, input: { subscri
       idempotencyKey: input.idempotencyKey,
       body: { deductWallet: true },
     });
+  });
+}
+
+/** Verifica una entrega histórica sin crear pedidos ni descontar saldo. */
+export async function verifyDeliveredOrder(
+  organizationId: string,
+  reference: { orderCode: string; subscriptionId: number }
+) {
+  return withSession(organizationId, async (session) => {
+    const params = new URLSearchParams({ q: String(reference.subscriptionId), page: "1", limit: "100" });
+    const [orders, prices] = await Promise.all([
+      requestJson(session, `/admin/orders?${params}`, z.object({
+        items: z.array(z.unknown()), total: z.coerce.number().int().nonnegative(),
+      }).passthrough()),
+      requestJson(session, "/admin/prices", objectArray),
+    ]);
+    if (orders.total !== orders.items.length) return null;
+    const matches = orders.items.flatMap((raw) => {
+      const parsed = verifiedDeliverySchema.safeParse(raw);
+      return parsed.success && parsed.data.orderId === reference.subscriptionId
+        && parsed.data.orderCode.trim().toUpperCase() === reference.orderCode.toUpperCase()
+        ? [parsed.data] : [];
+    });
+    const order = matches.length === 1 ? matches[0] : undefined;
+    if (!order || order.status.trim().toLowerCase() !== "active") return null;
+    const priceMatches = prices.filter((price) =>
+      Number(price.platform_id) === order.platformId &&
+      Number(price.duration_id) === order.durationId &&
+      Number(price.days) === order.days &&
+      String(price.currency).toUpperCase() === order.currency.toUpperCase()
+    );
+    if (priceMatches.length !== 1) return null;
+    const priceId = Number(priceMatches[0]?.id);
+    if (!Number.isSafeInteger(priceId) || priceId <= 0) return null;
+    return { ...order, platformPriceId: priceId };
   });
 }

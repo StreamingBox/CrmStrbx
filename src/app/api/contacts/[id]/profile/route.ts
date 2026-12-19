@@ -1,3 +1,4 @@
+import { deliveryProfileNumbers, recoverableDeliveries, recoverDeliveredSale } from "@/server/streaming-box-sales/recover-delivery";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
@@ -122,6 +123,7 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
     calendarEnabled ? getSettings(session.organizationId) : Promise.resolve(null),
   ]);
 
+  const profiles = purchases.length ? await deliveryProfileNumbers(session.organizationId, id) : new Map<string, number>();
   const timezone = settings?.timezone ?? "America/Bogota";
   const visibleReminders = reminders
     .filter((reminder) => !isSaleReminderExcluded(reminder.platformName, reminder.subscriptionId))
@@ -132,7 +134,12 @@ export const GET = withAuth(async (session, _req: Request, ctx: Params) => {
     canManageReminders: salesEnabled && canConfigure(session.role),
     salesEnabled,
     calendarEnabled,
-    purchases,
+    purchases: purchases.map((purchase) => ({
+      ...purchase,
+      profileNumber: profiles.get(`${purchase.orderCode.toUpperCase()}:${purchase.subscriptionId}`) ?? null,
+    })),
+    recoverableDeliveries: salesEnabled && canConfigure(session.role)
+      ? await recoverableDeliveries(session.organizationId, id) : [],
     purchasesMayHaveMore: purchases.length === 40,
     reminders: visibleReminders,
     remindersMayHaveMore: reminders.length === 50,
@@ -216,4 +223,26 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     return apiError(409, "reminder_not_pending", "El recordatorio cambió de estado; actualiza el perfil");
   }
   return Response.json({ ok: true });
+});
+
+const recoverSchema = z.object({ messageId: z.string().min(1).max(200) });
+
+/** Recupera una venta histórica verificada, sin cobrar ni enviar otra entrega. */
+export const POST = withAuth(async (session, req: Request, ctx: Params) => {
+  if (!streamingBoxSalesEnabled()) return apiError(404, "feature_disabled", "Ventas desactivadas");
+  if (!canConfigure(session.role)) return apiError(403, "forbidden", "Solo un administrador puede recuperar ventas");
+  const { id } = await ctx.params;
+  const body = await parseBody(req, recoverSchema);
+  if (!body.ok) return body.response;
+  try {
+    const result = await recoverDeliveredSale(session.organizationId, id, body.data.messageId);
+    if (!result.ok) {
+      return apiError(409, result.reason, result.reason === "already_registered"
+        ? "La cuenta ya está registrada. Actualiza el perfil."
+        : "No se pudo verificar una cuenta activa y su plan para esta entrega.");
+    }
+    return Response.json({ ok: true });
+  } catch {
+    return apiError(503, "recovery_unavailable", "No se pudo verificar o recuperar la entrega. Intenta de nuevo.");
+  }
 });
