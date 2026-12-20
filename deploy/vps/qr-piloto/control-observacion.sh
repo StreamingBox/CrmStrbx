@@ -11,6 +11,7 @@ case "${2:-}" in
   estado) ruta=status; metodo=GET ;;
   conectar) ruta=connect; metodo=POST ;;
   observacion) ruta=observacion; metodo=GET ;;
+  auditoria) ruta=auditoria; metodo=GET ;;
   *) exit 2 ;;
 esac
 token=$(cat /opt/strbx/sites/crm/whatsapp-observacion/api.token)

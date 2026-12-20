@@ -729,7 +729,7 @@ function whatsappWebRecipient(
 export async function resumeConfiguredWhatsappWebAccounts(organizationId: string) {
   if (!whatsappWebEnabled()) return;
   const accounts = await listWhatsappWebAccounts(organizationId);
-  await Promise.all(accounts.filter((account) => account.autoConnect && !isWhatsappWebAccountSuspended(account.id, account.phone) && !isWhatsappWebManualOnly(account.id, account.phone)).map(async (account) => {
+  await Promise.all(accounts.filter((account) => account.connector !== "rust" && account.autoConnect && !isWhatsappWebAccountSuspended(account.id, account.phone) && !isWhatsappWebManualOnly(account.id, account.phone)).map(async (account) => {
     const state = whatsappWebSnapshot(account.id);
     if (state.state !== "disconnected" || state.error) return;
     try {
@@ -758,6 +758,7 @@ export async function startWhatsappWeb(
   }
   const account = await getWhatsappWebAccount(organizationId, accountId);
   if (!account) throw new Error("La cuenta WhatsApp no pertenece a esta organización");
+  if (account.connector === "rust") throw new Error("Esta cuenta usa el conector sin Chromium");
   if (isWhatsappWebAccountSuspended(accountId, account.phone)) throw new Error(whatsappSuspensionMessage());
   const manualOnly = isWhatsappWebManualOnly(accountId, account.phone);
   const current = runtime(accountId);

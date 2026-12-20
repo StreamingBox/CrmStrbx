@@ -30,3 +30,14 @@ QR. Cada QR debe escanearse desde el teléfono de su propia línea.
 
 El conector actual del CRM solo admite la línea piloto. La observación por sí
 sola no habilita las dos líneas nuevas para atención en la bandeja.
+# Comparación de eventos observados
+
+Con las líneas 2 y 4 vinculadas en observación, ejecuta desde una estación con acceso SSH y a la base del CRM.
+
+```bash
+node scripts/whatsapp-comparar-observacion.mjs
+```
+
+El script compara huellas de identificadores, dirección y tipo de chat desde el inicio del contenedor. Solo imprime recuentos. Los eventos de protocolo y las diferencias de tiempo entre ambos sistemas requieren revisión adicional. La auditoría conserva hasta 2000 eventos por línea y señala si la muestra está incompleta.
+
+El modo de observación mantiene deshabilitados los envíos y no escribe mensajes en el CRM. El conector actual en modo activo omite grupos y mensajes propios. Antes de cambiar las líneas comerciales hay que integrar y validar esas funciones, los adjuntos, las citas, los estados y la recuperación de sesión. Los chats existentes permanecen en MariaDB y sus archivos en el almacenamiento del CRM.

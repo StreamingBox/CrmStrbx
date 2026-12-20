@@ -5,7 +5,9 @@ import { requiresWhatsappSessionReview, isWhatsappWebAccountSuspended, isWhatsap
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   clients: 0, options: {} as Record<string, unknown>,
-  accounts: [{ id: "wa3", autoConnect: true }, { id: "wa2", autoConnect: true }],
+  accounts: [{ id: "wa3", autoConnect: true }, { id: "wa2", autoConnect: true }] as Array<{
+    id: string; autoConnect: boolean; connector?: "web" | "rust";
+  }>,
   persist: vi.fn(), destroy: vi.fn(), send: vi.fn(), evaluate: vi.fn(),
   getState: vi.fn(),
   getChats: vi.fn(), retryStickers: vi.fn(),
@@ -46,6 +48,17 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("suspensión operativa por línea QR", () => {
+  it("no inicia Chromium para una cuenta asignada al conector sin navegador", async () => {
+    const anteriores = state.accounts;
+    state.accounts = [{ id: "wa-rust", autoConnect: true, connector: "rust" }];
+    try {
+      await resumeConfiguredWhatsappWebAccounts("org");
+      await expect(startWhatsappWeb("org", "wa-rust")).rejects.toThrow("conector sin Chromium");
+      expect(state.clients).toBe(0);
+    } finally {
+      state.accounts = anteriores;
+    }
+  });
   it("conecta en modo manual sin barrer chats, fotos ni stickers en segundo plano", async () => {
     vi.stubEnv("WHATSAPP_WEB_MANUAL_ONLY_ACCOUNTS", "wa2");
     await startWhatsappWeb("org", "wa2");

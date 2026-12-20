@@ -10,7 +10,9 @@ use axum::{
 use diesel::connection::SimpleConnection;
 use diesel::RunQueryDsl;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     env, fs,
     io::{Read, Write},
     net::TcpStream,
@@ -76,7 +78,9 @@ struct Servicio {
     linea: Arc<String>,
     cuenta: Arc<String>,
     observacion: bool,
+    inicio: u64,
     recibidos: Arc<AtomicU64>,
+    auditoria: Arc<Mutex<VecDeque<RegistroObservacion>>>,
 }
 
 struct EntregarAlCrm {
@@ -86,6 +90,27 @@ struct EntregarAlCrm {
     cuenta: String,
     observacion: bool,
     recibidos: Arc<AtomicU64>,
+    auditoria: Arc<Mutex<VecDeque<RegistroObservacion>>>,
+}
+
+// Solo metadatos para comparar la entrega con el CRM, sin texto ni teléfonos.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegistroObservacion {
+    huella: String,
+    tipo: &'static str,
+    grupo: bool,
+    propio: bool,
+    timestamp: u64,
+}
+
+fn tipo_observado(mensaje: &InboundMessage) -> &'static str {
+    let base = mensaje.message.get_base_message();
+    if base.reaction_message.is_set() { return "reaction"; }
+    if base.protocol_message.is_set() || base.edited_message.is_set() { return "protocol"; }
+    if let Some(adjunto) = adjunto_de(mensaje) { return adjunto.kind; }
+    if mensaje.message.text_content().is_some() { return "text"; }
+    "other"
 }
 
 #[derive(Serialize)]
@@ -229,6 +254,19 @@ impl InboundDurabilityHook for EntregarAlCrm {
             // CRM ni dispara automatizaciones. Chromium sigue atendiendo.
             if self.observacion {
                 self.recibidos.fetch_add(1, Ordering::Relaxed);
+                let registro = RegistroObservacion {
+                    huella: Sha256::digest(mensaje.info.id.as_str().as_bytes())
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect(),
+                    tipo: tipo_observado(mensaje),
+                    grupo: origen.is_group || origen.chat.is_group(),
+                    propio: origen.is_from_me,
+                    timestamp: mensaje.info.timestamp.as_secs().try_into().unwrap_or_default(),
+                };
+                let mut registros = self.auditoria.lock().await;
+                if registros.len() >= 2000 { registros.pop_front(); }
+                registros.push_back(registro);
                 continue;
             }
             if origen.is_from_me
@@ -363,8 +401,17 @@ async fn observacion_estado(State(servicio): State<Servicio>, headers: HeaderMap
     }
     (StatusCode::OK, Json(serde_json::json!({
         "mensajesObservados": servicio.recibidos.load(Ordering::Relaxed),
+        "inicio": servicio.inicio,
         "envioHabilitado": false,
     }))).into_response()
+}
+
+async fn observacion_auditoria(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) || !servicio.observacion {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":"not_found"}))).into_response();
+    }
+    let registros: Vec<_> = servicio.auditoria.lock().await.iter().cloned().collect();
+    (StatusCode::OK, Json(registros)).into_response()
 }
 
 async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
@@ -396,6 +443,7 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
         cuenta: servicio.cuenta.as_str().to_owned(),
         observacion: servicio.observacion,
         recibidos: servicio.recibidos.clone(),
+        auditoria: servicio.auditoria.clone(),
     };
     let bot = async {
         Ok::<_, anyhow::Error>(Bot::builder()
@@ -717,12 +765,15 @@ pub async fn servir() -> Result<()> {
         linea: Arc::new(linea),
         cuenta: Arc::new(cuenta),
         observacion,
+        inicio: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
         recibidos: Arc::new(AtomicU64::new(0)),
+        auditoria: Arc::new(Mutex::new(VecDeque::new())),
     };
     let app = Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
         .route("/observacion", get(observacion_estado))
+        .route("/auditoria", get(observacion_auditoria))
         .route("/connect", post(conectar))
         .route("/stop", post(desconectar))
         .route("/send", post(enviar))
