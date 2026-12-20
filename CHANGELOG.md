@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.16 — Recuperación histórica con menos consultas
+
+- Prioriza los chats individuales y reutiliza la identidad del chat durante la importación.
+- Limita las lecturas simultáneas y evita volver a encolar todos los adjuntos antiguos.
+
 ## 1.11.15 — Lectura incremental de historiales grandes
 
 - Recupera el historial por páginas pequeñas y permite reabrir una sesión anterior autorizada en modo de solo lectura.

@@ -557,7 +557,7 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
       try { contenido = await readFile(archivo, "utf8"); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       const terminados = new Set<string>(contenido.split("\n").filter(Boolean).map((linea) => JSON.parse(linea) as string));
-      const chats = prioritizeWhatsappChats(await client.getChats());
+      const chats = prioritizeWhatsappChats(await client.getChats()).sort((a, b) => Number(a.isGroup) - Number(b.isGroup));
       job.chatsFound = chats.length;
       if (!chats.length) throw new Error("WhatsApp todavía no ha cargado los chats");
       await syncWhatsappWebGroups(current, client, chats);
@@ -577,7 +577,7 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
                 const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
                 for (let offset = 0; offset < fresh.length; offset += 250) {
                   const batch = fresh.slice(offset, offset + 250);
-                  job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
+                  job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch, false);
                   for (const message of batch) seen.add(serializedWebMessageId(message));
                 }
               }
@@ -595,7 +595,7 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
           if (!completado) job.errors++;
         }
       };
-      await Promise.all(Array.from({ length: 1 }, worker));
+      await Promise.all(Array.from({ length: 2 }, worker));
       job.state = job.errors ? "failed" : "completed";
       if (job.errors) job.error = "Algunos chats quedaron pendientes. Reintenta para recuperar solo esos chats.";
     } catch {
@@ -1781,8 +1781,15 @@ async function runWhatsappWebSync(
   job.finishedAt = new Date().toISOString();
 }
 
+type ContextoChatHistorico = {
+  chatId: string;
+  nombre: string;
+  identidad: { identity: string; phone: string | null; chatId: string } | null;
+  nombreContacto: string | null;
+};
+
 async function importWhatsappChatHistory(
-  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number, recovered?: Message[]
+  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number, recovered?: Message[], reintentarAdjuntos = true
 ) {
   if (!current.organizationId || current.client !== client) throw new Error("Sesión desconectada");
   const messages = (recovered ?? await chat.fetchMessages({ limit })).filter((message) => !message.isStatus && !isWhatsappSystemNotice(message));
@@ -1791,11 +1798,12 @@ async function importWhatsappChatHistory(
   const existingIds = new Set(known.map((message) => message.waMessageId));
   const emptyIds = new Set(known.filter((message) => message.needsContentRecovery).map((message) => message.waMessageId));
   for (const existing of known) {
-    if (existing.mediaAssetId && existing.fetchStatus !== "available") {
+    if (reintentarAdjuntos && existing.mediaAssetId && existing.fetchStatus !== "available") {
       void ensureAssetAvailable(current.organizationId, existing.mediaAssetId, true).catch(() => {});
     }
   }
   messages.sort((left, right) => left.timestamp - right.timestamp);
+  let contexto: ContextoChatHistorico | undefined;
   for (const message of messages) {
     if (current.client !== client) throw new Error("Sesión desconectada");
     const waMessageId = `web:${current.accountId}:${serializedWebMessageId(message)}`;
@@ -1805,8 +1813,17 @@ async function importWhatsappChatHistory(
       });
       continue;
     }
-    if (message.fromMe) await ingestWebManualMessage(current, message, true);
-    else await ingestWebMessage(current, message, 0, true);
+    if (!contexto) {
+      const chatId = chat.id._serialized;
+      const contacto = chat.isGroup ? null : await client.getContactById(chatId).catch(() => null);
+      const identidad = chat.isGroup ? null : await webIdentityFromMessage(client, chatId, contacto);
+      contexto = {
+        chatId, nombre: chat.name ?? "", identidad,
+        nombreContacto: contacto?.pushname || contacto?.name || contacto?.shortName || null,
+      };
+    }
+    if (message.fromMe) await ingestWebManualMessage(current, message, true, contexto);
+    else await ingestWebMessage(current, message, 0, true, contexto);
   }
   return messages.length;
 }
@@ -1912,7 +1929,8 @@ async function ingestWebMessage(
   current: Runtime,
   message: Message,
   webReceivedAt: number,
-  historicalSync = false
+  historicalSync = false,
+  contexto?: ContextoChatHistorico
 ): Promise<void> {
   if (!current.organizationId || message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
   if (!historicalSync && !(await webSigueActivo(current))) return;
@@ -1920,14 +1938,15 @@ async function ingestWebMessage(
 
   if (isWhatsappGroupJid(message.from)) {
     const [chat, participant, media] = await Promise.all([
-      message.getChat().catch(() => null),
-      message.author && current.client
+      contexto ? Promise.resolve({ name: contexto.nombre }) : message.getChat().catch(() => null),
+      !contexto && message.author && current.client
         ? current.client.getContactById(message.author).catch(() => null)
         : Promise.resolve(null),
       mediaFromWebMessage(current, message),
     ]);
-    const senderName =
-      participant?.pushname || participant?.name || participant?.shortName || null;
+    const datos = message as Message & { _data?: { notifyName?: string; pushName?: string } };
+    const senderName = participant?.pushname || participant?.name || participant?.shortName
+      || (contexto ? datos._data?.notifyName || datos._data?.pushName : null) || null;
     const type = mediaKind(message.type) ?? (media?.kind ?? "text");
     await ingestInboundMessage({
       organizationId: current.organizationId,
@@ -1953,8 +1972,8 @@ async function ingestWebMessage(
   }
 
   const [contact, preliminaryIdentity, media] = await Promise.all([
-    message.getContact().catch(() => null),
-    webIdentityFromMessage(current.client, message.from, null),
+    contexto?.identidad ? Promise.resolve(null) : message.getContact().catch(() => null),
+    contexto?.identidad ? Promise.resolve(contexto.identidad) : webIdentityFromMessage(current.client, message.from, null),
     mediaFromWebMessage(current, message),
   ]);
   const identity = preliminaryIdentity ?? await webIdentityFromMessage(
@@ -1964,7 +1983,7 @@ async function ingestWebMessage(
   );
   if (!identity) return;
   rememberWebChatId(current, identity.phone, identity.identity, identity.chatId);
-  const profileName = contact?.pushname || contact?.name || contact?.shortName || null;
+  const profileName = contexto?.nombreContacto || contact?.pushname || contact?.name || contact?.shortName || null;
   const type = mediaKind(message.type) ?? (media?.kind ?? "text");
   await ingestInboundMessage({
     organizationId: current.organizationId,
@@ -1987,7 +2006,8 @@ async function ingestWebMessage(
 async function ingestWebManualMessage(
   current: Runtime,
   message: Message,
-  historicalSync = false
+  historicalSync = false,
+  contexto?: ContextoChatHistorico
 ): Promise<void> {
   if (!current.organizationId || !message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
   if (!historicalSync && !(await webSigueActivo(current))) return;
@@ -1995,7 +2015,7 @@ async function ingestWebManualMessage(
   const replyTo = await whatsappReplySnapshot(current, message);
 
   if (isWhatsappGroupJid(message.to)) {
-    const chat = await message.getChat().catch(() => null);
+    const chat = contexto ? { name: contexto.nombre } : await message.getChat().catch(() => null);
     const media = await mediaFromWebMessage(current, message);
     await ingestManualOutboundMessage({
       organizationId: current.organizationId,
@@ -2018,13 +2038,13 @@ async function ingestWebManualMessage(
     return;
   }
 
-  const contact = current.client
+  const contact = !contexto?.identidad && current.client
     ? await current.client.getContactById(message.to).catch(() => null)
     : null;
-  const identity = await webIdentityFromMessage(current.client, message.to, contact);
+  const identity = contexto?.identidad ?? await webIdentityFromMessage(current.client, message.to, contact);
   if (!identity) return;
   rememberWebChatId(current, identity.phone, identity.identity, identity.chatId);
-  const profileName = contact?.pushname || contact?.name || contact?.shortName || null;
+  const profileName = contexto?.nombreContacto || contact?.pushname || contact?.name || contact?.shortName || null;
   const media = await mediaFromWebMessage(current, message);
 
   await ingestManualOutboundMessage({
