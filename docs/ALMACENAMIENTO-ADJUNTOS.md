@@ -8,7 +8,9 @@ Los adjuntos se conservan mientras existan sus registros. No hay borrado automá
 
 Primero ejecuta con `--root /ruta/media` para simular. Añade `--apply` para aplicar. Usa `flock` y prioridad baja para tareas periódicas. Los bytes informados son una estimación de bloques liberados.
 
-Antes de regresar a una versión anterior a 1.11.11, detén la app y ejecuta `--restore` para estimar el espacio. Añade `--apply` para separar los enlaces en archivos independientes. El script verifica contenido y espacio disponible. Las versiones anteriores podían sobrescribir archivos en su ruta y afectar otros enlaces.
+En la VPS de Strbx, `/etc/cron.d/strbx-media-dedup` ejecuta la deduplicación diariamente a las 03:17 de Bogotá con prioridad baja. Los registros rotan semanalmente.
+
+Antes de regresar a una versión anterior a 1.11.11, desactiva esa tarea, detén la app y ejecuta `--restore` para estimar el espacio. Añade `--apply` para separar los enlaces en archivos independientes. El script verifica contenido y espacio disponible. Las versiones anteriores podían sobrescribir archivos en su ruta y afectar otros enlaces.
 
 ## Almacenamiento externo
 
