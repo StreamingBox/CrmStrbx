@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.18 — Memoria de la recuperación histórica
+
+- Acota las descargas de adjuntos durante la importación para proteger el proceso del CRM.
+
+- Permite reintentar adjuntos históricos pendientes de las líneas autorizadas.
+
 ## 1.11.17 — Lotes de recuperación histórica
 
 - Procesa chats y mensajes históricos con concurrencia limitada y conserva el avance por chat.

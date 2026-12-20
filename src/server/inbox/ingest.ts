@@ -219,8 +219,13 @@ async function attachMediaAsset(
       .set({ mediaAssetId: asset.id })
       .where(eq(schema.message.id, messageId));
     if (asset.fetchStatus === "pending") {
-      // Descarga in-process, sin bloquear la ingesta; on-demand reintenta.
-      void ensureAssetAvailable(organizationId, asset.id, historicalSync).catch(() => {});
+      // La importación espera cada descarga para acotar la cola y la memoria.
+      // Los mensajes en vivo conservan la descarga en segundo plano.
+      if (historicalSync) {
+        await ensureAssetAvailable(organizationId, asset.id, true).catch(() => null);
+      } else {
+        void ensureAssetAvailable(organizationId, asset.id).catch(() => {});
+      }
     }
     return asset;
   } catch (err) {
