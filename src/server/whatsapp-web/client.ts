@@ -49,6 +49,7 @@ function isWhatsappSystemNotice(message: Parameters<typeof systemNotice>[0]) {
 import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 import { applyStatusUpdate } from "@/server/inbox/status";
+import { lineasWhatsappRust } from "@/server/whatsapp-rust/client";
 
 export type WhatsappWebState =
   | "disabled"
@@ -545,26 +546,34 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
       const chats = prioritizeWhatsappChats(await client.getChats());
       job.chatsFound = chats.length;
       await syncWhatsappWebGroups(current, client, chats);
-      for (const chat of chats) {
-        if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
-        try {
-          const seen = new Set<string>();
-          for (let limit = 500; ; limit += 500) {
-            const messages = await chat.fetchMessages({ limit });
-            const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
-            for (let offset = 0; offset < fresh.length; offset += 250) {
-              const batch = fresh.slice(offset, offset + 250);
-              job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
-              for (const message of batch) seen.add(serializedWebMessageId(message));
+      // Cuatro lecturas independientes reducen el tiempo sin saturar la sesión.
+      let next = 0;
+      const worker = async () => {
+        for (;;) {
+          const chat = chats[next++];
+          if (!chat) return;
+          if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
+          try {
+            const seen = new Set<string>();
+            for (let limit = 500; ; limit = Math.min(100_000, limit * 2)) {
+              const messages = await chat.fetchMessages({ limit });
+              const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
+              for (let offset = 0; offset < fresh.length; offset += 250) {
+                const batch = fresh.slice(offset, offset + 250);
+                job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
+                for (const message of batch) seen.add(serializedWebMessageId(message));
+              }
+              if (messages.length < limit || fresh.length === 0) break;
+              if (limit >= 100_000) throw new Error("Historial supera el límite de seguridad");
             }
-            if (messages.length < limit || fresh.length === 0) break;
-            if (limit >= 100_000) throw new Error("Historial supera el límite de seguridad");
-          }
-          await syncWhatsappWebChatUnreadCount(current, client, chat);
-          job.chatsProcessed++;
-        } catch { job.errors++; }
-      }
-      job.state = job.errors ? "failed" : "completed";
+            await syncWhatsappWebChatUnreadCount(current, client, chat);
+            job.chatsProcessed++;
+          } catch { job.errors++; }
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, worker));
+      job.state = job.errors || !job.chatsFound ? "failed" : "completed";
+      if (!job.chatsFound) job.error = "WhatsApp todavía no ha cargado los chats. Reintenta la sincronización.";
       if (job.errors) job.error = "Algunos chats no pudieron sincronizarse completamente.";
     } catch {
       job.state = "failed"; job.errors++; job.error = "La sesión anterior se desconectó durante la sincronización.";
@@ -1815,6 +1824,15 @@ async function resolveWebChatId(
   return selected;
 }
 
+// Durante el traspaso Chromium puede seguir leyendo el historial. El conector
+// activo en la base decide quién recibe los mensajes nuevos.
+async function webSigueActivo(current: Runtime): Promise<boolean> {
+  if (!lineasWhatsappRust()[current.accountId]) return true;
+  if (!current.organizationId) return false;
+  const account = await getWhatsappWebAccount(current.organizationId, current.accountId);
+  return account?.connector === "web";
+}
+
 async function ingestWebMessage(
   current: Runtime,
   message: Message,
@@ -1822,6 +1840,7 @@ async function ingestWebMessage(
   historicalSync = false
 ): Promise<void> {
   if (!current.organizationId || message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
+  if (!historicalSync && !(await webSigueActivo(current))) return;
   const replyTo = await whatsappReplySnapshot(current, message);
 
   if (isWhatsappGroupJid(message.from)) {
@@ -1896,6 +1915,7 @@ async function ingestWebManualMessage(
   historicalSync = false
 ): Promise<void> {
   if (!current.organizationId || !message.fromMe || message.isStatus || isWhatsappSystemNotice(message)) return;
+  if (!historicalSync && !(await webSigueActivo(current))) return;
   if (!message.to) return;
   const replyTo = await whatsappReplySnapshot(current, message);
 

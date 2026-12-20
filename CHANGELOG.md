@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.13 — Lectura paralela del historial QR
+
+- La migración consulta hasta cuatro chats por sesión y evita repetir lecturas completas al ampliar el historial.
+- Una sesión sin chats cargados queda pendiente de reintento.
+
 ## 1.11.12 — Migración de sesiones QR sin Chromium
 
 - Las líneas autorizadas conservan sus conversaciones y envían desde su identidad original.

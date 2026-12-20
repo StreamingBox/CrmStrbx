@@ -23,7 +23,7 @@ async function ejecutar(req: Request, iniciar: boolean) {
   if (!org) return apiError(503, "organization_unavailable", "CRM no disponible");
   const cuenta = await getWhatsappWebAccount(org, parsed.data.accountId);
   const config = lineasWhatsappRust()[parsed.data.accountId];
-  if (!cuenta || !config || cuenta.phone?.replace(/\D/g, "") !== config.phone || cuenta.connector !== "web")
+  if (!cuenta || !config || cuenta.phone?.replace(/\D/g, "") !== config.phone || !["web", "rust"].includes(cuenta.connector))
     return apiError(403, "line_not_enabled", "Cuenta no autorizada para migración");
   const sync = iniciar ? sincronizarHistorialMigracion(org, cuenta.id) : estadoHistorialMigracion(org, cuenta.id);
   if (!sync) return apiError(409, "session_unavailable", "La sesión anterior no está lista");
