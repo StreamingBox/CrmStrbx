@@ -4,7 +4,7 @@ import { apiError } from "@/lib/api";
 import { getEnv } from "@/lib/env";
 import { resolveInstanceOrg } from "@/server/bot/auth";
 import { lineasWhatsappRust } from "@/server/whatsapp-rust/client";
-import { estadoHistorialMigracion, sincronizarHistorialMigracion } from "@/server/whatsapp-web/client";
+import { estadoHistorialMigracion, sincronizarHistorialMigracion, startWhatsappWeb } from "@/server/whatsapp-web/client";
 import { getWhatsappWebAccount } from "@/server/whatsapp-web/accounts";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,11 @@ async function ejecutar(req: Request, iniciar: boolean) {
   if (!cuenta || !config || cuenta.phone?.replace(/\D/g, "") !== config.phone || !["web", "rust"].includes(cuenta.connector))
     return apiError(403, "line_not_enabled", "Cuenta no autorizada para migración");
   const sync = iniciar ? sincronizarHistorialMigracion(org, cuenta.id) : estadoHistorialMigracion(org, cuenta.id);
-  if (!sync) return apiError(409, "session_unavailable", "La sesión anterior no está lista");
+  if (!sync) {
+    if (iniciar) void startWhatsappWeb(org, cuenta.id, { soloHistorial: true })
+      .catch(() => console.warn("[whatsapp-web] no se pudo iniciar la lectura histórica", { accountId: cuenta.id }));
+    return apiError(409, "session_unavailable", "La sesión histórica se está preparando");
+  }
   return Response.json({ sync }, { status: iniciar ? 202 : 200 });
 }
 export async function GET(req: Request) { return ejecutar(req, false); }

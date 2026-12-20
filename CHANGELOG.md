@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.15 — Lectura incremental de historiales grandes
+
+- Recupera el historial por páginas pequeñas y permite reabrir una sesión anterior autorizada en modo de solo lectura.
+- Evita cerrar el navegador histórico por una demora de la comprobación de conexión.
+
 ## 1.11.14 — Recuperación reanudable del historial QR
 
 - Guarda el avance por chat y reintenta lecturas fallidas sin repetir las completadas.
