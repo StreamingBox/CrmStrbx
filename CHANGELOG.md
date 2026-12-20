@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.14 — Recuperación reanudable del historial QR
+
+- Guarda el avance por chat y reintenta lecturas fallidas sin repetir las completadas.
+- La recuperación histórica puede continuar mientras las líneas nuevas atienden los mensajes.
+
 ## 1.11.13 — Lectura paralela del historial QR
 
 - La migración consulta hasta cuatro chats por sesión y evita repetir lecturas completas al ampliar el historial.

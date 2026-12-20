@@ -1,4 +1,6 @@
 import path from "node:path";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import QRCode from "qrcode";
 import {
   Client,
@@ -526,7 +528,7 @@ export function startWhatsappWebConversationSync(input: {
   return { sync: syncStatus(job) };
 }
 
-/** Importa todo el historial que la sesión QR anterior permite recuperar, sin activar automatizaciones. */
+/** Importa el historial disponible y conserva un punto de recuperación por chat. */
 export function sincronizarHistorialMigracion(organizationId: string, accountId: string): WhatsappWebSyncStatus | null {
   const current = runtimes().get(accountId);
   if (!current || current.organizationId !== organizationId || current.state !== "ready" || !current.client) return null;
@@ -543,40 +545,59 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
   const client = current.client;
   void (async () => {
     try {
+      const dir = path.join(path.dirname(process.env.WHATSAPP_WEB_DATA_PATH || "/data/whatsapp-web"), "whatsapp-migration");
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const archivo = path.join(dir, createHash("sha256").update(key).digest("hex") + ".jsonl");
+      let contenido = "";
+      try { contenido = await readFile(archivo, "utf8"); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      const terminados = new Set<string>(contenido.split("\n").filter(Boolean).map((linea) => JSON.parse(linea) as string));
       const chats = prioritizeWhatsappChats(await client.getChats());
       job.chatsFound = chats.length;
+      if (!chats.length) throw new Error("WhatsApp todavía no ha cargado los chats");
       await syncWhatsappWebGroups(current, client, chats);
-      // Cuatro lecturas independientes reducen el tiempo sin saturar la sesión.
+      const pendientes = chats.filter((chat) => !terminados.has(chat.id._serialized));
+      job.chatsProcessed = chats.length - pendientes.length;
       let next = 0;
       const worker = async () => {
         for (;;) {
-          const chat = chats[next++];
+          const chat = pendientes[next++];
           if (!chat) return;
           if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
-          try {
-            const seen = new Set<string>();
-            for (let limit = 500; ; limit = Math.min(100_000, limit * 2)) {
-              const messages = await chat.fetchMessages({ limit });
-              const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
-              for (let offset = 0; offset < fresh.length; offset += 250) {
-                const batch = fresh.slice(offset, offset + 250);
-                job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
-                for (const message of batch) seen.add(serializedWebMessageId(message));
+          let completado = false;
+          for (let intento = 0; intento < 3 && !completado; intento++) {
+            try {
+              const seen = new Set<string>();
+              for (let limit = 500; ; limit = Math.min(100_000, limit * 2)) {
+                const messages = await chat.fetchMessages({ limit });
+                const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
+                for (let offset = 0; offset < fresh.length; offset += 250) {
+                  const batch = fresh.slice(offset, offset + 250);
+                  job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
+                  for (const message of batch) seen.add(serializedWebMessageId(message));
+                }
+                if (messages.length < limit || fresh.length === 0) break;
+                if (limit >= 100_000) throw new Error("Historial supera el límite de seguridad");
               }
-              if (messages.length < limit || fresh.length === 0) break;
-              if (limit >= 100_000) throw new Error("Historial supera el límite de seguridad");
+              await syncWhatsappWebChatUnreadCount(current, client, chat);
+              await appendFile(archivo, JSON.stringify(chat.id._serialized) + "\n", { mode: 0o600 });
+              job.chatsProcessed++;
+              completado = true;
+            } catch (error) {
+              if (intento < 2) await new Promise((resolve) => setTimeout(resolve, (intento + 1) * 1500));
+              else console.warn("[whatsapp-web] chat pendiente de recuperación", {
+                accountId, tipo: error instanceof Error ? error.name : "Error",
+              });
             }
-            await syncWhatsappWebChatUnreadCount(current, client, chat);
-            job.chatsProcessed++;
-          } catch { job.errors++; }
+          }
+          if (!completado) job.errors++;
         }
       };
       await Promise.all(Array.from({ length: 4 }, worker));
-      job.state = job.errors || !job.chatsFound ? "failed" : "completed";
-      if (!job.chatsFound) job.error = "WhatsApp todavía no ha cargado los chats. Reintenta la sincronización.";
-      if (job.errors) job.error = "Algunos chats no pudieron sincronizarse completamente.";
+      job.state = job.errors ? "failed" : "completed";
+      if (job.errors) job.error = "Algunos chats quedaron pendientes. Reintenta para recuperar solo esos chats.";
     } catch {
-      job.state = "failed"; job.errors++; job.error = "La sesión anterior se desconectó durante la sincronización.";
+      job.state = "failed"; job.errors++; job.error = "No se pudo completar la lectura de WhatsApp.";
     } finally { job.finishedAt = new Date().toISOString(); }
   })();
   return syncStatus(job);
