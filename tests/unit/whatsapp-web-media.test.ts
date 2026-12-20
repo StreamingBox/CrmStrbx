@@ -53,6 +53,12 @@ describe("recepción de toda la multimedia por QR", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("la recuperación masiva puede limitarse a un intento", async () => {
+    const load = vi.fn().mockResolvedValue(null);
+    await expect(downloadWebFileWithRetries(load, 1)).rejects.toThrow();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it("un fallo permanente termina tras tres intentos y conserva el error", async () => {
     vi.useFakeTimers();
     const load = vi.fn().mockRejectedValue(new Error("Archivo expirado"));

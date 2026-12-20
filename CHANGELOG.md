@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.11.19 — Recuperación de adjuntos históricos
+
+- Limita a un intento la recuperación masiva de adjuntos y conserva los reintentos normales bajo demanda.
+
 ## 1.11.18 — Memoria de la recuperación histórica
 
 - Acota las descargas de adjuntos durante la importación para proteger el proceso del CRM.

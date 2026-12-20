@@ -1534,7 +1534,8 @@ async function installWebCompatibility(client: Client): Promise<void> {
 export async function downloadWhatsappWebFile(
   organizationId: string,
   accountId: string,
-  messageId: string
+  messageId: string,
+  attempts = 3
 ) {
   const current = runtime(accountId);
   if (current.organizationId !== organizationId) {
@@ -1542,7 +1543,7 @@ export async function downloadWhatsappWebFile(
   }
   const client = readyClient(accountId);
   await installWebCompatibility(client);
-  return downloadWebFileWithRetries(() => client.getMessageById(messageId));
+  return downloadWebFileWithRetries(() => client.getMessageById(messageId), attempts);
 }
 
 export type WhatsappWebMessageReaction = {

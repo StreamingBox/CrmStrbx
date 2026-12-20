@@ -222,7 +222,7 @@ async function attachMediaAsset(
       // La importación espera cada descarga para acotar la cola y la memoria.
       // Los mensajes en vivo conservan la descarga en segundo plano.
       if (historicalSync) {
-        await ensureAssetAvailable(organizationId, asset.id, true).catch(() => null);
+        await ensureAssetAvailable(organizationId, asset.id, true, 1).catch(() => null);
       } else {
         void ensureAssetAvailable(organizationId, asset.id).catch(() => {});
       }

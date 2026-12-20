@@ -41,6 +41,6 @@ export async function POST(req: Request) {
   if (!asset || !payload || payload.whatsappWebAccountId !== body.accountId || typeof payload.whatsappWebMessageId !== "string")
     return apiError(404, "not_found", "Adjunto no encontrado");
   if (asset.fetchStatus === "available") return Response.json({ status: "available" });
-  const recovered = await ensureAssetAvailable(org, asset.id, true);
+  const recovered = await ensureAssetAvailable(org, asset.id, true, 1);
   return Response.json({ status: recovered?.fetchStatus ?? "failed" });
 }
