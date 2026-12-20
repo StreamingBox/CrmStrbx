@@ -563,21 +563,23 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
       await syncWhatsappWebGroups(current, client, chats);
       const pendientes = chats.filter((chat) => !terminados.has(chat.id._serialized));
       job.chatsProcessed = chats.length - pendientes.length;
+      const procesarCola = async (cola: typeof pendientes, concurrencia: number) => {
       let next = 0;
       const worker = async () => {
         for (;;) {
-          const chat = pendientes[next++];
+          const chat = cola[next++];
           if (!chat) return;
           if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
           let completado = false;
           for (let intento = 0; intento < 3 && !completado; intento++) {
             try {
               const seen = new Set<string>();
+              const compartido: { valor?: ContextoChatHistorico } = {};
               for await (const messages of paginasHistorialMigracion(client, chat.id._serialized)) {
                 const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
                 for (let offset = 0; offset < fresh.length; offset += 250) {
                   const batch = fresh.slice(offset, offset + 250);
-                  job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch, false);
+                  job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch, false, compartido);
                   for (const message of batch) seen.add(serializedWebMessageId(message));
                 }
               }
@@ -595,7 +597,10 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
           if (!completado) job.errors++;
         }
       };
-      await Promise.all(Array.from({ length: 2 }, worker));
+      await Promise.all(Array.from({ length: concurrencia }, worker));
+      };
+      await procesarCola(pendientes.filter(c => !c.isGroup), 4);
+      await procesarCola(pendientes.filter(c => c.isGroup), 2);
       job.state = job.errors ? "failed" : "completed";
       if (job.errors) job.error = "Algunos chats quedaron pendientes. Reintenta para recuperar solo esos chats.";
     } catch {
@@ -1789,9 +1794,10 @@ type ContextoChatHistorico = {
 };
 
 async function importWhatsappChatHistory(
-  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number, recovered?: Message[], reintentarAdjuntos = true
+  current: Runtime, client: Client, chat: Awaited<ReturnType<Client["getChats"]>>[number], limit: number, recovered?: Message[], reintentarAdjuntos = true, compartido?: { valor?: ContextoChatHistorico }
 ) {
   if (!current.organizationId || current.client !== client) throw new Error("Sesión desconectada");
+  const organizationId = current.organizationId;
   const messages = (recovered ?? await chat.fetchMessages({ limit })).filter((message) => !message.isStatus && !isWhatsappSystemNotice(message));
   const known = await knownWhatsappWebMessages(current.organizationId,
     messages.map((message) => `web:${current.accountId}:${serializedWebMessageId(message)}`));
@@ -1803,15 +1809,15 @@ async function importWhatsappChatHistory(
     }
   }
   messages.sort((left, right) => left.timestamp - right.timestamp);
-  let contexto: ContextoChatHistorico | undefined;
-  for (const message of messages) {
+  let contexto: ContextoChatHistorico | undefined = compartido?.valor;
+  const procesar = async (message: Message) => {
     if (current.client !== client) throw new Error("Sesión desconectada");
     const waMessageId = `web:${current.accountId}:${serializedWebMessageId(message)}`;
     if (existingIds.has(waMessageId)) {
       if (emptyIds.has(waMessageId)) await restoreEmptyWhatsappWebMessageText({
-        organizationId: current.organizationId, waMessageId, text: whatsappWebMessageText(message),
+        organizationId, waMessageId, text: whatsappWebMessageText(message),
       });
-      continue;
+      return;
     }
     if (!contexto) {
       const chatId = chat.id._serialized;
@@ -1821,9 +1827,21 @@ async function importWhatsappChatHistory(
         chatId, nombre: chat.name ?? "", identidad,
         nombreContacto: contacto?.pushname || contacto?.name || contacto?.shortName || null,
       };
+      if (compartido) compartido.valor = contexto;
     }
     if (message.fromMe) await ingestWebManualMessage(current, message, true, contexto);
     else await ingestWebMessage(current, message, 0, true, contexto);
+  };
+  if (compartido) {
+    // Crear primero el hilo evita carreras al importar mensajes del mismo chat.
+    const primero = messages.findIndex(m => !existingIds.has(`web:${current.accountId}:${serializedWebMessageId(m)}`));
+    if (primero >= 0) await procesar(messages[primero]!);
+    const restantes = messages.filter((_, i) => i !== primero);
+    for (let i = 0; i < restantes.length; i += 4) {
+      await Promise.all(restantes.slice(i, i + 4).map(procesar));
+    }
+  } else {
+    for (const message of messages) await procesar(message);
   }
   return messages.length;
 }

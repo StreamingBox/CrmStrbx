@@ -1,5 +1,9 @@
 # Cambios de Strbx CRM
 
+## 1.11.17 — Lotes de recuperación histórica
+
+- Procesa chats y mensajes históricos con concurrencia limitada y conserva el avance por chat.
+
 ## 1.11.16 — Recuperación histórica con menos consultas
 
 - Prioriza los chats individuales y reutiliza la identidad del chat durante la importación.
