@@ -15,7 +15,7 @@ use std::{
     io::{Read, Write},
     net::TcpStream,
     path::Path,
-    sync::Arc,
+    sync::{Arc, atomic::{AtomicU64, Ordering}},
     time::Duration,
 };
 use tokio::{
@@ -73,12 +73,19 @@ struct Servicio {
     crm_token: Arc<String>,
     estado: Arc<RwLock<Estado>>,
     sesion: Arc<Mutex<SesionActiva>>,
+    linea: Arc<String>,
+    cuenta: Arc<String>,
+    observacion: bool,
+    recibidos: Arc<AtomicU64>,
 }
 
 struct EntregarAlCrm {
     cliente: reqwest::Client,
     endpoint: String,
     token: String,
+    cuenta: String,
+    observacion: bool,
+    recibidos: Arc<AtomicU64>,
 }
 
 #[derive(Serialize)]
@@ -95,7 +102,7 @@ struct AdjuntoEntrante {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MensajeEntrante {
-    account_id: &'static str,
+    account_id: String,
     remote_jid: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     phone: Option<String>,
@@ -218,6 +225,12 @@ impl InboundDurabilityHook for EntregarAlCrm {
     ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
         for mensaje in lote {
             let origen = &mensaje.info.source;
+            // Durante la preparación el dispositivo vinculado nunca escribe al
+            // CRM ni dispara automatizaciones. Chromium sigue atendiendo.
+            if self.observacion {
+                self.recibidos.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             if origen.is_from_me
                 || origen.is_group
                 || origen.chat.is_group()
@@ -238,7 +251,7 @@ impl InboundDurabilityHook for EntregarAlCrm {
             }
 
             let cuerpo = MensajeEntrante {
-                account_id: CUENTA_CRM,
+                account_id: self.cuenta.clone(),
                 remote_jid,
                 phone,
                 wa_message_id: mensaje.info.id.as_str().to_owned(),
@@ -301,9 +314,9 @@ async fn abrir_sesion() -> Result<SqliteStore> {
     )
 }
 
-fn numero_conectado(client: &Client) -> bool {
+fn numero_conectado(client: &Client, linea: &str) -> bool {
     client.pn().is_some_and(|pn| {
-        pn.to_non_ad_string().strip_suffix("@s.whatsapp.net") == Some(LINEA_AUTORIZADA)
+        pn.to_non_ad_string().strip_suffix("@s.whatsapp.net") == Some(linea)
     })
 }
 
@@ -334,7 +347,7 @@ async fn status(State(servicio): State<Servicio>, headers: HeaderMap) -> impl In
     if estado.state == "ready" {
         let activa = servicio.sesion.lock().await;
         if !activa.client.as_ref().is_some_and(|cliente|
-            cliente.is_session_ready() && numero_conectado(cliente)
+            cliente.is_session_ready() && numero_conectado(cliente, &servicio.linea)
         ) {
             estado.state = "starting".into();
             estado.phone = None;
@@ -342,6 +355,16 @@ async fn status(State(servicio): State<Servicio>, headers: HeaderMap) -> impl In
         }
     }
     (StatusCode::OK, Json(estado)).into_response()
+}
+
+async fn observacion_estado(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) || !servicio.observacion {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({"error":"not_found"}))).into_response();
+    }
+    (StatusCode::OK, Json(serde_json::json!({
+        "mensajesObservados": servicio.recibidos.load(Ordering::Relaxed),
+        "envioHabilitado": false,
+    }))).into_response()
 }
 
 async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
@@ -362,6 +385,7 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
     let detener_conexion = detener.clone();
     let estado_salida = servicio.estado.clone();
     let detener_error = detener.clone();
+    let linea = servicio.linea.clone();
     let entrega = EntregarAlCrm {
         cliente: reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
@@ -369,6 +393,9 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
             .unwrap_or_default(),
         endpoint: servicio.crm_endpoint.as_str().to_owned(),
         token: servicio.crm_token.as_str().to_owned(),
+        cuenta: servicio.cuenta.as_str().to_owned(),
+        observacion: servicio.observacion,
+        recibidos: servicio.recibidos.clone(),
     };
     let bot = async {
         Ok::<_, anyhow::Error>(Bot::builder()
@@ -388,18 +415,19 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
             .on_connected(move |client| {
                 let estado = estado_conexion.clone();
                 let detener = detener_conexion.clone();
+                let linea = linea.clone();
                 async move {
                     let mut estado = estado.write().await;
-                    if numero_conectado(&client) {
+                    if numero_conectado(&client, &linea) {
                         estado.state = "ready".into();
                         estado.qr = None;
-                        estado.phone = Some(LINEA_AUTORIZADA.into());
+                        estado.phone = Some(linea.as_str().to_owned());
                         estado.error = None;
                     } else {
                         estado.state = "auth_failure".into();
                         estado.qr = None;
                         estado.phone = None;
-                        estado.error = Some("La sesión vinculada no es +57 324 776 0836; se detuvo por seguridad.".into());
+                        estado.error = Some("La sesión vinculada no corresponde a la línea autorizada; se detuvo por seguridad.".into());
                         client.set_auto_reconnect(false);
                         let _ = detener.send(true);
                     }
@@ -531,7 +559,7 @@ async fn enviar(
         )
             .into_response();
     }
-    if envio.account_id != CUENTA_CRM
+    if servicio.observacion || envio.account_id != *servicio.cuenta
         || envio.text.trim().is_empty()
         || envio.text.chars().count() > 4096
     {
@@ -550,7 +578,7 @@ async fn enviar(
     };
     let client = servicio.sesion.lock().await.client.clone();
     let Some(client) =
-        client.filter(|client| client.is_session_ready() && numero_conectado(client))
+        client.filter(|client| client.is_session_ready() && numero_conectado(client, &servicio.linea))
     else {
         return (
             StatusCode::CONFLICT,
@@ -595,7 +623,7 @@ async fn enviar_archivo(
     if !autorizar(&headers, &servicio.token) {
         return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"unauthorized"}))).into_response();
     }
-    if envio.account_id != CUENTA_CRM
+    if servicio.observacion || envio.account_id != *servicio.cuenta
         || envio.data_base64.len() > 4 * ((MAX_ARCHIVO_BYTES as usize + 2) / 3)
         || envio.mime_type.len() > 200 || envio.caption.as_ref().is_some_and(|s| s.chars().count() > 4096)
     {
@@ -613,7 +641,7 @@ async fn enviar_archivo(
         _ => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response(),
     };
     let client = servicio.sesion.lock().await.client.clone();
-    let Some(client) = client.filter(|client| client.is_session_ready() && numero_conectado(client)) else {
+    let Some(client) = client.filter(|client| client.is_session_ready() && numero_conectado(client, &servicio.linea)) else {
         return (StatusCode::CONFLICT, Json(serde_json::json!({"error":"line_not_ready"}))).into_response();
     };
     let Some(destino) = jid_destino(&envio.recipient) else {
@@ -635,6 +663,32 @@ async fn enviar_archivo(
     }
 }
 
+fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
+    (linea == LINEA_AUTORIZADA && cuenta == CUENTA_CRM && !observacion)
+        || (observacion && (
+            (linea == "573152485340" && cuenta == "waweb_0uglu2c231kfoem3gvgz")
+            || (linea == "573247708187" && cuenta == "waweb_o65tfyde442l18exdup7")
+        ))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::linea_autorizada;
+
+    #[test]
+    fn las_lineas_existentes_solo_se_permiten_en_observacion() {
+        assert!(linea_autorizada("573152485340", "waweb_0uglu2c231kfoem3gvgz", true));
+        assert!(linea_autorizada("573247708187", "waweb_o65tfyde442l18exdup7", true));
+        assert!(!linea_autorizada("573152485340", "waweb_0uglu2c231kfoem3gvgz", false));
+        assert!(!linea_autorizada("573247708187", "waweb_0uglu2c231kfoem3gvgz", true));
+    }
+
+    #[test]
+    fn el_piloto_conserva_su_configuracion() {
+        assert!(linea_autorizada("573247760836", "waweb_rust_pilot", false));
+    }
+}
+
 pub async fn servir() -> Result<()> {
     let token =
         env::var("WHATSAPP_RUST_API_TOKEN").context("Falta el token interno del servicio")?;
@@ -642,14 +696,16 @@ pub async fn servir() -> Result<()> {
     let crm_token =
         env::var("WHATSAPP_RUST_CRM_TOKEN").context("Falta el token interno del CRM")?;
     let linea = env::var("WHATSAPP_RUST_PHONE").unwrap_or_else(|_| LINEA_AUTORIZADA.into());
+    let cuenta = env::var("WHATSAPP_RUST_ACCOUNT_ID").unwrap_or_else(|_| CUENTA_CRM.into());
+    let observacion = env::var("WHATSAPP_RUST_OBSERVATION").as_deref() == Ok("on");
     ensure!(
         token.len() >= 32 && crm_token.len() >= 32,
         "Los secretos internos son demasiado cortos"
     );
     ensure!(token != crm_token, "Los secretos internos deben ser distintos");
     ensure!(
-        linea == LINEA_AUTORIZADA,
-        "El número permitido no coincide con el piloto"
+        linea_autorizada(&linea, &cuenta, observacion),
+        "La combinación de línea y cuenta no está autorizada para esta modalidad"
     );
     fs::create_dir_all(DATOS).context("No se pudo preparar el almacenamiento persistente")?;
     let servicio = Servicio {
@@ -658,10 +714,15 @@ pub async fn servir() -> Result<()> {
         crm_token: Arc::new(crm_token),
         estado: Arc::new(RwLock::new(Estado::nuevo())),
         sesion: Arc::new(Mutex::new(SesionActiva::default())),
+        linea: Arc::new(linea),
+        cuenta: Arc::new(cuenta),
+        observacion,
+        recibidos: Arc::new(AtomicU64::new(0)),
     };
     let app = Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
+        .route("/observacion", get(observacion_estado))
         .route("/connect", post(conectar))
         .route("/stop", post(desconectar))
         .route("/send", post(enviar))
