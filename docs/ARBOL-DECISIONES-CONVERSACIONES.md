@@ -546,6 +546,11 @@ las posteriores.
 - Aplica en todas las líneas conectadas.
 - Una consulta inicial «Información», «Quiero información» o «Para una pantalla
   por favor», sin plataforma, también usa el saludo/pregunta aprobado una vez.
+- Implementación corregida en CRM `1.11.21` / Irene
+  `2.0.2-strbx-commercial.28` (2026-12-20): el guard determinista conserva la
+  pregunta aprobada junto al saludo inicial y evita duplicarla si ya está en el
+  saludo configurado. Sin árbol o contexto comercial aprobado, las preguntas
+  no autorizadas quedan en silencio y pasan a atención humana.
 
 ### 5. Soporte o problema de acceso: nunca ofrecer precio
 
@@ -822,6 +827,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+| 2026-12-20 | `1.11.21` / Irene `2.0.2-strbx-commercial.28` | Restaura en código el saludo inicial con la pregunta de plataforma ya aprobada; evita duplicados y bloquea preguntas del modelo sin contexto comercial autorizado. |
 | 2026-12-13 | Candidato `1.11.8` / Irene `2.0.2-strbx-commercial.27` | Si falta el bloque del árbol comercial, no se abre el modelo; silencio y handoff interno. |
 | 2026-12-13 | Producción `1.11.7` / Irene `2.0.2-strbx-commercial.26`, commit `5986003` | Limita las respuestas a ramas e información aprobadas, bloquea ejemplos de plataformas no solicitadas, preguntas improvisadas y frases indirectas de revisión del dueño; ambigüedad sin rama aprobada queda en silencio y con handoff interno. |
 | 2026-12-13 | Producción: `1.11.6` / Irene `2.0.2-strbx-commercial.25` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |

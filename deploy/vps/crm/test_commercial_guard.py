@@ -101,6 +101,11 @@ class CommercialGuardTest(unittest.TestCase):
         answer, handoff = procedural_only_reply(self.profile, text, [], False)
         self.assertIn("¿En qué plataforma", answer)
         self.assertFalse(handoff)
+        already_configured = [{"role": "assistant", "content": "Hola, ¿en qué plataforma tienes interés?"}]
+        self.assertEqual(
+            procedural_only_reply(self.profile, text, [], False, already_configured),
+            (None, False),
+        )
         self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, False))
         self.assertEqual(procedural_only_reply(self.profile, text, [], False, [{"role": "assistant", "content": "Hola, ¿en qué plataforma tienes interés?"}]), (None, False))
 
@@ -336,15 +341,28 @@ class CommercialGuardTest(unittest.TestCase):
                 self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True) if "Nequi" not in text else ("Nequi: ...", True), text)
             self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
 
-    def test_unsupported_offers_and_payments_still_handoff_but_questions_reach_the_model(self):
+    def test_unsupported_offers_handoff_and_safe_questions_need_approved_context(self):
         for text in ["Spotify", "Disney+", "Netflix y Prime", "Ya pagué"]:
             self.assertEqual(
                 procedural_only_reply(self.profile, text, [], True, []),
                 (None, True),
                 text,
             )
-        # None deja que la pregunta informativa continúe al modelo.
-        self.assertIsNone(procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []))
+        # Sin contexto aprobado no se permite respuesta abierta del modelo.
+        self.assertEqual(
+            procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []),
+            (None, True),
+        )
+        approved_offer = [
+            {"role": "assistant", "content": "¿En qué plataforma tienes interés?"},
+            {"role": "user", "content": "Netflix"},
+            {"role": "assistant", "content": "Netflix mensual: $10.800."},
+        ]
+        # Con una oferta del catálogo como contexto, la pregunta informativa
+        # puede continuar al modelo, que solo recibe la guía aprobada.
+        self.assertIsNone(
+            procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, approved_offer)
+        )
 
     def test_missing_template_never_invents_a_message(self):
         self.profile.quick_replies = []

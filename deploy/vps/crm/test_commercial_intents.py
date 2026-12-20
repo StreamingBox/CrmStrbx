@@ -58,10 +58,13 @@ class CommercialIntentsTest(unittest.TestCase):
             self.assertIsNone(reply)
         self.assertEqual(self.ask("Netflix mensual"), ("Netflix: $15.000 COP por 30 días.", False))
 
-    def test_product_details_are_not_answered_with_a_price(self):
+    def test_product_details_only_reach_the_model_with_a_known_product(self):
         for text in ["Disney sirve en dos dispositivos?", "Netflix tiene la película?", "Netflix con anuncios?",
-                     "La de Netflix es premium?", "Sirve para televisor?"]:
+                     "La de Netflix es premium?"]:
             self.assertIsNone(self.ask(text), text)  # None entrega la pregunta informativa al LLM.
+        # Sin plataforma ni contexto que permita resolver «sirve», no se abre
+        # el modelo para que improvise a qué producto o servicio se refiere.
+        self.assertEqual(self.ask("Sirve para televisor?"), (None, True))
         self.assertEqual(self.ask("Netflix tiene garantía?"), (None, True))
 
     def test_two_accounts_quote_and_acceptance_and_payment(self):

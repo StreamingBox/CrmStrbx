@@ -6,7 +6,7 @@ El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
 conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
 MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.27` presenta al agente como Irene y combina reglas deterministas para
+La imagen local `2.0.2-strbx-commercial.28` presenta al agente como Irene y combina reglas deterministas para
 ofertas, precios, stock, pagos y soporte con el modelo para interpretar lenguaje
 natural y responder preguntas informativas solo con datos explícitos de la guía.
 Las respuestas quedan dentro del árbol: no se inventan ejemplos de plataformas,
@@ -72,7 +72,7 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-Irene `2.0.2-strbx-commercial.27` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.28` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como

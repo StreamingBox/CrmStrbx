@@ -32,7 +32,7 @@ El endpoint temporal de recuperación requiere `WHATSAPP_RUST_PREPARE=on`, autor
 Haz esta limpieza después de verificar el checkpoint completo de ambas cuentas. Antes, conserva el respaldo cifrado de la base de datos. La copia Chromium de las sesiones es temporal y se elimina al final, una vez comprobado Rust. No borres historial de MariaDB, adjuntos del CRM ni el volumen cifrado de Rust.
 
 1. Apaga `WHATSAPP_RUST_PREPARE` y establece `WHATSAPP_WEB_ENABLED=off`. Confirma que todas las cuentas activas tienen conector Rust y todos sus servicios están `ready`.
-2. Despliega CRM 1.11.20 o posterior. Esa imagen no incluye el paquete `chromium-headless-shell`. Comprueba salud CRM, estado de Rust, recepción y envío por cada línea y las automatizaciones configuradas.
+2. Despliega CRM 1.11.21 o posterior. Esa imagen no incluye el paquete `chromium-headless-shell`. Comprueba salud CRM, estado de Rust, recepción y envío por cada línea y las automatizaciones configuradas.
 3. Detén los clientes históricos de WhatsApp Web y elimina únicamente sus perfiles de navegador bajo `/srv/strbx/data/crm/app/whatsapp-web`. Conserva los checkpoints hasta cerrar la verificación y luego elimina solo los archivos de checkpoint de esta migración.
 4. Después de confirmar recepción y envío por Rust en ambas líneas, elimina también la copia cifrada temporal de las sesiones Chromium en `/opt/strbx/backups`. Conserva el respaldo de MariaDB y el volumen cifrado de Rust.
 5. Verifica que no queden procesos Chromium en el contenedor CRM y que el directorio de perfiles haya desaparecido. Limpia el caché de compilación obsoleto de Docker con `docker builder prune -af`; elimina únicamente imágenes antiguas del CRM que no estén en uso. No uses `docker system prune` ni borres volúmenes.

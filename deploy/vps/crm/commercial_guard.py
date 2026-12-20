@@ -778,6 +778,10 @@ def _procedural_only_reply(profile, text: str, images: list, greeted: bool, hist
         greeting = (profile.greeting or "").strip()
         if not greeting:
             return (None, True)
+        # El árbol canónico exige que el saludo inicial abra el flujo con la
+        # pregunta aprobada de plataforma. El saludo editable puede traerla ya.
+        if "en que plataforma tienes interes" not in _normalized(greeting):
+            greeting = f"{greeting}\n¿En qué plataforma tienes interés?"
         return (greeting, False)
 
     last = _last_assistant(history)

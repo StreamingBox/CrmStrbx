@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.21 — Corrección de saludo de Irene y migración sin Chromium
+
+- Restaura el saludo inicial y la pregunta de plataforma que ya define el árbol, sin duplicarla cuando está configurada en el saludo.
+- Impide respuestas informativas sin contexto comercial aprobado y mantiene el escalado interno en esos casos.
+- Actualiza Irene a `2.0.2-strbx-commercial.28`; conserva el trabajo de migración Rust y retirada de Chromium de `1.11.20`.
+
 ## 1.11.20 — Retirada segura de Chromium
 
 - Permite apagar el runtime WhatsApp Web después de la migración, sin cambiar el transporte global ni las líneas Rust.

@@ -16,5 +16,5 @@ RUN if [ "$RUN_AGENT_TESTS" = "true" ]; then \
          && PYTHONPATH=/app python -B /tmp/strbx-agent-build/test_commercial_flow.py; fi \
     && rm -rf /tmp/strbx-agent-build
 ARG SOURCE_COMMIT=""
-ENV NEA_VERSION=2.0.2-strbx-commercial.27 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
+ENV NEA_VERSION=2.0.2-strbx-commercial.28 NEA_BUILD_COMMIT=${SOURCE_COMMIT}
 USER 10001:10001
