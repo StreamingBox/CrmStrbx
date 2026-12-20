@@ -91,6 +91,18 @@ describe("muestreo diario puro y diverso", () => {
     ])).toMatchObject({ outcome: "unanswered", evidence: null });
   });
 
+  it("no usa recordatorios ni automatizaciones como evidencia de respuesta humana", () => {
+    const sample = buildConversationLearningSample("chat", [
+      message("a", "Quiero renovar mi cuenta"),
+      message("b", "Te recordamos que vence tu cuenta", {
+        direction: "out", origin: "automation", status: "sent",
+      }),
+    ])!;
+    expect(sample.outcome).toBe("unanswered");
+    expect(sample.evidence).toBeNull();
+    expect(sample.turns.map((turn) => turn.role)).toEqual(["cliente"]);
+  });
+
   it("conserva la evidencia humana anterior y el turno final pendiente dentro de ocho turnos", () => {
     const messages = [
       message("00", "Quiero devolución por favor"),

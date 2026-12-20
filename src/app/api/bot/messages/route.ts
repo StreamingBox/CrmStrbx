@@ -17,6 +17,7 @@ import { anteponerSaludoComercial, saludoDesactualizado, inicioDiaComercial } fr
 import { isWhatsappWebAutomationPaused, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { awayBlocksCommercial } from "@/server/away/settings";
 import { publish } from "@/server/events/bus";
+import { isInternalHandoffAnnouncement, isInternalQuickReplyShortcut, isUnconfirmedCommercialCorrection } from "@/lib/internal-handoff-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ const bodySchema = z.object({
   // lo comprueba el envío y sale como el mismo 422 `invalid_body` de siempre.
   text: z.string().min(1).max(MAX_TEXT_CHARS_ANY_CHANNEL, TEXT_TOO_LONG_ANY_CHANNEL),
   contextToken: z.string().max(120).optional(),
+  dispatchId: z.string().min(1).max(128).optional(),
 });
 
 // Última barrera: estas frases revelan al cliente que falta stock o que el CRM
@@ -124,9 +126,12 @@ export async function POST(req: Request) {
     return Response.json({ messageId: guardada.messageId, status: "sent" });
   }
 
-  if (INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text))) {
+  // Último control independiente del agente: los anuncios de escalado,
+  // promesas de revisión por el dueño y atajos internos no se envían. Se
+  // retiene el texto, se pausa la IA y se deja el chat en atención humana.
+  if (isInternalHandoffAnnouncement(body.data.text) || isInternalQuickReplyShortcut(body.data.text)) {
     const now = new Date();
-    await db
+    const [updated] = await db
       .update(schema.conversation)
       .set({
         aiEnabled: false,
@@ -141,11 +146,49 @@ export async function POST(req: Request) {
         eq(schema.conversation.aiEnabled, true),
         isNull(schema.conversation.handoffAt),
       ));
-    await auditAutomation(organizationId, "model_handoff", body.data.conversationId);
-    publish(organizationId, {
-      type: "conversation.updated",
-      data: { conversation: { id: body.data.conversationId } },
-    });
+    if (updated.affectedRows === 1) {
+      await auditAutomation(organizationId, "model_handoff:unclassified", body.data.conversationId);
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: {
+          conversation: { id: body.data.conversationId },
+          attentionRequired: { reason: "unclassified" },
+        },
+      });
+    }
+    return apiError(409, "ai_paused", "Respuesta retenida y conversación asignada a atención humana");
+  }
+
+  if (
+    INTERNAL_AVAILABILITY_COPY.test(normalizedReply(body.data.text)) ||
+    isUnconfirmedCommercialCorrection(body.data.text)
+  ) {
+    const now = new Date();
+    const [updated] = await db
+      .update(schema.conversation)
+      .set({
+        aiEnabled: false,
+        aiControlVersion: sql`${schema.conversation.aiControlVersion}+1`,
+        handoffAt: now,
+        handoffReason: "modelo",
+        updatedAt: now,
+      })
+      .where(and(
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, body.data.conversationId),
+        eq(schema.conversation.aiEnabled, true),
+        isNull(schema.conversation.handoffAt),
+      ));
+    if (updated.affectedRows === 1) {
+      await auditAutomation(organizationId, "model_handoff:unconfirmed_offer", body.data.conversationId);
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: {
+          conversation: { id: body.data.conversationId },
+          attentionRequired: { reason: "unconfirmed_offer" },
+        },
+      });
+    }
     return apiError(409, "ai_paused", "Respuesta retenida y conversación escalada a atención humana");
   }
 
@@ -190,6 +233,7 @@ export async function POST(req: Request) {
       text: responseText,
       aiGenerated: true,
       contextToken: body.data.contextToken,
+      dispatchId: body.data.dispatchId,
     });
     await auditAutomation(organizationId, "sent", body.data.conversationId, undefined, result.messageId);
     const tokenParts = body.data.contextToken?.split(":");

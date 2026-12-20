@@ -1,16 +1,23 @@
-# Piloto del agente Nea
+# Agente Irene
 
-El servicio Nea 2.0.2 recibe despachos del CRM y responde usando sus APIs.
-Claude se configura una sola vez en Ajustes → IA; su llave permanece en el CRM.
-El servicio y su PostgreSQL no publican puertos al host. Sus imágenes están
-fijadas por digest en Compose y `agent.Dockerfile`. La MariaDB del CRM no cambia.
+Irene recibe despachos del CRM y responde usando sus APIs. El proveedor y el
+modelo de lenguaje se configuran en Ajustes → IA; la llave permanece en el CRM.
+El servicio externo y su PostgreSQL no publican puertos al host. La adaptación
+conserva el contrato del servicio fijado en Compose y `agent.Dockerfile`; la
+MariaDB del CRM no cambia.
 
-La imagen local `2.0.2-strbx-commercial.17` añade un guion por rol y consulta
-los códigos Netflix bajo la regla de la versión `1.10.108`. En el flujo
-comercial, las respuestas permitidas salen de atajos guardados y el resto se
-deriva al dueño, sin llamar al modelo. Conserva sin modificar los
-NUNCA, la privacidad y las reglas de handoff de Nea. La construcción falla si
-cambia el punto de extensión esperado de la versión fijada.
+La imagen local `2.0.2-strbx-commercial.28` presenta al agente como Irene y combina reglas deterministas para
+ofertas, precios, stock, pagos y soporte con el modelo para interpretar lenguaje
+natural y responder preguntas informativas solo con datos explícitos de la guía.
+Las respuestas quedan dentro del árbol: no se inventan ejemplos de plataformas,
+preguntas o frases de seguimiento; las aclaraciones solo salen de ramas
+deterministas y usan opciones que el cliente nombró. Si no hay regla o dato aprobado, Irene guarda silencio y escala
+internamente. Si falta el bloque del árbol, el modelo abierto también queda
+bloqueado. Los escalados llevan una causa interna cerrada y se notifican en
+la Bandeja, sin anunciar al cliente que lo atenderá el dueño o el equipo. El
+agente y la API del CRM bloquean anuncios directos e indirectos de revisión, y
+atajos internos. La construcción falla si cambia el punto de extensión esperado
+de la versión fijada.
 
 ## Instalación en la VPS
 
@@ -47,7 +54,7 @@ Son direcciones de la red Docker; el dueño no necesita abrirlas en el navegador
 Conserva el complemento Compose en futuras actualizaciones de estos servicios.
 
 En una instalación recién configurada, `configure-agent.py --test-phone`
-restringe tanto el CRM como Nea al teléfono de prueba. Para permitir todas las
+restringe tanto el CRM como Irene al teléfono de prueba. Para permitir todas las
 conversaciones individuales de WhatsApp en todas las líneas, deja
 `AGENT_AUTO_REPLY_ALLOWLIST` y `NEA_ALLOWED_WA_IDS` vacías. Mantén
 `NEA_TESTER_WA_IDS` con el teléfono de prueba: solo habilita `/reset`. Grupos y
@@ -65,15 +72,26 @@ que ya están guardadas en **Ajustes → Respuestas rápidas** y las tarifas de
 solo entrega al servicio los atajos de plataformas que están en el catálogo,
 proceso, pago o Nequi; sus textos no se incorporan al prompt del modelo.
 
-El agente `2.0.2-strbx-commercial.16` deja en silencio y escala solicitudes de
+Irene `2.0.2-strbx-commercial.28` deja en silencio y escala solicitudes de
 Disney Estándar o Disney sin ESPN; nunca ofrece Premium como sustituto.
 Disney genérico y Premium explícito usan el producto Premium configurado y
 requieren stock confirmado. También reconoce `disnet`, escala elecciones como
 «Disney o Netflix» y toma «me la regalas» como aceptación solo cuando responde
 a una cotización vigente.
 
+Las preguntas o reclamos de garantía durante una venta se escalan en silencio;
+no se usa el modelo para confirmar una garantía sin un dato aprobado. Si Irene
+intenta retractarse de un precio, garantía o condición, se retiene el texto y se
+ejecuta handoff interno. La API del CRM vuelve a bloquear esas retractaciones
+antes de guardar o enviar el mensaje.
+
+«Disney con ESPN» y «Disney+ con ESPN» son el mismo producto Disney del catálogo:
+ESPN es una característica, no una segunda plataforma ni un combo. Se usa la
+tarifa y respuesta rápida configuradas para Disney (actualmente $12.000 COP por
+30 días). Disney Estándar o Disney sin ESPN sigue sin ofrecerse.
+
 Cuando el dueño devuelve el control a la IA, el CRM marca el nuevo despacho como
-`replay`; Nea reevalúa esos mensajes con su memoria previa, pero solo añade al
+`replay`; Irene reevalúa esos mensajes con su memoria previa, pero solo añade al
 historial los que todavía no había leído. Para combos, una unidad suma las
 tarifas confirmadas de los productos solicitados; cantidades múltiples quedan
 para revisión.
@@ -100,16 +118,18 @@ para revisión.
    Los contactos marcados o etiquetados como Revendedor nunca reciben respuestas
    automáticas: el CRM desactiva la atención de IA para ellos y el dueño responde.
 4. Si confirma interés tras la oferta con una frase o una confirmación breve
-   como «dale», manda `/proceso`.
+   como «dale», el CRM envía la respuesta rápida aprobada de proceso. Los atajos `/proceso`, `/pago` y `/nequi` son comandos internos: nunca deben enviarse como texto al cliente.
 5. Si después de una oferta o del proceso pide un medio de pago o dice que va a
    pagar por Daviplata, manda `/pago`; si pide Nequi, manda `/nequi` y, si no
    existe, usa `/pago`. «¿A qué número?» y «¿A cuál número?» también solicitan
    `/pago` tras una oferta o el proceso; no se interpretan así sin ese contexto
    ni después de haber enviado el pago. Después pausa la IA para que el dueño
    revise la operación.
-6. Para una plataforma sin plantilla, respuestas ambiguas, pagos sin datos
-   configurados o cualquier texto fuera de esos pasos, no inventa una respuesta
-   y pasa el chat al dueño.
+6. En preguntas informativas, responde solo con hechos explícitos del
+   conocimiento aprobado. Si no entiende qué opción se pide, hace una pregunta
+   neutral una vez. Si falta precio, stock o aprobación, o se trata de soporte,
+   pago, entrega, renovación, credenciales o comprobantes, guarda silencio y
+   pasa el chat al dueño; la Bandeja muestra un aviso con el motivo.
 
 En producción el flujo se habilita para conversaciones individuales de todas
 las líneas conectadas. Respeta el interruptor global y el de cada chat; una
@@ -118,10 +138,13 @@ Al devolver el control, el CRM reenvía como turno únicamente la ráfaga entran
 que sigue pendiente para que el agente la evalúe con su contexto previo; no
 reproduce el historial completo ni mensajes ya atendidos. El panel indica si se
 encoló el turno o qué condición impide responder.
-Una respuesta de plataforma no reconocida queda en silencio una vez para
-permitir una corrección. En el rol comercial, el perfil y las tarifas se releen
-antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas.
-El flujo determinista no hace llamadas pagadas al modelo.
+Una plataforma no reconocida nunca se cotiza por aproximación: el modelo puede
+pedir una aclaración neutral y solo responde información explícita del
+conocimiento aprobado. En el rol comercial, el perfil y las tarifas se releen
+antes de cada turno. Si la consulta falla, no se usan ofertas cacheadas. Las
+ofertas con stock y respuesta aprobados siguen siendo deterministas; las
+preguntas informativas seguras sí usan el modelo configurado y consumen sus
+tokens.
 
 La revisión `1.10.68` incorpora las variantes reales y comprobaciones descritas
 en [el análisis del 2 de noviembre](../../../docs/analisis-agente-2026-11-02.md).
@@ -157,8 +180,10 @@ las variables de atención manual de WhatsApp 4 y todas las pausas individuales.
 4. Envía un saludo con enlace de Marketplace, responde `Netflix`, luego `Sí, me
    interesa` y pide `el medio de pago` o `Nequi`; también prueba `Te voy a
    pagar por Daviplata`. Verifica que salgan los atajos guardados y que la IA
-   se pause tras la respuesta de pago. Una respuesta
-   `Spotify` debe quedar sin mensaje del bot y pasar a atención humana. `/reset`
+   se pause tras la respuesta de pago. Si consultas «¿tienes cuentas de Spoty?»
+   con stock confirmado, Irene responde «Sí.» y usa únicamente la oferta
+   aprobada de Spotify de un mes; no agrega precios o planes de varios meses.
+   Si falta stock o la respuesta aprobada, guarda silencio y escala. `/reset`
    desde el teléfono tester borra la memoria de esa prueba en Nea, pero no
    elimina los mensajes del CRM.
 

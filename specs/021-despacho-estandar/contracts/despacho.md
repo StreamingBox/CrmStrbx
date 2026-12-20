@@ -79,7 +79,7 @@ manda ninguno todavía; un cuerpo con `type` no es un despacho.
 ```json
 {
   "dispatchId": "dsp_9f2a…",
-  "replay": true,
+  "watchdogRetry": true,
   "organization": { "id": "org_…", "slug": "mi-negocio" },
   "conversation": {
     "id": "cv_…",
@@ -114,10 +114,10 @@ a la IA. Indica que `messages` son mensajes pendientes que el cerebro puede
 haber leído antes de escalar: debe reevaluarlos usando su contexto existente y
 evitar duplicarlos en el historial. Los despachos ordinarios omiten esta llave.
 
-`replay: true` solo aparece cuando el operador devuelve manualmente el control
-a la IA. Indica que `messages` son mensajes pendientes que el cerebro puede
-haber leído antes de escalar: debe reevaluarlos usando su contexto existente y
-evitar duplicarlos en el historial. Los despachos ordinarios omiten esta llave.
+`watchdogRetry: true` identifica un reintento automático cuando el agente no
+respondió al último mensaje. El cerebro vuelve a evaluar el mismo historial sin
+duplicar el mensaje entrante. No representa una reactivación del operador y no
+se combina con `replay`.
 
 Notas que son contrato:
 

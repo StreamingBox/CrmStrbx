@@ -2,6 +2,11 @@ name: strbx-crm
 
 services:
   app:
+    environment:
+      WHATSAPP_RUST_ENABLED: ${WHATSAPP_RUST_ENABLED:-}
+      WHATSAPP_RUST_URL: ${WHATSAPP_RUST_URL:-http://whatsapp-rust:8080}
+      WHATSAPP_RUST_API_TOKEN: ${WHATSAPP_RUST_API_TOKEN:-}
+      WHATSAPP_RUST_CRM_TOKEN: ${WHATSAPP_RUST_CRM_TOKEN:-}
     volumes:
       - /srv/strbx/data/crm/app:/data
     networks:
@@ -9,6 +14,32 @@ services:
       proxy:
         aliases:
           - crm
+
+  whatsapp-rust:
+    image: strbx-qr-piloto:0.2.1
+    build:
+      context: ./deploy/vps/qr-piloto
+    profiles: ["whatsapp-rust"]
+    command: ["servicio"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m,mode=1777
+    environment:
+      WHATSAPP_RUST_API_TOKEN: ${WHATSAPP_RUST_API_TOKEN:-}
+      WHATSAPP_RUST_CRM_TOKEN: ${WHATSAPP_RUST_CRM_TOKEN:-}
+      WHATSAPP_RUST_CRM_URL: http://app:3000/api/internal/whatsapp-rust/inbound
+      WHATSAPP_RUST_PHONE: "573247760836"
+    volumes:
+      - /srv/strbx/data/crm/whatsapp-rust:/datos
+      - /srv/strbx/sites/crm/whatsapp-rust/sesion.key:/datos/sesion.key:ro
 
   caddy:
     profiles:

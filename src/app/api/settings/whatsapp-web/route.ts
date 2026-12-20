@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getWhatsappRustSnapshot, lineaWhatsappRustConfigurada } from "@/server/whatsapp-rust/client";
 import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, whatsappSuspensionMessage } from "@/server/whatsapp-web/suspension";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
@@ -22,6 +23,18 @@ export const GET = withAuth(async (session) => {
   const records = await listWhatsappWebAccounts(session.organizationId);
   const accounts = [];
   for (const record of records) {
+
+    if (record.connector === "rust") {
+      const config = lineaWhatsappRustConfigurada(record.id, record.phone);
+      const status = config ? await getWhatsappRustSnapshot(record.id).catch(() => null) : null;
+      accounts.push({
+        id: record.id, label: record.label, autoConnect: record.autoConnect, connector: "rust",
+        enabled: config, state: status?.state ?? "disconnected",
+        qrDataUrl: null, phone: status?.phone ?? record.phone, name: null,
+        error: status?.error ?? (status ? null : "No se pudo consultar el servicio de esta línea."),
+      });
+      continue;
+    }
     let connection = whatsappWebSnapshot(record.id, record.phone);
     // Cada fila recuerda su preferencia; una cuenta desconectada a mano nunca
     // se reinicia al consultar la pantalla.
@@ -55,6 +68,9 @@ export const POST = withAuth(async (session, req: Request) => {
   const existing = body.data.accountId
     ? await getWhatsappWebAccount(session.organizationId, body.data.accountId)
     : null;
+  if (existing?.connector === "rust") {
+    return apiError(409, "wrong_connector", "Esta línea se administra desde el panel sin Chromium.");
+  }
   if (body.data.accountId && !existing) {
     return apiError(404, "not_found", "No se encontró esa cuenta de WhatsApp");
   }
@@ -86,6 +102,9 @@ export const DELETE = withAuth(async (session, req: Request) => {
   if (!body.ok) return body.response;
   const account = await getWhatsappWebAccount(session.organizationId, body.data.accountId);
   if (!account) return apiError(404, "not_found", "No se encontró esa cuenta de WhatsApp");
+  if (account.connector !== "web") {
+    return apiError(409, "wrong_connector", "Esta línea se administra desde su panel de conexión.");
+  }
 
   await setWhatsappWebAccountAutoConnect(session.organizationId, account.id, false);
   await stopWhatsappWeb(account.id, true);

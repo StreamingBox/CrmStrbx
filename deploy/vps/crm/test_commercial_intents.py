@@ -55,14 +55,17 @@ class CommercialIntentsTest(unittest.TestCase):
         for text in ["Netflix por tres meses", "Spotify trimestral", "Netflix y Prime por 90 días", "Netflix por 3meses", "Netflix semanal", "Netflix por medio mes"]:
             reply, handoff = self.ask(text)
             self.assertTrue(handoff)
-            self.assertIn("confirmar la tarifa", reply)
-            self.assertNotIn("$", reply)
+            self.assertIsNone(reply)
         self.assertEqual(self.ask("Netflix mensual"), ("Netflix: $15.000 COP por 30 días.", False))
 
-    def test_product_details_are_not_answered_with_a_price(self):
+    def test_product_details_only_reach_the_model_with_a_known_product(self):
         for text in ["Disney sirve en dos dispositivos?", "Netflix tiene la película?", "Netflix con anuncios?",
-                     "Netflix tiene garantía?", "La de Netflix es premium?", "Sirve para televisor?"]:
-            self.assertEqual(self.ask(text), (None, True), text)
+                     "La de Netflix es premium?"]:
+            self.assertIsNone(self.ask(text), text)  # None entrega la pregunta informativa al LLM.
+        # Sin plataforma ni contexto que permita resolver «sirve», no se abre
+        # el modelo para que improvise a qué producto o servicio se refiere.
+        self.assertEqual(self.ask("Sirve para televisor?"), (None, True))
+        self.assertEqual(self.ask("Netflix tiene garantía?"), (None, True))
 
     def test_two_accounts_quote_and_acceptance_and_payment(self):
         expected = "Netflix: 2 cuentas independientes × $15.000 COP = $30.000 COP por 30 días. La disponibilidad puede cambiar al confirmar."
@@ -125,7 +128,11 @@ class CommercialIntentsTest(unittest.TestCase):
         self.assertEqual(self.ask("Sí, te envío el comprobante después de pagar", history), ("Realiza el pago y comparte el comprobante.", False))
 
     def test_catalog_never_includes_explicit_exclusions(self):
-        self.assertEqual(self.ask("Qué plataformas tienes excepto Netflix"), (None, True))
+        reply, handoff = self.ask("Qué plataformas tienes excepto Netflix")
+        self.assertFalse(handoff)
+        self.assertIn("HBO/Max", reply)
+        self.assertIn("Prime Video", reply)
+        self.assertNotIn("Netflix", reply)
 
     def test_support_keeps_priority_over_all_new_paths(self):
         for text in ["No puedo entrar a hbomax, qué plataformas tienes", "Ya no tengo acceso a Netflix, dos cuentas",

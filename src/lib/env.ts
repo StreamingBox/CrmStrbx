@@ -29,6 +29,18 @@ export const envSchema = z.object({
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
   /** Transporte fijo del canal WhatsApp: `web` usa QR + sesión persistente. */
   WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
+  /** Apagado tras migrar todas las cuentas QR para no iniciar Chromium. */
+  WHATSAPP_WEB_ENABLED: z.string().optional(),
+  /** 094: conector QR Rust experimental, apagado salvo activación explícita. */
+  WHATSAPP_RUST_ENABLED: z.string().optional(),
+  WHATSAPP_RUST_URL: z.string().optional(),
+  WHATSAPP_RUST_API_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_CRM_TOKEN: z.string().optional(),
+  /** Mapa privado de cuentas existentes a servicios internos sin Chromium. */
+  WHATSAPP_RUST_LINES: z.string().optional(),
+  WHATSAPP_RUST_LINES_API_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_LINES_CRM_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_PREPARE: z.string().optional(),
   /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
   WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
   COMMERCIAL_STOCK_PATH: z.string().optional(),
@@ -68,6 +80,7 @@ export const envSchema = z.object({
   GOOGLE_OAUTH_BASE_URL: z.string().url().default("https://oauth2.googleapis.com"),
   ALLOW_SIGNUP: z.string().optional(),
   AGENT_COALESCE_MS: z.coerce.number().int().min(0).default(6000),
+  AGENT_COALESCE_LARGO_MS: z.coerce.number().int().min(0).default(8000),
   WA_MOCK_ENABLED: z.string().optional(),
   // API key de un cerebro externo que conduzca la conversación por /api/bot/*.
   // Sin ella, toda esa superficie responde 401.

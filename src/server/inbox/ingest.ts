@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -18,8 +18,10 @@ import {
   resolveIdentity,
   type ResolvedIdentity,
 } from "@/server/inbox/identity";
+import { shouldEnableLegacyRustConversation } from "@/server/whatsapp-rust/automation";
 import { applyStatusUpdate } from "@/server/inbox/status";
 import {
+  anuncioDeMarketplace,
   anuncioDeWhatsapp,
   type AnuncioDeOrigen,
 } from "@/server/attribution/referral";
@@ -28,8 +30,9 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { notifyAndroidDevices } from "@/server/notifications/push";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
-import { auditAutomation } from "@/server/dispatch/audit";
+import { auditAutomation, resumeForEligibleInbound } from "@/server/dispatch/audit";
 import { handleAwayInbound } from "@/server/away/service";
+import { handleGuidedNetflixCode, isNetflixCodeKeyword } from "@/server/streaming-box-codes/delivery";
 import { enqueueGreetingForLiveDuplicate, enqueueMarketplaceGreeting } from "@/server/marketplace-greeting/service";
 import { canAutoRespondInWhatsappChat, whatsappGroupName } from "@/lib/whatsapp-groups";
 import {
@@ -101,7 +104,8 @@ export type MediaInput = {
   fileName: string | null;
   caption: string | null;
   payload: unknown;
-  fetchStatus: "available" | "pending";
+  fetchStatus: "available" | "pending" | "failed";
+  fetchError?: string | null;
   /** Binario ya descargado por un transporte que no usa Graph API. */
   data?: Buffer | Uint8Array;
 };
@@ -169,17 +173,23 @@ async function attachMediaAsset(
     const db = getDb();
     let storagePath: string | null = null;
     let fetchStatus = media.fetchStatus;
+    let fetchError = media.fetchError ?? null;
     let fileSize: number | null = null;
     const assetId = newId("mediaAsset");
     if (media.data) {
-      storagePath = await saveMediaFile(
-        organizationId,
-        assetId,
-        media.data,
-        media.mimeType ?? undefined
-      );
-      fetchStatus = "available";
-      fileSize = media.data.byteLength;
+      try {
+        storagePath = await saveMediaFile(
+          organizationId,
+          assetId,
+          media.data,
+          media.mimeType ?? undefined
+        );
+        fetchStatus = "available";
+        fileSize = media.data.byteLength;
+      } catch {
+        fetchStatus = "failed";
+        fetchError = "No se pudo guardar el archivo en el CRM.";
+      }
     }
     await db
       .insert(schema.mediaAsset)
@@ -195,6 +205,7 @@ async function attachMediaAsset(
         storagePath,
         fileSize,
         fetchStatus,
+        fetchError,
       });
     const inserted = await db
       .select()
@@ -208,8 +219,13 @@ async function attachMediaAsset(
       .set({ mediaAssetId: asset.id })
       .where(eq(schema.message.id, messageId));
     if (asset.fetchStatus === "pending") {
-      // Descarga in-process, sin bloquear la ingesta; on-demand reintenta.
-      void ensureAssetAvailable(organizationId, asset.id, historicalSync).catch(() => {});
+      // La importación espera cada descarga para acotar la cola y la memoria.
+      // Los mensajes en vivo conservan la descarga en segundo plano.
+      if (historicalSync) {
+        await ensureAssetAvailable(organizationId, asset.id, true, 1).catch(() => null);
+      } else {
+        void ensureAssetAvailable(organizationId, asset.id).catch(() => {});
+      }
     }
     return asset;
   } catch (err) {
@@ -245,6 +261,8 @@ export async function getOrCreateConversation(
     threadRef?: string | null;
     whatsappWebAccountId?: string | null;
     isGroup?: boolean;
+    contactAiPaused?: boolean;
+    restorePilotAi?: boolean;
   }
 ) {
   const db = getDb();
@@ -271,7 +289,11 @@ export async function getOrCreateConversation(
   const inserted = await db
     .select()
     .from(schema.conversation)
-    .where(eq(schema.conversation.id, id))
+    .where(scoped(
+      schema.conversation.organizationId,
+      organizationId,
+      eq(schema.conversation.id, id)
+    ))
     .limit(1);
   if (inserted[0]) return inserted[0];
 
@@ -296,8 +318,46 @@ export async function getOrCreateConversation(
     await db
       .update(schema.conversation)
       .set({ aiEnabled: false, updatedAt: new Date() })
-      .where(eq(schema.conversation.id, existing.id));
+      .where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id)
+      ));
     existing.aiEnabled = false;
+  }
+  const legacyRustChatCandidate = shouldEnableLegacyRustConversation({
+    accountId: whatsappWebAccountId,
+    aiEnabled: existing.aiEnabled,
+    handoffAt: existing.handoffAt,
+    contactAiPaused: opts?.contactAiPaused ?? false,
+    isGroup: opts?.isGroup ?? false,
+    inboundTurn: opts?.restorePilotAi ?? false,
+    lastExplicitControl: null,
+  });
+  if (legacyRustChatCandidate) {
+    const [lastControl] = await db.select({ reason: schema.automationEvent.reason })
+      .from(schema.automationEvent)
+      .where(scoped(
+        schema.automationEvent.organizationId,
+        organizationId,
+        eq(schema.automationEvent.conversationId, existing.id),
+        eq(schema.automationEvent.kind, "control"),
+        inArray(schema.automationEvent.reason, ["paused", "resumed"])
+      ))
+      .orderBy(desc(schema.automationEvent.createdAt))
+      .limit(1);
+    if (lastControl?.reason !== "paused") {
+      const [updated] = await db.update(schema.conversation).set({ aiEnabled: true, updatedAt: new Date() }).where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id),
+        eq(schema.conversation.aiEnabled, false),
+        eq(schema.conversation.aiControlVersion, existing.aiControlVersion),
+        isNull(schema.conversation.handoffAt),
+        sql`not exists (select 1 from contact c where c.id = ${contactId} and c.organization_id = ${organizationId} and c.ai_paused = true)`
+      ));
+      if (updated.affectedRows === 1) existing.aiEnabled = true;
+    }
   }
   // 014: el hilo de la plataforma puede aparecer despues (o cambiar); se
   // guarda en cuanto se conoce para poder responder.
@@ -305,7 +365,11 @@ export async function getOrCreateConversation(
     await db
       .update(schema.conversation)
       .set({ channelThreadRef: opts.threadRef, updatedAt: new Date() })
-      .where(eq(schema.conversation.id, existing.id));
+      .where(scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, existing.id)
+      ));
     existing.channelThreadRef = opts.threadRef;
   }
   return existing;
@@ -494,7 +558,11 @@ export async function ingestManualOutboundMessage(input: {
   const inserted = await db
     .select()
     .from(schema.message)
-    .where(eq(schema.message.id, messageId))
+    .where(scoped(
+      schema.message.organizationId,
+      input.organizationId,
+      eq(schema.message.id, messageId)
+    ))
     .limit(1);
   const message = inserted[0];
   if (!message) {
@@ -699,6 +767,8 @@ export async function ingestInboundMessage(input: {
   threadRef?: string | null;
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
   anuncio?: AnuncioDeOrigen | null;
+  /** No despachar si falló el almacenamiento de un binario ya descargado. */
+  requireAvailableMedia?: boolean;
 }): Promise<void> {
   // Antes de crear contacto, hilo, no leído, notificación o turno automático.
   if (!hasVisibleMessageContent({ ...input, replyToMessageId: input.replyTo?.waMessageId,
@@ -718,6 +788,8 @@ export async function ingestInboundMessage(input: {
       threadRef: input.threadRef ?? null,
       whatsappWebAccountId: input.whatsappWebAccountId,
       isGroup: input.identity.isGroup,
+      contactAiPaused: contact.aiPaused,
+      restorePilotAi: true,
     }
   );
   const supportRequest =
@@ -733,13 +805,32 @@ export async function ingestInboundMessage(input: {
   // identificador de clic (lo decide `registrarAnuncioDeOrigen`). Si falla,
   // el mensaje del cliente entra igual: el anuncio es contexto, el mensaje es
   // lo que importa.
-  if (input.anuncio) {
+  let anuncio = input.anuncio;
+  if (!anuncio && input.type === "text" && contact.channel === "whatsapp") {
+    const inferred = anuncioDeMarketplace(input.text);
+    if (inferred) {
+      const [previousInbound] = await db
+        .select({ id: schema.message.id })
+        .from(schema.message)
+        .where(
+          scoped(
+            schema.message.organizationId,
+            organizationId,
+            eq(schema.message.conversationId, conversation.id),
+            eq(schema.message.direction, "in")
+          )
+        )
+        .limit(1);
+      if (!previousInbound) anuncio = inferred;
+    }
+  }
+  if (anuncio) {
     try {
       await registrarAnuncioDeOrigen({
         organizationId,
         contactId: contact.id,
         conversationId: conversation.id,
-        anuncio: input.anuncio,
+        anuncio,
       });
     } catch (err) {
       console.warn(
@@ -783,6 +874,8 @@ export async function ingestInboundMessage(input: {
     .limit(1);
   const message = inserted[0];
   if (!message) {
+    // Los reintentos durables del conector Rust no deben volver a disparar
+    // automatizaciones; la clave de WhatsApp hace idempotente el guardado.
     if (await restoreEmptyWhatsappWebMessageText(input)) return;
     if (supportRequest) {
       try {
@@ -821,7 +914,11 @@ export async function ingestInboundMessage(input: {
         : { unreadCount: sql`${schema.conversation.unreadCount} + 1` }),
       updatedAt: new Date(),
     })
-    .where(eq(schema.conversation.id, conversation.id));
+    .where(scoped(
+      schema.conversation.organizationId,
+      organizationId,
+      eq(schema.conversation.id, conversation.id)
+    ));
 
   if (supportRequest) {
     try {
@@ -829,6 +926,7 @@ export async function ingestInboundMessage(input: {
         organizationId,
         conversationId: conversation.id,
         inboundText: input.text,
+        messageId: message.id,
       });
     } catch (error) {
       console.error(
@@ -888,9 +986,13 @@ export async function ingestInboundMessage(input: {
     });
   }
 
+  if (input.requireAvailableMedia && asset?.fetchStatus !== "available") return;
+
   // 062 — El saludo guardado es una automatización explícita, sin turno de IA.
   if (await handleAwayInbound({ organizationId, conversationId: conversation.id,
     messageId: message.id, historicalSync: input.historicalSync })) return;
+  if (input.whatsappWebAccountId && !input.historicalSync && !contact.isGroup && !contact.isSystem && message.type === "text"
+    && isNetflixCodeKeyword(message.text) && await handleGuidedNetflixCode(organizationId, conversation.id, message.id)) return;
   const greeted = supportRequest
     ? false
     : await enqueueMarketplaceGreeting({ organizationId, conversationId: conversation.id,
@@ -898,6 +1000,7 @@ export async function ingestInboundMessage(input: {
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
   if (!supportRequest && !greeted && !input.historicalSync && canAutoRespondInWhatsappChat(contact.isGroup) && despachoActivo()) {
+    await resumeForEligibleInbound(organizationId, conversation.id, message.id);
     await despacharAlCerebro(conversation.id, organizationId, message.id);
   }
 }
@@ -938,6 +1041,7 @@ export function serializeMessage(
           fileSize: media.fileSize,
           caption: media.caption,
           fetchStatus: media.fetchStatus,
+          fetchError: media.fetchError,
           payload: media.payload,
         }
       : null,

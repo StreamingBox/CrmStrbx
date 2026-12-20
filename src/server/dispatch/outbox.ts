@@ -3,6 +3,7 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { getEnv } from "@/lib/env";
 import { publish } from "@/server/events/bus";
+import { coalesceWindowMs, RESPONSE_WATCHDOG_DELAY_MS } from "@/server/dispatch/policy";
 
 /**
  * 021 — El outbox del despachador.
@@ -31,8 +32,9 @@ import { publish } from "@/server/events/bus";
  * la vez. Dos nombres para un solo concepto solo servirían para que alguien
  * bajara uno y se preguntara por qué no pasa nada.
  */
-export function ventanaCoalesceMs(): number {
-  return getEnv().AGENT_COALESCE_MS;
+export function ventanaCoalesceMs(messages: readonly { type: string; text: string | null }[] = []): number {
+  const env = getEnv();
+  return coalesceWindowMs(messages, env.AGENT_COALESCE_MS, env.AGENT_COALESCE_LARGO_MS);
 }
 
 /** Cuánto tiempo un worker se reserva una fila antes de que otro pueda tomarla. */
@@ -73,13 +75,32 @@ export async function encolarDespacho(params: {
    * del guion a la vez y no tiene a nadie más escribiendo detrás.
    */
   inmediato?: boolean;
+  /** ID fijo para que un reintento del watchdog sea idempotente. */
+  dispatchId?: string;
+  /** Los reintentos cuelgan de la fila original y no abren su propio watchdog. */
+  watchdogRootId?: string;
+  watchdogRetryCount?: number;
 }): Promise<{ id: string; notBefore: Date }> {
   const db = getDb();
   const ahora = params.ahora ?? new Date();
-  const notBefore = new Date(
-    ahora.getTime() + (params.inmediato ? 0 : ventanaCoalesceMs())
-  );
   const messageIds = [...new Set(params.messageIds ?? [])];
+  let ventana = 0;
+  if (!params.inmediato) {
+    let mensajes: { type: string; text: string | null }[] = [];
+    if (messageIds.length) {
+      mensajes = await db
+        .select({ type: schema.message.type, text: schema.message.text })
+        .from(schema.message)
+        .where(and(
+          eq(schema.message.organizationId, params.organizationId),
+          eq(schema.message.conversationId, params.conversationId),
+          eq(schema.message.direction, "in"),
+          inArray(schema.message.id, messageIds)
+        ));
+    }
+    ventana = ventanaCoalesceMs(mensajes);
+  }
+  const notBefore = new Date(ahora.getTime() + ventana);
   const messageIdsSql = messageIds.length
     ? sql`json_array(${sql.join(messageIds.map((messageId) => sql`${messageId}`), sql`, `)})`
     : null;
@@ -96,6 +117,17 @@ export async function encolarDespacho(params: {
   // Casi siempre una vuelta. Se repite solo si la fila viva cambió bajo los
   // pies: otro mensaje ganó el índice único, o el worker la tomó justo ahora.
   for (let vuelta = 0; ; vuelta++) {
+    if (params.dispatchId) {
+      const [existente] = await db
+        .select({ id: schema.dispatch.id, notBefore: schema.dispatch.notBefore })
+        .from(schema.dispatch)
+        .where(and(
+          eq(schema.dispatch.id, params.dispatchId),
+          eq(schema.dispatch.organizationId, params.organizationId)
+        ))
+        .limit(1);
+      if (existente) return existente;
+    }
     const [vivo] = await db
       .select()
       .from(schema.dispatch)
@@ -113,6 +145,7 @@ export async function encolarDespacho(params: {
       // anotado en la fila, y el worker, al entregarla, ve que lo sigue
       // debiendo y encola otro despacho.
       const enVuelo = vivo.status === "en_vuelo";
+      const promoverReintento = !params.watchdogRootId && vivo.watchdogRootId !== vivo.id;
       if (enVuelo && !messageIds.length && !params.replay) {
         return { id: vivo.id, notBefore: vivo.notBefore };
       }
@@ -127,13 +160,28 @@ export async function encolarDespacho(params: {
         .update(schema.dispatch)
         .set(
           enVuelo
-            ? { ...anotados, ...(params.replay ? { replay: true } : {}) }
+            ? {
+                ...anotados,
+                ...(params.replay ? { replay: true } : {}),
+                ...(promoverReintento ? {
+                  watchdogRootId: vivo.id,
+                  watchdogRetryCount: 0,
+                  watchdogDueAt: null,
+                  watchdogState: "waiting" as const,
+                } : {}),
+              }
             : {
                 notBefore,
                 lastMessageAt: ahora,
                 updatedAt: ahora,
                 ...anotados,
                 ...(params.replay ? { replay: true } : {}),
+                ...(promoverReintento ? {
+                  watchdogRootId: vivo.id,
+                  watchdogRetryCount: 0,
+                  watchdogDueAt: null,
+                  watchdogState: "waiting" as const,
+                } : {}),
               }
         )
         .where(
@@ -143,6 +191,15 @@ export async function encolarDespacho(params: {
           )
         );
       if (writeResult.affectedRows === 1) {
+        if (promoverReintento && vivo.watchdogRootId) {
+          await db.update(schema.dispatch).set({ watchdogState: "cancelled", watchdogDueAt: null })
+            .where(and(
+              eq(schema.dispatch.id, vivo.watchdogRootId),
+              eq(schema.dispatch.organizationId, params.organizationId),
+              eq(schema.dispatch.status, "entregado"),
+              eq(schema.dispatch.watchdogState, "waiting"),
+            ));
+        }
         const [tocado] = await db
           .select({ notBefore: schema.dispatch.notBefore })
           .from(schema.dispatch)
@@ -152,7 +209,7 @@ export async function encolarDespacho(params: {
       }
     }
 
-    const id = newId("dispatch");
+    const id = params.dispatchId ?? newId("dispatch");
     try {
       await db.insert(schema.dispatch).values({
         id,
@@ -160,6 +217,10 @@ export async function encolarDespacho(params: {
         conversationId: params.conversationId,
         status: "pendiente",
         replay: Boolean(params.replay),
+        watchdogRootId: params.watchdogRootId ?? id,
+        watchdogRetryCount: params.watchdogRetryCount ?? 0,
+        watchdogDueAt: null,
+        watchdogState: "waiting",
         notBefore,
         firstMessageAt: ahora,
         lastMessageAt: ahora,
@@ -299,14 +360,19 @@ export async function renovarLease(fila: FilaDespacho): Promise<boolean> {
   return result.affectedRows === 1;
 }
 
-export async function marcarEntregado(fila: FilaDespacho): Promise<boolean> {
+export async function marcarEntregado(fila: FilaDespacho, messageIds: readonly string[] = []): Promise<boolean> {
+  const ahora = new Date();
   const [result] = await getDb()
     .update(schema.dispatch)
     .set({
       status: "entregado",
       leasedUntil: null,
       lastError: null,
-      updatedAt: new Date(),
+      updatedAt: ahora,
+      watchdogMessageIds: [...new Set(messageIds)],
+      ...(fila.watchdogRootId === fila.id
+        ? { watchdogDueAt: new Date(ahora.getTime() + RESPONSE_WATCHDOG_DELAY_MS), watchdogState: "waiting" as const }
+        : { watchdogDueAt: null, watchdogState: "cancelled" as const }),
     })
     .where(propietario(fila));
   return result.affectedRows === 1;
@@ -389,7 +455,8 @@ export async function descartarDespacho(
  */
 export async function pasarAHumano(
   organizationId: string,
-  conversationId: string
+  conversationId: string,
+  reason: "error" | "sin_respuesta" | "ventana" = "error"
 ): Promise<void> {
   const ahora = new Date();
   const [result] = await getDb()
@@ -397,7 +464,7 @@ export async function pasarAHumano(
     .set({
       aiEnabled: false,
       handoffAt: ahora,
-      handoffReason: "error",
+      handoffReason: reason,
       updatedAt: ahora,
     })
     .where(
@@ -410,6 +477,11 @@ export async function pasarAHumano(
   if (result.affectedRows !== 1) return;
   publish(organizationId, {
     type: "conversation.updated",
-    data: { conversation: { id: conversationId, handoffReason: "error" } },
+    data: {
+      conversation: { id: conversationId, handoffReason: reason },
+      attentionRequired: {
+        reason: reason === "sin_respuesta" ? "no_response" : reason === "ventana" ? "outside_window" : "provider_error",
+      },
+    },
   });
 }

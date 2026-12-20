@@ -5,10 +5,11 @@ import { scoped } from "@/lib/db/tenant";
 import { moveLeadToStage } from "@/server/leads/stage-history";
 import { createLeadForContact } from "@/server/inbox/lead-activity";
 import { publish } from "@/server/events/bus";
-import { saleReminderDates } from "@/server/sales-reminders/dates";
-import { isSaleReminderExcluded } from "@/server/sales-reminders/exclusions";
+import { saleReminderDates, saleReminderDatesForExpiry } from "@/server/sales-reminders/dates";
+import { SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS, isSaleReminderExcluded, saleReminderExclusionReason } from "@/server/sales-reminders/exclusions";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { getPhoneNumberIdByOrg } from "@/server/whatsapp/credentials";
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 export type ChatSaleRegistration = {
   organizationId: string;
@@ -16,6 +17,7 @@ export type ChatSaleRegistration = {
   conversationId: string;
   orderId: number;
   orderCode: string;
+  renewal?: { fromOrderId: number; expiresOn: string };
   items: Array<{
     subscriptionId: number;
     accountId: number;
@@ -39,8 +41,14 @@ export type ChatSaleRegistrationResult =
     }
   | { ok: false; reason: "conversation_not_found" | "sale_conflict" };
 
+export type ChatSaleFinalize = (input: {
+  tx: Transaction;
+  reminders: Array<{ subscriptionId: number; remindOn: string; expiresOn: string }>;
+}) => Promise<void>;
+
 export async function registerChatSale(
-  input: ChatSaleRegistration
+  input: ChatSaleRegistration,
+  finalize?: ChatSaleFinalize
 ): Promise<ChatSaleRegistrationResult> {
   const db = getDb();
   const [conversation] = await db
@@ -82,11 +90,16 @@ export async function registerChatSale(
   const sourcePhoneNumberId = usesWhatsappWeb()
     ? null
     : await getPhoneNumberIdByOrg(input.organizationId);
-  const scheduled = input.items.map((item) => ({
-    ...item,
-    ...saleReminderDates(soldAt, item.durationDays),
-    reminderExcluded: isSaleReminderExcluded(item.platformName),
-  }));
+  const scheduled = input.items.map((item) => {
+    const dates = input.renewal
+      ? saleReminderDatesForExpiry(soldAt, item.durationDays, input.renewal.expiresOn)
+      : saleReminderDates(soldAt, item.durationDays);
+    return {
+      ...item,
+      ...dates,
+      reminderExclusionReason: saleReminderExclusionReason(item.platformName, item.subscriptionId),
+    };
+  });
   const subscriptionIds = scheduled.map((item) => item.subscriptionId);
   const createdAt = new Date();
 
@@ -94,6 +107,7 @@ export async function registerChatSale(
     const existing = await tx
       .select({
         subscriptionId: schema.saleReminder.subscriptionId,
+        accountId: schema.saleReminder.accountId,
         conversationId: schema.saleReminder.conversationId,
         sourceWhatsappWebAccountId: schema.saleReminder.sourceWhatsappWebAccountId,
         sourcePhoneNumberId: schema.saleReminder.sourcePhoneNumberId,
@@ -109,21 +123,34 @@ export async function registerChatSale(
       );
 
     if (
-      existing.some(
-        (row) =>
-          row.conversationId !== input.conversationId ||
-          row.orderId !== input.orderId ||
-          row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
-          row.sourcePhoneNumberId !== sourcePhoneNumberId
-      )
+      input.renewal
+        ? existing.length !== scheduled.length || existing.some((row, index) => {
+            const item = scheduled[index];
+            return !item || row.conversationId !== input.conversationId ||
+              (row.orderId !== input.renewal!.fromOrderId && row.orderId !== input.orderId) ||
+              row.accountId !== item.accountId ||
+              row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+              row.sourcePhoneNumberId !== sourcePhoneNumberId;
+          })
+        : existing.some(
+            (row) =>
+              row.conversationId !== input.conversationId ||
+              row.sourceWhatsappWebAccountId !== sourceWhatsappWebAccountId ||
+              row.sourcePhoneNumberId !== sourcePhoneNumberId
+          )
     ) {
       return { ok: false as const, reason: "sale_conflict" as const };
     }
 
-    await tx
-      .insert(schema.saleReminder)
-      .values(
-        scheduled.map((item) => ({
+    const renewals = scheduled.filter((item) =>
+      input.renewal || existing.some((row) => row.subscriptionId === item.subscriptionId && row.orderId !== input.orderId)
+    );
+    const firstSales = scheduled.filter((item) =>
+      !existing.some((row) => row.subscriptionId === item.subscriptionId)
+    );
+
+    if (firstSales.length) {
+      await tx.insert(schema.saleReminder).values(firstSales.map((item) => ({
           id: newId("saleReminder"),
           organizationId: input.organizationId,
           conversationId: input.conversationId,
@@ -139,13 +166,62 @@ export async function registerChatSale(
           soldOn: item.soldOn,
           expiresOn: item.expiresOn,
           remindOn: item.remindOn,
-          status: item.reminderExcluded ? ("skipped" as const) : ("pending" as const),
-          lastError: item.reminderExcluded ? "Recordatorio desactivado para esta plataforma" : null,
+          status: item.reminderExclusionReason ? ("skipped" as const) : ("pending" as const),
+          lastError: item.reminderExclusionReason,
           createdAt,
           updatedAt: createdAt,
-        }))
-      )
-      .onDuplicateKeyUpdate({ set: { updatedAt: createdAt } });
+        })));
+    }
+
+    // Streaming Box puede renovar una suscripción conservando su ID. En ese
+    // caso actualizamos la fila única para que Códigos y el nuevo recordatorio
+    // usen el vencimiento confirmado del pedido nuevo.
+    for (const item of renewals) {
+      await tx.update(schema.saleReminder).set({
+        orderId: input.orderId,
+        orderCode: input.orderCode,
+        accountId: item.accountId,
+        platformPriceId: item.platformPriceId,
+        platformName: item.platformName,
+        durationDays: item.durationDays,
+        soldOn: item.soldOn,
+        expiresOn: item.expiresOn,
+        remindOn: item.remindOn,
+        status: item.reminderExclusionReason ? "skipped" : "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        leaseUntil: null,
+        attemptedAt: null,
+        sentAt: null,
+        lastError: item.reminderExclusionReason,
+        updatedAt: createdAt,
+      }).where(scoped(
+        schema.saleReminder.organizationId,
+        input.organizationId,
+        eq(schema.saleReminder.subscriptionId, item.subscriptionId),
+        eq(schema.saleReminder.conversationId, input.conversationId),
+      ));
+    }
+
+    // También desactiva filas previas si esta suscripción entró en la lista
+    // de exclusión después de haberse programado.
+    await tx
+      .update(schema.saleReminder)
+      .set({
+        status: "skipped",
+        nextAttemptAt: null,
+        leaseUntil: null,
+        lastError: "Recordatorio excluido por configuración de suscripción",
+        updatedAt: createdAt,
+      })
+      .where(
+        scoped(
+          schema.saleReminder.organizationId,
+          input.organizationId,
+          inArray(schema.saleReminder.subscriptionId, [...SALE_REMINDER_EXCLUDED_SUBSCRIPTION_IDS]),
+          inArray(schema.saleReminder.status, ["pending", "needs_review"])
+        )
+      );
 
     const stored = await tx
       .select({
@@ -180,16 +256,15 @@ export async function registerChatSale(
       return { ok: false as const, reason: "sale_conflict" as const };
     }
 
+    const reminders = stored
+      .filter(({ platformName, subscriptionId }) => !isSaleReminderExcluded(platformName, subscriptionId))
+      .map(({ subscriptionId, remindOn, expiresOn }) => ({ subscriptionId, remindOn, expiresOn }));
+    if (finalize) await finalize({ tx, reminders });
+
     return {
       ok: true as const,
       inserted: scheduled.length - existing.length,
-      reminders: stored
-        .filter(({ platformName }) => !isSaleReminderExcluded(platformName))
-        .map(({ subscriptionId, remindOn, expiresOn }) => ({
-          subscriptionId,
-          remindOn,
-          expiresOn,
-        })),
+      reminders,
     };
   });
 

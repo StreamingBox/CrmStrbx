@@ -42,10 +42,11 @@ export function incomingWebFile(
 
 /** Relee el modelo en cada intento, porque media y mensaje sincronizan aparte. */
 export async function downloadWebFileWithRetries(
-  load: () => Promise<Pick<WebMediaMessage, "hasMedia" | "downloadMedia"> | null>
+  load: () => Promise<Pick<WebMediaMessage, "hasMedia" | "downloadMedia"> | null>,
+  attempts = 3
 ): Promise<DownloadedWebMedia> {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const message = await load();
       const downloaded = message?.hasMedia ? await message.downloadMedia() : undefined;
@@ -54,7 +55,7 @@ export async function downloadWebFileWithRetries(
     } catch (error) {
       lastError = error;
     }
-    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 500 : 2000));
+    if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 500 : 2000));
   }
   throw lastError;
 }

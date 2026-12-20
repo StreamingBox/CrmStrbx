@@ -72,7 +72,7 @@ export function AdsSection({
             <Subhead>Por anuncio</Subhead>
             {data.ads.length === 0 ? (
               <p className="text-sm text-text-3">
-                Ninguna conversación de este periodo llegó por un anuncio de Click a WhatsApp.
+                Ninguna conversación de este periodo se pudo identificar como llegada desde un anuncio.
               </p>
             ) : (
               <Filas

@@ -1,9 +1,66 @@
 import unittest
 from types import SimpleNamespace
-from commercial_guard import START, END, procedural_only_reply
+from commercial_guard import (
+    START,
+    END,
+    has_internal_handoff_announcement,
+    has_internal_shortcut,
+    has_unconfirmed_commercial_correction,
+    procedural_only_reply,
+)
 
 
 class CommercialGuardTest(unittest.TestCase):
+    def test_blocks_internal_handoff_promises_but_not_customer_information(self):
+        for text in [
+            "Te paso con el dueño para resolver tu acceso.",
+            "Entendido, pasa al dueño para revisar tu cuenta.",
+            "Te voy a pasar con alguien del equipo.",
+            "El equipo se pondrá en contacto contigo.",
+            "El dueño te va a ayudar con eso.",
+            "Voy a revisar tu caso con el propietario.",
+            "Te canalizo con el equipo para confirmar el pago.",
+        ]:
+            self.assertTrue(has_internal_handoff_announcement(text), text)
+        for text in [
+            "Te paso los datos de pago configurados.",
+            "Te envío la información de la cuenta.",
+            "El dueño de la cuenta confirmó la fecha.",
+        ]:
+            self.assertFalse(has_internal_handoff_announcement(text), text)
+
+    def test_internal_shortcuts_and_links_are_not_sent_as_free_text(self):
+        for text in ["/proceso", "Respuesta: /pago"]:
+            self.assertTrue(has_internal_shortcut(text), text)
+        self.assertFalse(has_internal_shortcut("Consulta https://crm.example/pago para ver el estado."))
+        self.assertFalse(has_internal_shortcut("Listo, te envío los datos de pago."))
+
+    def test_unconfirmed_commercial_corrections_are_internal(self):
+        for text in [
+            "Antes de seguir, quiero corregir mi mensaje anterior: no puedo confirmar ese precio ni la garantía de Netflix, así que no los tomes como válidos por ahora.",
+            "No te puedo asegurar la disponibilidad; no lo tomes como confirmado.",
+            "Por aquí no puedo darte el proceso de compra.",
+        ]:
+            self.assertTrue(has_unconfirmed_commercial_correction(text), text)
+        self.assertFalse(has_unconfirmed_commercial_correction("Te comparto el proceso de compra aprobado."))
+
+    def test_warranty_questions_and_objections_escalate_silently(self):
+        history = [
+            {"role": "assistant", "content": self.profile.quick_replies[0]["body"]},
+            {"role": "assistant", "content": self.profile.quick_replies[1]["body"]},
+        ]
+        for text in ["Aaaaa no me das garantía", "Netflix tiene garantía?", "La garantía es completa?"]:
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
+
+    def test_unconfirmed_stock_is_internal_and_only_for_a_quote(self):
+        self.profile.platform_prices[0]["stockAvailable"] = False
+        blocked = []
+        self.assertEqual(procedural_only_reply(self.profile, "Quiero Netflix", [], False, stock_blocks=blocked), (None, True))
+        self.assertEqual(blocked, ["netflix"])
+        blocked.clear()
+        self.assertEqual(procedural_only_reply(self.profile, "No puedo entrar a Netflix", [], False, stock_blocks=blocked), (None, True))
+        self.assertEqual(blocked, [])
+
     def test_november_9_acceptances_payment_and_support_priority(self):
         history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         for text in ["Deme una", "Si me reagalas 1 porfa", "Si la quiero", "Listo me vendes una"]:
@@ -16,7 +73,7 @@ class CommercialGuardTest(unittest.TestCase):
 
     def test_paramount_suffix_and_switch_from_combo_to_single(self):
         self.profile.quick_replies.extend([{"shortcut": "paramount", "body": "Paramount 12.000 por 30 días."}, {"shortcut": "prime", "body": "Prime 9.000 por 30 días."}])
-        self.profile.platform_prices = [{"key": k, "name": name, "aliases": [k], "priceCop": price, "durationDays": 30, "enabled": True, "stockAvailable": True} for k,name,price in [("netflix","Netflix",15000),("prime","Prime Video",9000)]]
+        self.profile.platform_prices = [{"key": k, "name": name, "aliases": [k], "priceCop": price, "durationDays": 30, "enabled": True, "stockAvailable": True} for k,name,price in [("netflix","Netflix",15000),("prime","Prime Video",9000),("paramount","Paramount",12000)]]
         for text in ["En la Paramount+", "Paramoun", "Paramount + por favor"]:
             self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), ("Paramount 12.000 por 30 días.", False), text)
         history = [{"role": "assistant", "content": "Netflix + Prime Video: $24.000 COP por 30 días."}]
@@ -44,6 +101,11 @@ class CommercialGuardTest(unittest.TestCase):
         answer, handoff = procedural_only_reply(self.profile, text, [], False)
         self.assertIn("¿En qué plataforma", answer)
         self.assertFalse(handoff)
+        already_configured = [{"role": "assistant", "content": "Hola, ¿en qué plataforma tienes interés?"}]
+        self.assertEqual(
+            procedural_only_reply(self.profile, text, [], False, already_configured),
+            (None, False),
+        )
         self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, False))
         self.assertEqual(procedural_only_reply(self.profile, text, [], False, [{"role": "assistant", "content": "Hola, ¿en qué plataforma tienes interés?"}]), (None, False))
 
@@ -213,8 +275,24 @@ class CommercialGuardTest(unittest.TestCase):
 
     def test_new_platform_interest_is_not_mistaken_for_accepting_the_previous_offer(self):
         self.profile.quick_replies.append({"shortcut": "disney", "body": "Disney por 30 días: $12.000."})
+        self.profile.platform_prices.append({"key": "disney", "name": "Disney", "aliases": [], "priceCop": 12000, "durationDays": 30, "enabled": True, "stockAvailable": True})
         history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         self.assertEqual(procedural_only_reply(self.profile, "Me interesa Disney", [], True, history), ("Disney por 30 días: $12.000.", False))
+
+    def test_disney_with_espn_is_the_same_configured_disney_product(self):
+        self.profile.platform_prices.append({
+            "key": "disney", "name": "Disney", "aliases": ["disney", "disney plus"],
+            "priceCop": 12000, "durationDays": 30, "enabled": True, "stockAvailable": True,
+        })
+        self.profile.quick_replies.append({"shortcut": "disney", "body": "Disney: $12.000 COP por 30 días."})
+
+        for text in ("Tienes Disney con ESPN?", "Quiero Disney+ con ESPN"):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    procedural_only_reply(self.profile, text, [], True, []),
+                    ("Disney: $12.000 COP por 30 días.", False),
+                )
+        self.assertEqual(procedural_only_reply(self.profile, "Tienes Disney sin ESPN?", [], True, []), (None, True))
 
     def test_combo_uses_current_integer_prices_and_new_platform_aliases(self):
         self.profile.platform_prices = [
@@ -263,13 +341,28 @@ class CommercialGuardTest(unittest.TestCase):
                 self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), ("Medios de pago: ...", True) if "Nequi" not in text else ("Nequi: ...", True), text)
             self.assertEqual(procedural_only_reply(self.profile, text, [], True, []), (None, True), text)
 
-    def test_other_platforms_and_unrecognized_messages_are_silent_and_handoff(self):
-        for text in ["Spotify", "Disney+", "Netflix y Prime", "¿Cuántas pantallas?", "Ya pagué"]:
+    def test_unsupported_offers_handoff_and_safe_questions_need_approved_context(self):
+        for text in ["Spotify", "Disney+", "Netflix y Prime", "Ya pagué"]:
             self.assertEqual(
                 procedural_only_reply(self.profile, text, [], True, []),
                 (None, True),
                 text,
             )
+        # Sin contexto aprobado no se permite respuesta abierta del modelo.
+        self.assertEqual(
+            procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, []),
+            (None, True),
+        )
+        approved_offer = [
+            {"role": "assistant", "content": "¿En qué plataforma tienes interés?"},
+            {"role": "user", "content": "Netflix"},
+            {"role": "assistant", "content": "Netflix mensual: $10.800."},
+        ]
+        # Con una oferta del catálogo como contexto, la pregunta informativa
+        # puede continuar al modelo, que solo recibe la guía aprobada.
+        self.assertIsNone(
+            procedural_only_reply(self.profile, "¿Cuántas pantallas?", [], True, approved_offer)
+        )
 
     def test_missing_template_never_invents_a_message(self):
         self.profile.quick_replies = []
@@ -338,8 +431,9 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertIsNone(procedural_only_reply(self.profile, "Netflix", [], False))
 
     def test_alternatives_never_quote_the_excluded_platforms(self):
+        history = [{"role": "assistant", "content": "Netflix mensual: $10.800."}]
         for text in ["Qué más pantallas vendes aparte de Netflix y Disney", "Otras plataformas excepto Netflix", "Además de esas cuáles más vendes", "A parte de Disney y Netflix"]:
-            self.assertEqual(procedural_only_reply(self.profile, text, [], True), (None, True), text)
+            self.assertEqual(procedural_only_reply(self.profile, text, [], True, history), (None, True), text)
 
     def test_natural_payment_requests_require_commercial_context(self):
         for text in ["Tienes llave?", "A dónde te giro", "Me regala por fa la llave para depositar", "Dónde puedo depositar", "Pa el pago"]:
@@ -366,6 +460,7 @@ class CommercialGuardTest(unittest.TestCase):
         self.assertEqual(procedural_only_reply(self.profile, "Quiero comprar otra pantalla Netflix, no renovar", [], True), ("Netflix mensual: $10.800.", False))
 
     def test_chat_gpt_requires_approved_quick_reply(self):
+        self.profile.platform_prices.append({"key": "chatgpt", "name": "ChatGPT", "aliases": [], "priceCop": 10000, "durationDays": 30, "enabled": True, "stockAvailable": True})
         self.assertEqual(procedural_only_reply(self.profile, "Quiero chat gpt", [], True), (None, True))
         self.profile.quick_replies.append({"shortcut":"chatgpt", "body":"Ficha aprobada de ChatGPT"})
         self.assertEqual(procedural_only_reply(self.profile, "Tienes GPT Plus", [], True), ("Ficha aprobada de ChatGPT", False))

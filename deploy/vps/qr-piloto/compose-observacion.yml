@@ -1,0 +1,46 @@
+name: strbx-whatsapp-observacion
+
+# Servicios aislados. No se conectan al CRM ni sustituyen sesiones existentes.
+x-observacion: &observacion
+  image: ${WHATSAPP_SHADOW_IMAGE:?Define la imagen verificada}
+  command: ["servicio"]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 1
+  mem_limit: 512m
+  memswap_limit: 512m
+  pids_limit: 64
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=32m,mode=1777
+  environment: &entorno
+    WHATSAPP_RUST_API_TOKEN: ${WHATSAPP_SHADOW_API_TOKEN:?Falta el token interno}
+    WHATSAPP_RUST_CRM_TOKEN: ${WHATSAPP_SHADOW_CRM_TOKEN:?Falta el token de observación}
+    WHATSAPP_RUST_CRM_URL: http://127.0.0.1:1/disabled
+    WHATSAPP_RUST_OBSERVATION: "on"
+
+services:
+  whatsapp-2:
+    <<: *observacion
+    environment:
+      <<: *entorno
+      WHATSAPP_RUST_PHONE: "573152485340"
+      WHATSAPP_RUST_ACCOUNT_ID: waweb_0uglu2c231kfoem3gvgz
+    ports:
+      - "127.0.0.1:18082:8080"
+    volumes:
+      - /srv/strbx/data/crm/whatsapp-observacion/wa2:/datos
+      - /opt/strbx/sites/crm/whatsapp-observacion/wa2.key:/datos/sesion.key:ro
+  whatsapp-4:
+    <<: *observacion
+    environment:
+      <<: *entorno
+      WHATSAPP_RUST_PHONE: "573247708187"
+      WHATSAPP_RUST_ACCOUNT_ID: waweb_o65tfyde442l18exdup7
+    ports:
+      - "127.0.0.1:18084:8080"
+    volumes:
+      - /srv/strbx/data/crm/whatsapp-observacion/wa4:/datos
+      - /opt/strbx/sites/crm/whatsapp-observacion/wa4.key:/datos/sesion.key:ro

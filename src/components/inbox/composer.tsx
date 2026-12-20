@@ -410,7 +410,7 @@ export function Composer({
       )}
 
       {file && (
-        <div className="mb-2.5 flex items-center gap-2.5 rounded-md border bg-subtle p-2.5">
+        <div className="mb-2.5 flex items-center gap-3 rounded-2xl bg-subtle p-3">
           {filePreview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -438,7 +438,7 @@ export function Composer({
       )}
 
       {/* La caja de escritura en píldora, como la del mockup de la landing */}
-      <div className="relative flex items-end gap-2 rounded-[23px] border border-border-strong bg-background py-1.5 pl-2 pr-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
+      <div className="relative flex items-end gap-2 rounded-[23px] border border-border bg-popover py-1.5 pl-2 pr-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand-soft">
         <input
           ref={fileRef}
           type="file"

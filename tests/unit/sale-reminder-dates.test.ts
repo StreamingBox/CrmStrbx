@@ -5,6 +5,7 @@ import {
   bogotaReminderHour,
   isReminderSendTime,
   saleReminderDates,
+  saleReminderDatesForExpiry,
 } from "@/server/sales-reminders/dates";
 
 describe("fechas de recordatorios de venta", () => {
@@ -23,6 +24,14 @@ describe("fechas de recordatorios de venta", () => {
       soldOn: "2026-10-24",
       expiresOn: "2026-10-27",
       remindOn: "2026-10-27",
+    });
+  });
+
+  it("usa la fecha confirmada por Streaming Box al renovar", () => {
+    expect(saleReminderDatesForExpiry(new Date("2026-11-24T15:00:00.000Z"), 30, "2026-12-24")).toEqual({
+      soldOn: "2026-11-24",
+      expiresOn: "2026-12-24",
+      remindOn: "2026-12-21",
     });
   });
 

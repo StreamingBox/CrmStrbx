@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
   LoaderCircle,
   PackageCheck,
   Search,
@@ -20,13 +19,13 @@ import { Button } from "@/components/ui/button";
 import type { ConversationDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
 import {
-  currentUser,
-  getAvailableInventory,
-  getAvailableInventoryCount,
-  getPlatforms,
-  getPrices,
+  currentSalesOperator,
+  getSalesBootstrap,
+  getSalesInventory,
+  getSalesInventoryCounts,
   chooseInventoryAccount,
-  sellInventoryAccounts,
+  renewThroughCrm,
+  sellAccountsThroughCrm,
   sortInventoryAccounts,
   StreamingBoxApiError,
   type StreamingBoxInventoryAccount,
@@ -37,22 +36,14 @@ import {
   inventoryUsesFallback,
 } from "@/lib/streaming-box-sales/api";
 import { isAuthorizedSalesOperator } from "@/lib/streaming-box-sales/operator";
+import {
+  getStreamingBoxIdempotencyKey,
+  markStreamingBoxOperationComplete,
+  markStreamingBoxOperationFailed,
+} from "@/lib/streaming-box-sales/idempotency";
 
 type Phase = "idle" | "loading" | "ready" | "signed-out" | "forbidden" | "wrong-account" | "error";
 type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
-type SaleRegistrationPayload = {
-  orderId: number;
-  orderCode: string;
-  total: number;
-  currency: string;
-  items: Array<{
-    subscriptionId: number;
-    accountId: number;
-    platformPriceId: number;
-    platformName: string;
-    durationDays: number;
-  }>;
-};
 
 function active(value: unknown, status?: string) {
   if (value !== undefined) return value === true || value === 1 || value === "1" || value === "active";
@@ -85,10 +76,22 @@ function normalizeSearch(value: string) {
 export function ConversationSaleDialog({
   conversation,
   open,
+  renewalTarget = null,
+  onSaleRegistered,
   onOpenChange,
 }: {
   conversation: ConversationDto;
   open: boolean;
+  renewalTarget?: {
+    purchaseOrderId: number;
+    orderCode: string;
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    platformName: string;
+    durationDays: number;
+  } | null;
+  onSaleRegistered?: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
@@ -97,7 +100,6 @@ export function ConversationSaleDialog({
   const [platforms, setPlatforms] = useState<StreamingBoxPlatform[]>([]);
   const [platformStock, setPlatformStock] = useState<Record<number, number | null>>({});
   const [platformStockLoading, setPlatformStockLoading] = useState(false);
-  const [platformStockError, setPlatformStockError] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
   const [platformQuery, setPlatformQuery] = useState("");
   const [prices, setPrices] = useState<StreamingBoxPrice[]>([]);
@@ -117,18 +119,11 @@ export function ConversationSaleDialog({
   const [saleError, setSaleError] = useState("");
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
-  const [saleRegistrationPayload, setSaleRegistrationPayload] = useState<SaleRegistrationPayload | null>(null);
-  const [saleRegistrationError, setSaleRegistrationError] = useState("");
-  const [saleRegistrationBusy, setSaleRegistrationBusy] = useState(false);
   const [saleRegistrationSummary, setSaleRegistrationSummary] = useState<{ reminders: number } | null>(null);
-  const [deliveryBusy, setDeliveryBusy] = useState(false);
-  const [deliveryError, setDeliveryError] = useState("");
-  const [deliveryMayHaveBeenSent, setDeliveryMayHaveBeenSent] = useState(false);
   const [deliverySent, setDeliverySent] = useState(false);
-  const [deliveryUnavailable, setDeliveryUnavailable] = useState(false);
-  const [copied, setCopied] = useState(false);
   const loadRevision = useRef(0);
   const inventoryRevision = useRef(0);
+  const inventoryTouched = useRef(new Set<number>());
 
   const selectedPrice = useMemo(
     () => prices.find((price) => String(price.id) === priceId) ?? null,
@@ -157,10 +152,10 @@ export function ConversationSaleDialog({
   );
 
   useEffect(() => {
-    if (pricesForPlatform.length === 1) {
+    if (!renewalTarget && pricesForPlatform.length === 1) {
       setPriceId(String(pricesForPlatform[0]!.id));
     }
-  }, [pricesForPlatform]);
+  }, [pricesForPlatform, renewalTarget]);
 
   const load = useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -168,10 +163,9 @@ export function ConversationSaleDialog({
     setPhaseError("");
     setOperator(null);
     setPlatformStock({});
-    setPlatformStockLoading(false);
-    setPlatformStockError(false);
     try {
-      const session = await currentUser();
+      const catalog = renewalTarget ? null : await getSalesBootstrap();
+      const session = renewalTarget ? await currentSalesOperator() : { user: catalog!.user };
       if (revision !== loadRevision.current) return;
       if (session.user.role.trim().toLowerCase() !== "admin") {
         setPhase("forbidden");
@@ -181,35 +175,39 @@ export function ConversationSaleDialog({
         setPhase("wrong-account");
         return;
       }
-      const [platformRows, priceRows] = await Promise.all([getPlatforms(), getPrices()]);
-      if (revision !== loadRevision.current) return;
-      const activePlatforms = platformRows.filter((platform) => active(platform.is_active, platform.status));
       setOperator(session.user);
+      if (renewalTarget) {
+        setPhase("ready");
+        return;
+      }
+      const activePlatforms = catalog!.platforms.filter((platform) => active(platform.is_active, platform.status));
       setPlatforms(activePlatforms);
-      setPrices(priceRows.filter((price) => active(price.is_active)));
-      setPlatformStockLoading(activePlatforms.length > 0);
-      let nextPlatformIndex = 0;
-      let stockLookupFailed = false;
-      const nextStock: Record<number, number | null> = {};
-      const workers = Array.from({ length: Math.min(activePlatforms.length, 4) }, async () => {
-        while (nextPlatformIndex < activePlatforms.length) {
-          const platform = activePlatforms[nextPlatformIndex++];
-          if (!platform) continue;
-          try {
-            nextStock[platform.id] = await getAvailableInventoryCount(platform.id);
-          } catch {
-            // If stock cannot be verified, keep the platform disabled instead of risking an unavailable sale.
-            nextStock[platform.id] = null;
-            stockLookupFailed = true;
-          }
-        }
-      });
-      await Promise.all(workers);
-      if (revision !== loadRevision.current) return;
-      setPlatformStock(nextStock);
-      setPlatformStockError(stockLookupFailed);
-      setPlatformStockLoading(false);
+      setPrices(catalog!.prices.filter((price) => active(price.is_active)));
       setPhase("ready");
+      if (activePlatforms.length) {
+        setPlatformStockLoading(true);
+        void getSalesInventoryCounts(activePlatforms.map((platform) => platform.id)).then((counts) => {
+          if (revision !== loadRevision.current) return;
+          setPlatformStock((current) => {
+            const next = { ...current };
+            for (const platform of activePlatforms) {
+              if (!inventoryTouched.current.has(platform.id)) next[platform.id] = counts[platform.id] ?? null;
+            }
+            return next;
+          });
+        }).catch(() => {
+          if (revision !== loadRevision.current) return;
+          setPlatformStock((current) => {
+            const next = { ...current };
+            for (const platform of activePlatforms) {
+              if (!inventoryTouched.current.has(platform.id)) next[platform.id] = null;
+            }
+            return next;
+          });
+        }).finally(() => {
+          if (revision === loadRevision.current) setPlatformStockLoading(false);
+        });
+      }
     } catch (error) {
       if (revision !== loadRevision.current) return;
       if (error instanceof StreamingBoxApiError && error.status === 401) {
@@ -219,7 +217,7 @@ export function ConversationSaleDialog({
         setPhase("error");
       }
     }
-  }, []);
+  }, [renewalTarget]);
 
   useEffect(() => {
     if (!open) {
@@ -233,7 +231,7 @@ export function ConversationSaleDialog({
     setPlatforms([]);
     setPlatformStock({});
     setPlatformStockLoading(false);
-    setPlatformStockError(false);
+    inventoryTouched.current.clear();
     setPlatformMenuOpen(false);
     setPlatformQuery("");
     setPrices([]);
@@ -252,17 +250,14 @@ export function ConversationSaleDialog({
     setSaleError("");
     setSaleOutcomeUnknown(false);
     setSaleResult(null);
-    setDeliveryBusy(false);
-    setDeliveryError("");
-    setDeliveryMayHaveBeenSent(false);
+    setSaleRegistrationSummary(null);
     setDeliverySent(false);
-    setDeliveryUnavailable(false);
-    setCopied(false);
     void load();
   }, [conversation.id, load, open]);
 
   const loadInventoryFor = useCallback(async (id: number, nextPage = 1, preserveSelection = false) => {
     if (!id) return;
+    inventoryTouched.current.add(id);
     const revision = ++inventoryRevision.current;
     const previousAccountId = preserveSelection ? accountId : "";
     const previousSelectionWasManual = preserveSelection && manualAccountSelection;
@@ -273,9 +268,10 @@ export function ConversationSaleDialog({
     setInventoryCount(0);
     setAccountId("");
     try {
-      const result = await getAvailableInventory(id, nextPage);
+      const result = await getSalesInventory(id, nextPage);
       if (revision !== inventoryRevision.current) return;
       setInventoryCount(result.total);
+      setPlatformStock((current) => ({ ...current, [id]: result.total }));
       setInventoryPage(result.page);
       setInventoryPages(Math.max(result.totalPages, 1));
       const sorted = sortInventoryAccounts(result.items, id);
@@ -289,6 +285,7 @@ export function ConversationSaleDialog({
       setAccountId(selected ? String(selected.id) : "");
     } catch (error) {
       if (revision !== inventoryRevision.current) return;
+      setPlatformStock((current) => ({ ...current, [id]: null }));
       setInventoryError(errorMessage(error));
     } finally {
       if (revision === inventoryRevision.current) setInventoryBusy(false);
@@ -299,169 +296,65 @@ export function ConversationSaleDialog({
     await loadInventoryFor(Number(platformId), nextPage, nextPage === inventoryPage);
   }, [inventoryPage, loadInventoryFor, platformId]);
 
-  async function sendDelivery(text: string, allowAmbiguousRetry = false) {
-    if (allowAmbiguousRetry && deliveryMayHaveBeenSent) {
-      const confirmed = window.confirm(
-        "No se pudo confirmar el envío anterior. Revisa primero el chat; si ya ves los datos, cancela para no duplicarlos. ¿Quieres intentar enviarlos otra vez?"
-      );
-      if (!confirmed) return;
-    }
-    setDeliveryBusy(true);
-    setDeliveryError("");
-    setDeliveryMayHaveBeenSent(false);
-    try {
-      const response = await fetch(`/api/conversations/${conversation.id}/messages`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null) as {
-          error?: { message?: string };
-        } | null;
-        setDeliveryError(data?.error?.message ?? "El CRM no confirmó el envío al chat.");
-        setDeliveryMayHaveBeenSent(response.status >= 500);
-        return;
-      }
-      setDeliverySent(true);
-      setDeliveryError("");
-    } catch {
-      setDeliveryError("Se perdió la conexión antes de confirmar el envío. Revisa el chat antes de reintentar.");
-      setDeliveryMayHaveBeenSent(true);
-    } finally {
-      setDeliveryBusy(false);
-    }
-  }
-
-  async function confirmSale() {
-    if (!operator || cart.length === 0 || saleBusy || saleOutcomeUnknown) return;
+  async function confirmSale(resume = false) {
+    if (!operator || (!renewalTarget && cart.length === 0) || saleBusy || (saleOutcomeUnknown && !resume)) return;
     setSaleBusy(true);
     setSaleError("");
-    setDeliveryError("");
+    const request = renewalTarget
+      ? { type: "renewal" as const, subscriptionId: renewalTarget.subscriptionId }
+      : {
+          type: "sale" as const,
+          userId: Number(operator.id),
+          items: cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
+        };
+    const idempotencyKey = getStreamingBoxIdempotencyKey(`conversation:${conversation.id}`, request);
     try {
-      const result = await sellInventoryAccounts(
-        cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
-        operator.id
-      );
-      setSaleResult(result);
-      const registrationPayload = buildSaleRegistrationPayload(result, cart);
-      setSaleRegistrationPayload(registrationPayload);
-      if (!registrationPayload) {
-        setSaleRegistrationError("La venta se confirmó, pero Streaming Box no devolvió los datos de suscripción para registrar el seguimiento. No repitas la venta; revisa el pedido y contacta soporte.");
+      const result = renewalTarget
+        ? await renewThroughCrm({ conversationId: conversation.id, subscriptionId: renewalTarget.subscriptionId, idempotencyKey })
+        : await sellAccountsThroughCrm({
+            conversationId: conversation.id,
+            idempotencyKey,
+            userId: Number(operator.id),
+            items: cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
+          });
+      if (result.state !== "recorded" || !result.orderId || !result.orderCode) {
+        if (result.state === "failed") {
+          markStreamingBoxOperationFailed(`conversation:${conversation.id}`, request, idempotencyKey);
+          setSaleOutcomeUnknown(false);
+        } else {
+          setSaleOutcomeUnknown(true);
+        }
+        setSaleError(result.message || (result.state === "failed"
+          ? "Streaming Box confirmó que no completó la operación. Puedes corregirla e intentarlo otra vez."
+          : "La operación sigue en proceso. Reanúdala con el mismo botón para consultar el resultado sin duplicar el cobro."));
         return;
       }
-      if (!(await registerConfirmedSale(registrationPayload))) return;
-      if (!result.deliveryMessage?.trim()) {
-        setDeliveryUnavailable(true);
-        setDeliveryError("La venta sí se registró, pero Streaming Box no devolvió el texto de entrega. No repitas la venta; consulta el pedido en Streaming Box.");
-        return;
-      }
-      await sendDelivery(result.deliveryMessage);
+      markStreamingBoxOperationComplete(`conversation:${conversation.id}`, request, idempotencyKey);
+      const normalized: StreamingBoxSaleResult = {
+        ok: true,
+        orderId: result.orderId,
+        orderCode: result.orderCode,
+        total: result.total,
+        currency: result.currency,
+        newBalance: result.newBalance ?? "—",
+        deliveryMessage: "",
+        items: result.items,
+      };
+      setSaleResult(normalized);
+      setDeliverySent(true);
+      setSaleOutcomeUnknown(false);
+      setSaleRegistrationSummary({ reminders: result.reminders?.length ?? result.items?.length ?? 1 });
+      onSaleRegistered?.();
     } catch (error) {
       const status = error instanceof StreamingBoxApiError ? error.status : null;
-      const uncertain = status === null || status >= 500;
+      const uncertain = status === null || status >= 500 || status === 409 || status === 202;
       setSaleError(
         uncertain
-          ? `${errorMessage(error)} No repitas la venta todavía: el resultado puede ser incierto. Verifica primero el pedido en Streaming Box.`
+          ? `${errorMessage(error)} Reanuda esta misma operación; no inicies otra venta.`
           : errorMessage(error)
       );
       setSaleOutcomeUnknown(uncertain);
-      if (status === 401) setPhase("signed-out");
-    } finally {
-      setSaleBusy(false);
-    }
-  }
-
-  function buildSaleRegistrationPayload(
-    result: StreamingBoxSaleResult,
-    selectedCart: SaleCartLine[]
-  ): SaleRegistrationPayload | null {
-    if (!Number.isSafeInteger(result.orderId) || result.orderId <= 0 || !result.orderCode?.trim()) {
-      return null;
-    }
-    const singleCartLine = selectedCart.length === 1 ? selectedCart[0] : null;
-    const soldItems = result.items?.length
-      ? result.items
-      : result.subscriptionId && singleCartLine
-        ? [{
-            subscriptionId: result.subscriptionId,
-            accountId: singleCartLine.account.id,
-            platformPriceId: singleCartLine.price.id,
-            deliveredPlatformName: result.deliveredPlatformName ?? singleCartLine.platform.name,
-          }]
-        : [];
-    const items = soldItems.map((sold, index): SaleRegistrationPayload["items"][number] | null => {
-      const cartLine = selectedCart.find((line) => line.account.id === sold.accountId)
-        ?? selectedCart.find((line) => line.price.id === sold.platformPriceId)
-        ?? (selectedCart.length === soldItems.length ? selectedCart[index] : undefined);
-      if (!cartLine || !Number.isSafeInteger(sold.subscriptionId) || sold.subscriptionId <= 0) return null;
-      return {
-        subscriptionId: sold.subscriptionId,
-        accountId: sold.accountId,
-        platformPriceId: sold.platformPriceId,
-        platformName: sold.deliveredPlatformName || cartLine.platform.name,
-        durationDays: cartLine.price.days,
-      };
-    });
-    const completeItems = items.filter(
-      (item): item is SaleRegistrationPayload["items"][number] => item !== null
-    );
-    if (completeItems.length !== selectedCart.length) return null;
-    const apiTotal = Number(result.total);
-    const total = Number.isFinite(apiTotal) && apiTotal > 0
-      ? apiTotal
-      : selectedCart.reduce((sum, line) => sum + Number(line.price.price), 0);
-    if (!Number.isFinite(total) || total <= 0) return null;
-    return {
-      orderId: result.orderId,
-      orderCode: result.orderCode.trim(),
-      total,
-      currency: (result.currency || selectedCart[0]?.price.currency || "COP").toUpperCase(),
-      items: completeItems,
-    };
-  }
-
-  async function registerConfirmedSale(payload: SaleRegistrationPayload): Promise<boolean> {
-    setSaleRegistrationBusy(true);
-    setSaleRegistrationError("");
-    try {
-      const response = await fetch(`/api/conversations/${conversation.id}/sales`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json().catch(() => null) as {
-        leadMoved?: boolean;
-        reminders?: unknown[];
-        error?: { message?: string };
-      } | null;
-      if (!response.ok) {
-        setSaleRegistrationError(data?.error?.message ?? "La venta quedó hecha en Streaming Box, pero el CRM no pudo registrar el cliente y su recordatorio. No repitas la venta.");
-        return false;
-      }
-      if (!data?.leadMoved) {
-        setSaleRegistrationError("La venta quedó registrada, pero el CRM no pudo mover el chat a Cliente. Puedes reintentar el registro sin volver a cobrar.");
-        return false;
-      }
-      setSaleRegistrationSummary({ reminders: data.reminders?.length ?? payload.items.length });
-      setSaleRegistrationError("");
-      return true;
-    } catch {
-      setSaleRegistrationError("La venta quedó hecha, pero se perdió la conexión al registrar el seguimiento. No repitas la venta; reintenta solo el registro del CRM.");
-      return false;
-    } finally {
-      setSaleRegistrationBusy(false);
-    }
-  }
-
-  async function retrySaleRegistration() {
-    if (!saleRegistrationPayload || saleRegistrationBusy || saleBusy) return;
-    setSaleBusy(true);
-    try {
-      const registered = await registerConfirmedSale(saleRegistrationPayload);
-      if (registered && saleResult?.deliveryMessage?.trim()) {
-        await sendDelivery(saleResult.deliveryMessage);
-      }
+      if (status === 401 || status === 403) setPhase("signed-out");
     } finally {
       setSaleBusy(false);
     }
@@ -490,28 +383,18 @@ export function ConversationSaleDialog({
     setCart((current) => current.filter((item) => item.account.id !== accountIdToRemove));
   }
 
-  async function copyDelivery() {
-    if (!saleResult?.deliveryMessage) return;
-    try {
-      await navigator.clipboard.writeText(saleResult.deliveryMessage);
-      setCopied(true);
-    } catch {
-      setDeliveryError("El navegador no permitió copiar los datos; puedes seleccionar el texto desde la entrega.");
-    }
-  }
-
   function close() {
-    if (saleBusy || deliveryBusy || saleOutcomeUnknown || (saleResult && !deliverySent && !deliveryUnavailable)) return;
+    if (saleBusy || saleOutcomeUnknown) return;
     onOpenChange(false);
   }
 
   function selectPlatform(platform: StreamingBoxPlatform) {
-    const stock = platformStock[platform.id];
-    if (typeof stock !== "number" || stock <= 0 || saleBusy) return;
+    if (saleBusy || inventoryBusy) return;
     setPlatformId(String(platform.id));
     setPlatformQuery("");
     setPlatformMenuOpen(false);
     setPriceId("");
+    setSaleError("");
     setInventory([]);
     setInventoryCount(0);
     setAccountId("");
@@ -550,7 +433,9 @@ export function ConversationSaleDialog({
               <ShoppingCart className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h2 id="conversation-sale-title" className="font-semibold">Vender y enviar al chat</h2>
+              <h2 id="conversation-sale-title" className="font-semibold">
+                {renewalTarget ? "Renovar cuenta" : "Vender y enviar al chat"}
+              </h2>
               <p className="mt-1 truncate text-sm text-muted-foreground">
                 {title}{conversation.contact.phone ? ` · ${formatPhone(conversation.contact.phone)}` : ""}
               </p>
@@ -560,7 +445,7 @@ export function ConversationSaleDialog({
             type="button"
             className="rounded-full p-1.5 text-text-3 hover:bg-accent hover:text-foreground disabled:opacity-40"
             onClick={close}
-            disabled={saleBusy || deliveryBusy || saleOutcomeUnknown || Boolean(saleResult && !deliverySent && !deliveryUnavailable)}
+            disabled={saleBusy || saleOutcomeUnknown}
             aria-label="Cerrar venta"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -570,14 +455,16 @@ export function ConversationSaleDialog({
         <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
           <p>
-            La venta queda en la cuenta admin de Streaming Box ({operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.
+            {renewalTarget
+              ? `Se renovará la suscripción #${renewalTarget.subscriptionId} de ${renewalTarget.platformName} que ya usa este cliente, en su cuenta actual (#${renewalTarget.accountId}). Streaming Box confirmará el cobro y la nueva fecha. Después enviaremos a este chat el listado completo que devuelva la API.`
+              : `La venta queda en la cuenta admin de Streaming Box (${operator?.email || "cuentastrbx@gmail.com"}) y descuenta su saldo. El cliente del chat no se busca ni se crea como usuario de Streaming Box; recibirá la entrega aquí por WhatsApp.`}
           </p>
         </div>
 
         {phase === "loading" && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
             <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-            Verificando cuenta y consultando plataformas y stock en Streaming Box…
+            {renewalTarget ? "Verificando cuenta en Streaming Box…" : "Consultando plataformas y precios en Streaming Box…"}
           </div>
         )}
         {phase === "signed-out" && (
@@ -610,6 +497,13 @@ export function ConversationSaleDialog({
 
         {phase === "ready" && !saleResult && !saleOutcomeUnknown && (
           <div className="mt-4 space-y-4">
+            {renewalTarget ? (
+              <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <p className="font-medium">Cuenta que se renovará</p>
+                <p className="mt-1">{renewalTarget.platformName} · Cuenta #{renewalTarget.accountId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Pedido actual {renewalTarget.orderCode} · suscripción #{renewalTarget.subscriptionId}. No se escogerá inventario nuevo.</p>
+              </div>
+            ) : <>
             <label className="block space-y-1.5 text-sm font-medium">
               Plataforma
               <div
@@ -631,7 +525,7 @@ export function ConversationSaleDialog({
                     aria-expanded={platformMenuOpen}
                     aria-controls="conversation-sale-platform-options"
                     autoComplete="off"
-                    placeholder={platformStockLoading ? "Consultando stock en Streaming Box…" : "Buscar plataforma…"}
+                    placeholder="Buscar plataforma…"
                     className="h-10 w-full rounded-md border border-input bg-background py-2 pl-9 pr-9 text-sm"
                     value={platformMenuOpen ? platformQuery : selectedPlatform?.name ?? ""}
                     onFocus={() => {
@@ -648,13 +542,13 @@ export function ConversationSaleDialog({
                         setPlatformQuery("");
                       } else if (event.key === "Enter" && matchingPlatforms.length === 1) {
                         const onlyMatch = matchingPlatforms[0];
-                        if (onlyMatch && (platformStock[onlyMatch.id] ?? 0) > 0) {
+                        if (onlyMatch) {
                           event.preventDefault();
                           selectPlatform(onlyMatch);
                         }
                       }
                     }}
-                    disabled={saleBusy || platforms.length === 0 || platformStockLoading}
+                    disabled={saleBusy || platforms.length === 0}
                   />
                   <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-transform ${platformMenuOpen ? "rotate-180" : ""}`} aria-hidden />
                 </div>
@@ -665,48 +559,39 @@ export function ConversationSaleDialog({
                     aria-label="Plataformas y disponibilidad"
                     className="mt-1 max-h-52 overflow-y-auto rounded-md border border-input bg-card shadow-pop"
                   >
-                    {platformStockLoading ? (
-                      <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
-                        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-                        Consultando stock en Streaming Box…
-                      </p>
-                    ) : matchingPlatforms.length === 0 ? (
+                    {matchingPlatforms.length === 0 ? (
                       <p className="px-3 py-2.5 text-sm text-muted-foreground">
                         {platforms.length ? "No hay plataformas que coincidan con la búsqueda." : "No hay plataformas activas."}
                       </p>
                     ) : matchingPlatforms.map((platform) => {
                       const stock = platformStock[platform.id];
-                      const stockUnknown = stock === null || stock === undefined;
-                      const hasStock = !stockUnknown && stock > 0;
+                      const isSelected = platformId === String(platform.id);
                       return (
                         <button
                           key={platform.id}
                           type="button"
                           role="option"
                           aria-selected={platformId === String(platform.id)}
-                          aria-disabled={!hasStock}
-                          disabled={!hasStock || saleBusy}
+                          aria-disabled={saleBusy || inventoryBusy}
+                          disabled={saleBusy || inventoryBusy}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => selectPlatform(platform)}
-                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${hasStock ? "hover:bg-accent" : "cursor-not-allowed text-muted-foreground opacity-60"} ${platformId === String(platform.id) ? "bg-brand-soft text-brand-text" : ""}`}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${saleBusy || inventoryBusy ? "cursor-not-allowed text-muted-foreground opacity-60" : "hover:bg-accent"} ${isSelected ? "bg-brand-soft text-brand-text" : ""}`}
                         >
                           <span className="truncate">{platform.name}</span>
                           <span className="shrink-0 text-xs">
-                            {stockUnknown ? "Stock no verificado" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
+                            {stock === undefined ? (platformStockLoading ? "Consultando…" : "Stock no actualizado") : stock === null ? "No se pudo consultar" : stock === 0 ? "Sin stock" : `${stock} disponible${stock === 1 ? "" : "s"}`}
                           </span>
                         </button>
                       );
                     })}
                   </div>
                 )}
-                {platformStockError && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-600">
-                    <span>El stock no se pudo verificar para algunas plataformas; quedaron bloqueadas.</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saleBusy}>
-                      Reintentar
-                    </Button>
-                  </div>
-                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {platformStockLoading
+                    ? "Consultando cantidades en segundo plano; al elegir una plataforma se valida de nuevo."
+                    : "El stock se actualiza al abrir esta ventana y se valida de nuevo al elegir una plataforma."}
+                </p>
               </div>
             </label>
 
@@ -717,7 +602,7 @@ export function ConversationSaleDialog({
                   <select
                     className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={priceId}
-                    onChange={(event) => setPriceId(event.target.value)}
+                    onChange={(event) => { setPriceId(event.target.value); setSaleError(""); }}
                     disabled={saleBusy || pricesForPlatform.length === 0}
                   >
                     <option value="">Selecciona el plan</option>
@@ -829,6 +714,7 @@ export function ConversationSaleDialog({
                 </ul>
               </div>
             )}
+            </>}
 
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               <p className="font-medium">Destino</p>
@@ -839,10 +725,10 @@ export function ConversationSaleDialog({
             </div>
 
             <div className="flex justify-end gap-2 border-t pt-3">
-              <Button type="button" variant="outline" onClick={close} disabled={saleBusy}>Cancelar</Button>
-              <Button type="button" disabled={cart.length === 0 || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
+            <Button type="button" variant="outline" onClick={close} disabled={saleBusy || saleOutcomeUnknown}>Cancelar</Button>
+              <Button type="button" disabled={(renewalTarget ? !renewalTarget.subscriptionId : cart.length === 0) || saleBusy || !canDeliver} onClick={() => void confirmSale()}>
                 {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-                {saleBusy ? "Vendiendo y enviando…" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
+                {saleBusy ? (renewalTarget ? "Renovando y enviando…" : "Vendiendo y enviando…") : renewalTarget ? "Renovar cuenta y enviar" : `Vender ${cart.length} ${cart.length === 1 ? "producto" : "productos"} y enviar`}
               </Button>
             </div>
           </div>
@@ -850,22 +736,16 @@ export function ConversationSaleDialog({
 
         {saleOutcomeUnknown && (
           <div role="alert" className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
-            <p className="font-semibold">No repitas esta venta todavía</p>
-            <p className="mt-1">{saleError} La pantalla quedó bloqueada para evitar cobrar dos veces.</p>
-            <a href="https://strbx.com.co/admin/orders" target="_blank" rel="noreferrer" className="mt-3 inline-block font-semibold text-brand-ink underline">Revisar Historial de Compras</a>
             <Button
               type="button"
-              variant="outline"
-              className="mt-3"
-              onClick={() => {
-                if (window.confirm("Confirma solo después de revisar Historial de Compras. Si el pedido aparece, no debes hacer otra venta. ¿Verificaste que este pedido no se creó?")) {
-                  setSaleOutcomeUnknown(false);
-                  onOpenChange(false);
-                }
-              }}
+              onClick={() => void confirmSale(true)}
+              disabled={saleBusy}
             >
-              Confirmé que el pedido no se creó
+              {saleBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <LoaderCircle className="h-4 w-4" aria-hidden />}
+              {saleBusy ? "Consultando operación…" : "Consultar o reanudar la misma operación"}
             </Button>
+            <p className="mt-2">{saleError}</p>
+            <p className="mt-1 text-xs text-muted-foreground">No se creará una clave nueva ni se repetirá el cobro. Mantén este chat abierto hasta obtener una confirmación.</p>
           </div>
         )}
 
@@ -874,7 +754,7 @@ export function ConversationSaleDialog({
             <div className="flex gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600/5 p-3 text-sm">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
               <div>
-                <p className="font-semibold">Venta registrada · pedido {saleResult.orderCode}</p>
+                <p className="font-semibold">Pedido confirmado · {saleResult.orderCode}</p>
                 <p className="mt-1">Saldo actualizado: {money(saleResult.newBalance, operator?.currency || "COP")}.</p>
                 {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
                   <p className="mt-1" key={item.subscriptionId}>Equivalencia de {item.purchasedPlatformName}: se entregó {item.deliveredPlatformName}.</p>
@@ -883,25 +763,8 @@ export function ConversationSaleDialog({
             </div>
             {saleRegistrationSummary && (
               <p role="status" className="text-sm text-emerald-700">
-                Chat movido a Cliente. {saleRegistrationSummary.reminders} recordatorio(s) de vencimiento programado(s).
+                Entrega enviada a {title}; venta registrada en CRM y {saleRegistrationSummary.reminders} recordatorio(s) de vencimiento programado(s).
               </p>
-            )}
-            {saleRegistrationError && (
-              <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                <p>{saleRegistrationError}</p>
-                {saleRegistrationPayload && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-3"
-                    disabled={saleRegistrationBusy || saleBusy}
-                    onClick={() => void retrySaleRegistration()}
-                  >
-                    {saleRegistrationBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Reintentar registro CRM
-                  </Button>
-                )}
-              </div>
             )}
             {deliverySent ? (
               <div role="status" className="rounded-lg border border-emerald-600/40 p-3 text-sm">
@@ -909,31 +772,7 @@ export function ConversationSaleDialog({
                 <p className="mt-1 text-muted-foreground">El CRM aceptó el envío de la entrega a esta conversación.</p>
                 <Button type="button" className="mt-3" onClick={close}>Listo</Button>
               </div>
-            ) : deliveryUnavailable ? (
-              <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
-                <p>{deliveryError}</p>
-                <Button type="button" variant="outline" className="mt-3" onClick={close}>Cerrar y revisar el pedido</Button>
-              </div>
-            ) : (
-              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                <p className="font-semibold">La venta se hizo, pero falta confirmar el envío al chat</p>
-                <p className="mt-1">No vuelvas a vender. Puedes reintentar el envío de estos mismos datos o copiarlos.</p>
-                {deliveryError && <p role="alert" className="mt-2 text-destructive">{deliveryError}</p>}
-                {deliveryMayHaveBeenSent && <p className="mt-2 text-xs">Revisa primero el chat para evitar enviar dos veces la entrega.</p>}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" onClick={() => void sendDelivery(saleResult.deliveryMessage, true)} disabled={deliveryBusy}>
-                    {deliveryBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-                    Reintentar envío
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => void copyDelivery()}>
-                    <Copy className="h-4 w-4" aria-hidden />
-                    {copied ? "Copiado" : "Copiar entrega"}
-                  </Button>
-                </div>
-                {copied && <p className="mt-2 text-xs">Entrega copiada. Pégala en este chat de WhatsApp para completarla manualmente.</p>}
-                {copied && <Button type="button" variant="outline" className="mt-3" onClick={() => onOpenChange(false)}>Cerrar; la envío manualmente</Button>}
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 

@@ -5,19 +5,172 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** reglas implementadas, CRM `1.10.110` y agente `2.0.2-strbx-commercial.17`
-**Última actualización:** 2026-11-18
+**Estado:** candidato CRM `1.11.8` / Irene `2.0.2-strbx-commercial.27` (2026-12-13).
+**Última actualización:** 2026-12-13
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
 
+### No responder con el modelo abierto si falta el árbol — candidato CRM 1.11.8 / Irene 2.0.2-strbx-commercial.27
+
+- Disparador: el perfil tiene rol comercial, pero no contiene el bloque único del árbol de decisiones.
+- Acción: no se inicia generación abierta ni se envía texto al cliente; Irene deja el turno en silencio y ejecuta el handoff interno.
+- Alcance: se conserva para otros roles el comportamiento existente. El CRM mantiene su bloqueo independiente de mensajes que anuncian escalado o prometen revisión del dueño.
+
+Evidencia: revisión de cierre del release 1.11.7, 2026-12-13.
+
+### Respuestas estrictamente dentro del árbol — CRM 1.11.7 / Irene 2.0.2-strbx-commercial.26
+
+- Disparador: cualquier turno de una conversación comercial atendida por Irene.
+- Acción: responde con la rama del árbol y las respuestas rápidas/datos aprobados. En una pregunta informativa permitida, responde solo con el dato explícito de la guía y ciñéndose a lo preguntado.
+- Límites: no añade ejemplos, plataformas sugeridas, explicaciones, frases de seguimiento ni preguntas que el árbol no autorice. Las preguntas aclaratorias se generan desde ramas deterministas y solo pueden enumerar opciones que el cliente haya mencionado. Si el cliente dice «de fútbol» sin nombrar plataforma, Irene no infiere Disney/ESPN ni otra oferta.
+- Silencio/escalado: si no hay una rama o dato aprobado aplicable, guarda silencio y ejecuta el handoff interno; nunca dice que dejó una nota, que el dueño revisará el caso ni que alguien contactará al cliente. La configuración de saludo no se completa con texto inventado si está vacía.
+- Barreras: el agente bloquea antes del envío las plataformas no solicitadas, preguntas improvisadas y anuncios indirectos de revisión; la API del CRM también retiene promesas de dejar el caso anotado para revisión del dueño y asigna el chat a atención humana.
+
+Evidencia: ejemplos reportados por el propietario el 2026-12-13.
+
+### Confirmar disponibilidad de Spotify — CRM 1.11.5 / Irene 2.0.2-strbx-commercial.25
+
+- Disparador: la persona pregunta si hay, tienen o manejan cuentas de Spotify; se reconocen variantes como «Spoty».
+- Acción: solo con stock vigente, tarifa y respuesta rápida aprobadas, Irene contesta con un «Sí.» y después usa la respuesta rápida configurada, conservando su contenido.
+- Límite: el producto aprobado sigue siendo de un mes. No inventa ni agrega ofertas, precios o duraciones de varios meses.
+- Silencio/escalado: si no se confirma stock, tarifa o una plantilla única, no promete disponibilidad; guarda silencio y pasa el chat al dueño.
+
+### Dudas de garantía y retractaciones comerciales — CRM 1.11.3 / Irene 2.0.2-strbx-commercial.24
+
+- Disparador: el cliente cuestiona o pregunta por la garantía durante una venta, o Irene intenta retractarse de un precio, garantía o condición comercial y decir que no puede confirmarlo.
+- Acción: el agente no redacta ni envía una confirmación improvisada. La regla determinista deja el mensaje sin respuesta y ejecuta handoff en ese mismo turno. Si el modelo produce una retractación, Irene la retiene antes del envío y la API del CRM funciona como segunda barrera: pausa la IA, registra atención humana con motivo `unconfirmed_offer` y no guarda ese texto en el chat.
+- Silencio obligatorio: no explicar la duda, no corregir el precio o la garantía frente al cliente, no mandar después el proceso de compra y no volver a afirmar la garantía. El dueño retoma la conversación desde el CRM.
+- Alcance: un mensaje de oferta aprobado puede conservar las condiciones que ya tiene configuradas. Si luego el cliente las cuestiona, la conversación pasa al dueño. No se habilita una afirmación del modelo solo por aparecer en el documento de procedimiento.
+
+Evidencia: incidente reportado por el propietario el 2026-12-12.
+
+### Identidad Irene y escalado silencioso — CRM 1.11.1 / agente 2.0.2-strbx-commercial.22
+
+- El agente comercial se presenta como **Irene**. Este nombre identifica la persona del agente; el proveedor y modelo de lenguaje siguen siendo los configurados en Ajustes → IA.
+- Disparador: soporte, pago que requiere revisión, comprobante, entrega/credenciales, falta de stock o información aprobada, solicitud explícita de atención humana u otro caso que las reglas existentes deban escalar.
+- Acción: Irene ejecuta la herramienta interna de handoff. El CRM pausa la IA en ese chat y muestra el pendiente al equipo. No envía texto explicando la transferencia.
+- Silencio obligatorio: no decir «te paso/pasaré con el dueño/el equipo/una persona», «alguien te contactará», «lo vamos a revisar» ni prometer seguimiento o tiempo. Cuando la regla comercial permite responder con una plantilla de proceso o pago, el CRM envía el cuerpo de la respuesta rápida aprobada y ejecuta el handoff si corresponde. Los atajos `/proceso`, `/pago` y `/nequi` son internos y nunca se envían como texto.
+- Seguridad adicional: antes del envío, el servicio del agente retiene frases de handoff y atajos internos escritos como texto. El endpoint del CRM vuelve a bloquear anuncios de escalado, no persiste el mensaje, pausa la IA y marca atención humana. Los enlaces legítimos se conservan.
+- Evidencia: análisis de los últimos 30 días encontró 5 anuncios de escalado dentro de 794 respuestas de IA; no se autorizó enviar esas promesas al cliente.
+
+Evidencia: solicitud del propietario y revisión de conversaciones del 2026-12-12.
+
+### Fiabilidad de turnos y continuidad con atención humana — candidato CRM 1.11.0 / agente 2.0.2-strbx-commercial.21
+
+- Después de que el cerebro acepta un turno, el CRM espera 10 minutos y comprueba si existe una respuesta enviada por ese despacho. Solo reintenta si el mensaje sigue siendo el más reciente, no hay una respuesta humana, no existe otro despacho y la IA continúa elegible.
+- Un turno sin respuesta se reevalúa como `watchdogRetry`; no usa `replay`, que queda reservado para la acción manual del operador. Se intenta hasta dos veces; luego el CRM pausa la IA, registra `sin_respuesta` y publica un aviso visible. Si la ventana del canal ya está cerrada, el motivo pasa a `ventana`.
+- No se persigue al cliente si su último mensaje es un agradecimiento o confirmación breve y la respuesta anterior del agente no dejó una pregunta pendiente. Una respuesta enviada, un nuevo entrante, una intervención humana, una pausa o un despacho más reciente cancelan la revisión anterior.
+- El contexto del turno incorpora hasta ocho mensajes recientes de operador/equipo enviados después de la última respuesta real del agente, con redacción de datos sensibles. No incluye recordatorios automáticos ni plantillas. Estas automatizaciones tampoco sirven como evidencia de respuesta humana en el aprendizaje.
+- La agrupación normal se conserva; los saludos, textos de hasta tres palabras, enlaces de Marketplace y adjuntos pueden esperar hasta el valor largo configurado (por defecto, 8 segundos).
+
+Evidencia: comportamiento aprobado por el propietario para CRM 1.11.0.
+
+### Recordatorios agrupados por conversación — CRM 1.10.148
+
+- Disparador: hay dos o más recordatorios automáticos pendientes, vigentes y listos para enviar del mismo chat individual de WhatsApp y de la misma línea de origen. Incluye filas históricas que sigan pendientes; no requiere migrar la base.
+- Acción: validar cada pedido por separado con Streaming Box y enviar un solo mensaje enumerando las plataformas y fechas de vencimiento. Plataforma y fecha se resaltan con negrilla de WhatsApp. Todas las filas incluidas registran el mismo envío.
+- Si Streaming Box confirma que un pedido ya no está activo, ese recordatorio se omite y se informa únicamente de los activos. Si alguna consulta falla o no se puede confirmar, no se manda un mensaje incompleto: las cuentas aún no resueltas quedan para revisión. Se conservan exclusiones, validación de línea y las reglas de entrega existentes.
+- Alcance: misma conversación y línea para conservar el chat de destino. No se juntan chats separados aunque pertenezcan al mismo contacto. Los recordatorios ya enviados no se pueden combinar retroactivamente.
+
+Evidencia: solicitud del propietario del 2026-12-10.
+
+## Reglas del piloto de WhatsApp sin Chromium
+
+### Línea sin Chromium +57 324 776 0836 — candidato CRM 1.10.140
+
+- Disparador: mensaje individual de texto recibido en la sesión Rust asociada a +57 324 776 0836.
+- Acción: ingresar una vez a la Bandeja y ejecutar el mismo flujo configurado para el resto de líneas: soporte, ausencia, códigos, saludo de Marketplace y despacho al agente. Todo envío conserva la línea de origen; los recordatorios siguen su programación, validan el pedido activo por API y solo se reactivan automáticamente si son futuros y la sesión Rust confirma el mismo número.
+- Controles y silencio: conservar la pausa del contacto/chat, el handoff humano, el estado global del agente, las exclusiones comerciales, la disponibilidad y el resto de reglas canónicas. Si falta stock/información aprobada, hay una pausa o la sesión no confirma la línea, no enviar una respuesta comercial; dejar el chat para atención humana/revisión. No iniciar chats ni enviar a grupos.
+- Desde 1.10.140, recibe imágenes, audios, videos, documentos y stickers individuales hasta 16 MiB. Los archivos descargados se entregan al agente con sus controles habituales. Los que superen el límite quedan visibles para revisión humana sin disparar una respuesta automática. Los grupos siguen fuera del piloto.
+- Compatibilidad: los chats que el modo manual anterior apagó se reactivan al siguiente mensaje entrante si no tienen handoff, pausa del contacto ni una pausa explícita por chat como último control registrado. Los cambios globales del agente no se confunden con una pausa individual. Una pausa/handoff explícitos nunca se revierten.
+
+Evidencia: solicitud del propietario del 2026-12-09.
+
 ## Orden de decisión
+
+### CapCut Pro (1 Dispositivo) sin recordatorio — CRM 1.10.136
+
+- Las ventas de **CapCut Pro - (1 Dispositivo)** no generan recordatorio automático de renovación. La regla reconoce variaciones de mayúsculas, acentos, espacios y signos del mismo nombre comercial; otras variantes de CapCut no se excluyen.
+- Los recordatorios existentes pendientes o en revisión se marcan omitidos antes de seleccionar el siguiente envío. La comprobación previa al envío también bloquea el mensaje si el trabajador ya había tomado la fila.
+- Se conserva el historial de ventas y recordatorios; no cambia la renovación manual ni se envían avisos al cliente.
+
+Evidencia: solicitud del propietario del 2026-12-07.
+
+### Comprensión segura y aviso de escalado — candidato CRM 1.10.134 / agente 2.0.2-strbx-commercial.20
+
+- El agente usa el modelo para contestar preguntas informativas cuando la guía o
+  el conocimiento aprobado contienen explícitamente la respuesta. Interpreta la
+  ráfaga completa, sinónimos y errores de escritura; no se escala solo por una
+  frase distinta.
+- Si el cliente presenta alternativas incompatibles, se hace una sola pregunta
+  neutral y no se cotiza hasta que elija. Después de una oferta, «¿me la
+  activas?» cuenta como aceptación y lleva a `/proceso`.
+- Las negaciones de pago, las solicitudes ambiguas de cuenta/número y las
+  preguntas personales de una cuenta se dejan en silencio y se escalan; no se
+  mandan datos de pago ni credenciales por inferencia. Preguntas generales como
+  «¿cuántas pantallas ofrecen?» continúan al modelo si la guía las puede cubrir.
+- Ofertas, precios, stock, pagos, renovaciones, soporte de cuenta, comprobantes,
+  credenciales y entregas mantienen las ramas deterministas y sus límites. Sin
+  stock o dato comercial aprobado, se guarda silencio y se escala; nunca se
+  avisa al cliente que revisaremos o que lo atenderán personalmente.
+- Las imágenes pueden apoyar respuestas informativas. No se transcriben claves,
+  OTP, códigos, correos privados ni datos bancarios; comprobantes, credenciales
+  y problemas de cuentas existentes se escalan sin describirlos al cliente.
+- Todo nuevo handoff automático o de soporte/renovación publica un aviso de
+  Bandeja con causa de catálogo cerrado, sonido distinto y acceso al chat. El
+  sonido respeta el control existente. El registro conserva solo la causa, no el
+  texto ni el adjunto.
+
+Evidencia: solicitudes del propietario del 2026-12-03 y 2026-12-04.
+
+### Productos sin recordatorio de renovación — CRM 1.10.133
+
+- No se programan ni envían recordatorios para **ChatGPT Cuenta Personal - Sin
+  garantía**, **YouTube Music** ni **YouTube Premium** (incluye el plan de tres
+  meses). Se conserva la exclusión previa de Paramount y de las suscripciones
+  bloqueadas por ID.
+- Las ventas ya registradas mantienen su historial, pero el recordatorio queda
+  omitido; las filas pendientes o en revisión se marcan omitidas antes del
+  siguiente envío. El worker vuelve a comprobar la exclusión justo antes de
+  enviar para cubrir una carrera con una venta nueva.
+- La regla solo desactiva el recordatorio automático. No oculta compras ni cambia
+  otras plataformas o la API manual de renovaciones.
+
+Evidencia: solicitud del propietario del 2026-12-03.
+
+### Validación externa de pedidos en recordatorios — CRM 1.10.132
+
+- Antes de enviar cada recordatorio, el CRM consulta el historial administrativo
+  de Streaming Box y exige que coincidan el pedido, su código y la suscripción,
+  y que la API confirme el estado `active`.
+- Si la API confirma que no existe o está `expired`, `cancelled` o `pending`, el
+  recordatorio queda omitido y no se envía ningún mensaje al cliente. Resultados
+  ambiguos, credenciales inválidas, fallos de red o respuestas inválidas tampoco
+  envían; quedan en revisión para que el operador confirme el estado.
+- El dashboard Resultados cuenta por fecha programada los recordatorios omitidos
+  por pedido no disponible. La comprobación es de solo lectura y usa la
+  credencial administrativa cifrada ya configurada en Códigos; no solicita ni
+  envía códigos.
+
+Evidencia: solicitud del propietario del 2026-12-02.
+
+### Revisión del 19 de noviembre — CRM 1.10.113 / agente 2.0.2-strbx-commercial.18
+
+- No se envía una guía separada desde el panel de códigos. Al salir desde el CRM el mensaje completo de pasos Netflix usado por el negocio, se autoriza una consulta de código para ese chat durante 30 minutos.
+- Solo el mensaje exacto **CÓDIGO** del cliente activa la consulta, y Streaming Box recibe la acción Netflix **Temporal**. La guía se consume una vez; se requiere una sola suscripción Netflix vigente. Se conserva el límite de una solicitud automática por pedido cada 30 días.
+- La autorización se liga al chat, mensaje guía, pedido, suscripción, línea y versión de control. No aplica a códigos manuales, otras plataformas, grupos ni sincronización histórica. Si cambian los controles, vence la guía o hay un error, no se reintenta y el caso queda para revisión.
+
+### Revisión del 18 de noviembre — CRM 1.10.112 / agente 2.0.2-strbx-commercial.18
+
+- Las consultas explícitas de renovación se separan del soporte técnico y de las ventas nuevas. Se mantienen en atención humana y Pendientes muestra los datos del pedido anterior si el historial del chat permite identificarlo. Si hay varios pedidos vigentes posibles o falta evidencia, el operador confirma el pedido.
+- El agente registra `stock_unconfirmed` cuando el stock impide cotizar un producto configurado. El CRM muestra el motivo al equipo y registra también las solicitudes directas de soporte y renovación. El cliente no recibe avisos internos ni tarifas con stock sin confirmar.
 
 ### Código de verificación de Netflix — CRM 1.10.108 / agente 2.0.2-strbx-commercial.17
 
 - El agente solo intenta la automatización en chats individuales de WhatsApp cuando está habilitada en Códigos y el último mensaje del cliente es exactamente **CÓDIGO** (se admite puntuación final). La API del CRM comprueba también que un mensaje saliente anterior del mismo chat le haya pedido que escriba esa palabra; frases que solo mencionan código, «sí», «dale» o «ya» no disparan una consulta.
-- El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, IA pausada, ausencia, línea suspendida/manual y chats en atención humana no consultan el proveedor.
+- El CRM resuelve exactamente una suscripción Netflix vigente asociada a esa conversación. Grupos, revendedores, contactos excluidos, pruebas, ausencia y líneas suspendidas o manuales no consultan el proveedor. Los chats con IA pausada solo pueden usar la autorización puntual descrita arriba.
 - Solo se realiza una solicitud por mensaje entrante y únicamente si ese mensaje sigue siendo el más reciente del chat. El CRM aplica un candado atómico de 30 días por pedido, compartido entre chats y suscripciones de la organización. Reserva el pedido antes de consultar Streaming Box; un fallo o resultado incierto también lo bloquea y escala en silencio. El código se envía por la misma conversación y línea; no se devuelve a Nea ni se registra en la tabla de solicitudes. El historial normal del chat conserva el mensaje de entrega, mientras el contexto de Nea lo reemplaza por `[entrega o código oculto]`.
 - El límite se aplica solo a la automatización del bot. El operador puede seguir generando códigos desde **Códigos**.
 - Si falta configuración, la suscripción es ambigua o la consulta/entrega falla, no se manda al cliente ningún aviso de revisión ni se reintenta automáticamente; el CRM deja la conversación a una persona. Fuera de Netflix, los códigos siguen siendo soporte manual.
@@ -84,6 +237,20 @@ Evidencia: aclaración del propietario del 18/11/2026: disparar al recibir «CÓ
 Evidencia: aclaración del propietario del 15/11/2026 y casos del análisis
 histórico de ese día. Sin stock o con modalidad ambigua, el escalado sigue
 siendo silencioso.
+
+### Disney con ESPN es el producto Disney del catálogo — CRM 1.11.2 / Irene 2.0.2-strbx-commercial.23
+
+- Disparador: el cliente pregunta por «Disney con ESPN», «Disney+ con ESPN» o
+  una frase equivalente que vincule ESPN con Disney.
+- Acción: se reconoce como el único producto Disney activo del catálogo, no
+  como una segunda plataforma ni como un combo. Irene usa la respuesta rápida y
+  la tarifa configuradas para Disney; la configuración vigente es $12.000 COP
+  por 30 días.
+- Silencio/escalado: si Disney no está activo, no tiene stock confirmado o no
+  cuenta con una respuesta rápida única, se conserva el escalado silencioso.
+  «Disney Estándar» o «Disney sin ESPN» sigue sin ofrecerse ni sustituirse.
+
+Evidencia: aclaración del propietario del 2026-12-12.
 
 ### Sin avisos de disponibilidad al cliente — 1.10.94
 
@@ -168,9 +335,13 @@ a 10.000 COP por 30 días**. Esta autorización incorpora estas reglas:
 - El agente recibe hasta 30 mensajes recientes del CRM, incluidas intervenciones
   humanas, sin cuerpos de entregas o códigos. Evalúa la ráfaga pendiente con ese
   contexto; un token de control invalida envío/escalado si cambia el chat.
-  Responder manualmente pausa la IA e invalida turnos en curso. Reactivar exige
-  una acción explícita; se registra quién y cuándo. Las decisiones y motivos de
-  no despacho se muestran en los detalles del chat sin guardar texto o secretos.
+  Responder manualmente invalida turnos en curso y deja el chat en pausa hasta
+  que llegue un nuevo mensaje del cliente; entonces Irene retoma automáticamente
+  si la causa fue solo `manual_reply`. El modo manual antiguo sin handoff también
+  se recupera al recibir un mensaje. Una pausa explícita más reciente impide esa
+  reactivación. No se reproducen mensajes anteriores. Soporte, handoffs de Irene,
+  exclusiones, grupos, líneas pausadas y No disponible conservan prioridad. Las
+  decisiones y motivos de no despacho se muestran en el chat sin texto sensible.
 - Desde Pendientes o al reactivar se puede retomar explícitamente el turno de ese
   chat anterior al regreso, sin contar el aviso de ausencia como respuesta. El
   negocio debe estar disponible y el agente general habilitado. No se reproduce
@@ -375,6 +546,11 @@ las posteriores.
 - Aplica en todas las líneas conectadas.
 - Una consulta inicial «Información», «Quiero información» o «Para una pantalla
   por favor», sin plataforma, también usa el saludo/pregunta aprobado una vez.
+- Implementación corregida en CRM `1.11.21` / Irene
+  `2.0.2-strbx-commercial.28` (2026-12-20): el guard determinista conserva la
+  pregunta aprobada junto al saludo inicial y evita duplicarla si ya está en el
+  saludo configurado. Sin árbol o contexto comercial aprobado, las preguntas
+  no autorizadas quedan en silencio y pasan a atención humana.
 
 ### 5. Soporte o problema de acceso: nunca ofrecer precio
 
@@ -536,8 +712,10 @@ las posteriores.
 - Se reconocen algunos errores frecuentes al escribir Netflix, como «neflix»,
   «netlix», «netflx» y «netfilx».
 - «Amazon» también se interpreta como Prime Video. «Spoty» se reconoce como
-  Spotify, pero no recibe un precio si no hay respuesta rápida aprobada para
-  Spotify. No se toman tarifas de las conversaciones para crear esa plantilla.
+  Spotify. Si preguntan si hay o manejan cuentas, Irene responde «Sí.» y usa
+  solo la respuesta rápida aprobada de un mes; no agrega ofertas de varios
+  meses. Sin stock confirmado, tarifa o plantilla única guarda silencio y escala.
+  No se toman tarifas de las conversaciones para crear esa plantilla.
 - Si el cliente pregunta por Disney o Prime Video como producto, se envía la
   respuesta rápida de esa plataforma. Si menciona la plataforma dentro de una
   falla de acceso, prevalece la regla de soporte.
@@ -649,6 +827,20 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+| 2026-12-20 | `1.11.21` / Irene `2.0.2-strbx-commercial.28` | Restaura en código el saludo inicial con la pregunta de plataforma ya aprobada; evita duplicados y bloquea preguntas del modelo sin contexto comercial autorizado. |
+| 2026-12-13 | Candidato `1.11.8` / Irene `2.0.2-strbx-commercial.27` | Si falta el bloque del árbol comercial, no se abre el modelo; silencio y handoff interno. |
+| 2026-12-13 | Producción `1.11.7` / Irene `2.0.2-strbx-commercial.26`, commit `5986003` | Limita las respuestas a ramas e información aprobadas, bloquea ejemplos de plataformas no solicitadas, preguntas improvisadas y frases indirectas de revisión del dueño; ambigüedad sin rama aprobada queda en silencio y con handoff interno. |
+| 2026-12-13 | Producción: `1.11.6` / Irene `2.0.2-strbx-commercial.25` | Respuesta manual o modo manual antiguo: el siguiente mensaje del cliente reactiva Irene y despacha solo ese entrante, excepto con pausa explícita posterior, soporte u otro handoff. No reproduce el historial. |
+
+| 2026-12-13 | Producción: `1.11.5` / `2.0.2-strbx-commercial.25` | Si preguntan por disponibilidad de Spotify/Spoty, Irene responde «Sí.» y usa solo la oferta aprobada de un mes; la falta de stock, tarifa o plantilla conserva el silencio y el escalado. |
+| 2026-12-12 | `1.11.3` / `2.0.2-strbx-commercial.24` | Producción: las preguntas o reclamos de garantía durante una venta escalan en silencio. Retractaciones del agente sobre información comercial se bloquean en Irene y en la API del CRM; se pausa la IA y no se envía el texto al cliente. |
+| 2026-12-12 | `1.11.2` / `2.0.2-strbx-commercial.23` | Producción: «Disney con ESPN» se normaliza a la única plataforma Disney activa y usa su plantilla/precio configurados; Disney sin ESPN conserva su escalado silencioso. El modal de venta deja de pedir inventario de todas las plataformas antes de mostrar el catálogo. |
+
+| 2026-12-12 | `1.11.1` / `2.0.2-strbx-commercial.22` | Identidad Irene; reemplaza el handoff heredado por escalado interno silencioso; bloquea promesas de atención humana y atajos sin enviar en el chat. Revisión: 5 anuncios no aprobados en 794 respuestas de IA del último mes. |
+
+Cambios del 2026-11-19, CRM `1.10.113` y agente `2.0.2-strbx-commercial.18`: autorización a partir de la guía completa del negocio, consulta exclusiva de Netflix Temporal, motivos internos de silencio y apartado de renovaciones con datos del pedido anterior.
+
+| 2026-12-04 | `1.10.134` / `2.0.2-strbx-commercial.20` (candidato) | Ajusta los casos ambiguos de número/cuenta y pago negado para escalar en silencio, mantiene las preguntas generales informativas en el modelo y reduce duplicación de reglas en la guía para no superar el límite del editor. Incluye comprensión y avisos del agente de 1.10.133. |
 | 2026-11-15 | `2.0.2-strbx-commercial.15` | Disney Estándar/sin ESPN pasa a escalado silencioso y nunca se sustituye por Premium; se reconoce el alias `disnet`, se escala una elección entre plataformas y se acepta «me la regalas» como confirmación solo tras una cotización vigente. |
 | 2026-11-16 | `1.10.98` / `2.0.2-strbx-commercial.16` | Una unidad de combo suma tarifas confirmadas; la reactivación manual reenvía el turno con replay para que el agente responda mensajes ya leídos sin duplicarlos. |
 
@@ -664,6 +856,9 @@ de combos y consulta vigente por turno. Soporte y las pausas conservan prioridad
 
 | Fecha | Versión / commit | Cambio |
 |---|---|---|
+| 2026-12-10 | `1.10.148` (candidato) | Agrupa recordatorios pendientes de un mismo chat y línea en un solo mensaje, con plataforma/fecha en negrilla y validación individual de cada pedido. |
+| 2026-12-09 | `1.10.140` (candidato) | Recepción y visualización de adjuntos individuales en la línea Rust; archivos disponibles para el agente bajo las reglas habituales. |
+| 2026-12-07 | `1.10.136` | Excluye CapCut Pro (1 Dispositivo) de los recordatorios nuevos y omite los ya pendientes o en revisión; conserva las demás variantes de CapCut. |
 | 2026-11-11 | `1.10.96` | Stock real cada minuto con vencimientos y equivalencias, lectura por organización/producto/duración y caducidad a los 150 segundos; sin respaldo de casillas manuales ni cotizaciones cuando no se puede verificar. |
 | 2026-11-09 | `1.10.87` | Implementación aprobada de la revisión del día: pago/aceptación, Paramount+, producto individual tras combo, Spotify 10.000/30 días, confianza/disponibilidad, contexto vigente, auditoría y retomada explícita de pendientes. Códigos con selección de suscripción y bloqueo entre pestañas; avisos de sistema filtrados por origen. |
 | 2026-11-07 | `1.10.82` | Los recordatorios futuros que quedaron en revisión por suspensión se reanudan al quedar lista la misma línea original; conserva en revisión avisos vencidos, líneas manuales y envíos inciertos. |

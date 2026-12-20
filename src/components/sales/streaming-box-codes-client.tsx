@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   Check,
@@ -17,6 +18,11 @@ import { StreamingBoxCodeAutomationSettings } from "@/components/sales/streaming
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  CODE_PLATFORMS,
+  findCodePlatformForSubscription,
+  shouldAutoRequestCodeForPlatform,
+} from "@/lib/streaming-box-codes/platforms";
+import {
   currentUser,
   login,
   logout,
@@ -30,15 +36,6 @@ import {
 } from "@/lib/streaming-box-codes/api";
 
 type AuthPhase = "checking" | "signed-out" | "ready" | "forbidden";
-
-const CODE_PLATFORMS = [
-  { slug: "chat-gpt-cuenta-personal-solo-un-dispositivo", label: "ChatGPT Cuenta Personal", icon: "🤖" },
-  { slug: "spotify", label: "Spotify", icon: "🎵" },
-  { slug: "netflix", label: "Netflix", icon: "🎬" },
-  { slug: "prime", label: "Prime Video", icon: "📦" },
-  { slug: "disney", label: "Disney+", icon: "✨" },
-  { slug: "youtube-premium-totp", label: "YouTube", icon: "▶" },
-] as const;
 
 function apiMessage(error: unknown) {
   if (error instanceof StreamingBoxApiError) return error.message;
@@ -115,10 +112,7 @@ export function StreamingBoxCodesClient({
   }, [conversationId, initialSubscriptionId]);
   const needsSubscriptionChoice = subscriptions.length > 1 && !subscriptionConfirmed;
 
-  const selected = useMemo(
-    () => CODE_PLATFORMS.find((platform) => platform.slug === selectedPlatform) ?? null,
-    [selectedPlatform]
-  );
+  const selected = CODE_PLATFORMS.find((platform) => platform.slug === selectedPlatform) ?? null;
 
   const acceptSession = useCallback(async () => {
     const session = await currentUser();
@@ -193,8 +187,10 @@ export function StreamingBoxCodesClient({
     setManualCodeError("");
   }
 
-  async function handleRequest(action: StreamingBoxCodeAction = "code") {
-    if (!selected || requestInFlight.current || needsSubscriptionChoice) return;
+  async function handleRequest(action: StreamingBoxCodeAction = "code", platformSlug = selectedPlatform, requestedSubscriptionId = subscriptionId) {
+    const targetPlatform = CODE_PLATFORMS.find((platform) => platform.slug === platformSlug);
+    const autoSelectedAccount = platformSlug !== selectedPlatform || requestedSubscriptionId !== subscriptionId;
+    if (!targetPlatform || requestInFlight.current || (needsSubscriptionChoice && !autoSelectedAccount)) return;
     requestInFlight.current = true;
     setRequestBusy(true);
     onRequestBusyChange?.(true);
@@ -206,8 +202,8 @@ export function StreamingBoxCodesClient({
     setResult(null);
     setCopied(false);
     try {
-      await withStreamingBoxCodeLock(selected.slug, subscriptionId, async () => {
-      const response = await requestStreamingBoxCode(selected.slug, subscriptionId, action);
+      await withStreamingBoxCodeLock(targetPlatform.slug, requestedSubscriptionId, async () => {
+      const response = await requestStreamingBoxCode(targetPlatform.slug, requestedSubscriptionId, action);
       if (response.ok === false) {
         setRequestError(response.message || "No se pudo obtener el código.");
       } else {
@@ -219,7 +215,7 @@ export function StreamingBoxCodesClient({
             setDeliveryError("El proveedor devolvió un formato inesperado. El código no se envió al chat.");
           } else {
             setDeliveryState("sending");
-            const platformName = response.platform || selected.label;
+            const platformName = response.platform || targetPlatform.label;
             const text = `Tu código de acceso de ${platformName} es: ${code}`;
             const sent = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
               method: "POST",
@@ -383,7 +379,29 @@ export function StreamingBoxCodesClient({
             <CardContent className="space-y-5">
               {!!subscriptions.length && <label className="block space-y-1.5 text-sm font-medium">Cuentas de esta conversación
                 <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" disabled={requestBusy}
-                  value={subscriptionConfirmed ? subscriptionId : ""} onChange={(event) => { setSubscriptionId(event.target.value); setSubscriptionConfirmed(Boolean(event.target.value)); setManualCode(""); setManualCodeError(""); }}>
+                  value={subscriptionConfirmed ? subscriptionId : ""} onChange={(event) => {
+                    const id = event.target.value;
+                    const account = subscriptions.find((item) => String(item.id) === id);
+                    setSubscriptionId(id);
+                    setSubscriptionConfirmed(Boolean(id));
+                    setManualCode("");
+                    setManualCodeError("");
+                    setResult(null);
+                    setRequestError("");
+                    setDeliveryState("idle");
+                    setDeliveryError("");
+                    if (!id || !account) return;
+                    const platform = findCodePlatformForSubscription(account.platform);
+                    if (!platform) {
+                      setSelectedPlatform("");
+                      setRequestError(`No encontré una plataforma de códigos compatible con “${account.platform}”. Selecciónala manualmente.`);
+                      return;
+                    }
+                    setSelectedPlatform(platform.slug);
+                    if (shouldAutoRequestCodeForPlatform(platform.slug)) {
+                      void handleRequest("code", platform.slug, id);
+                    }
+                  }}>
                   <option value="">Elige la cuenta que requiere el código</option>
                   {subscriptions.map((item) => <option key={item.id} value={item.id}>{item.platform} · ID {item.id} · vence {item.expiresOn}</option>)}
                 </select>
@@ -417,7 +435,15 @@ export function StreamingBoxCodesClient({
                         onClick={() => { setSelectedPlatform(platform.slug); setResult(null); setRequestError(""); setManualCode(""); setManualCodeError(""); setDeliveryState("idle"); setDeliveryError(""); }}
                         className={`flex min-h-24 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border p-2.5 text-center transition-colors sm:p-3 ${active ? "border-brand-soft bg-brand-tint text-brand-text" : "border-border bg-card hover:bg-row-hover"}`}
                       >
-                        <span className="text-2xl" aria-hidden>{platform.icon}</span>
+                        <Image
+                          src={platform.logo}
+                          alt=""
+                          aria-hidden
+                          width={56}
+                          height={36}
+                          unoptimized
+                          className={`h-9 w-14 object-contain ${platform.logoClassName ?? ""}`}
+                        />
                         <span className="w-full break-words text-xs font-semibold">{platform.label}</span>
                       </button>
                     );
@@ -428,6 +454,7 @@ export function StreamingBoxCodesClient({
               {selected && (selected.slug === "netflix" ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">Tipo de solicitud</p>
+                  <p className="text-xs text-muted-foreground">Elige Inicio, Aprobar o Temporal para consultar el código.</p>
                   <div className="grid grid-cols-3 gap-2">
                     {([
                       ["code", "Inicio"],

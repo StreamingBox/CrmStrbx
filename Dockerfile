@@ -29,6 +29,9 @@ RUN pnpm build
 RUN pnpm exec esbuild scripts/migrate.mjs --bundle --platform=node \
     --format=esm --outfile=migrate.bundle.mjs \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
+RUN pnpm exec esbuild scripts/migrate-media-bucket.ts --bundle --platform=node \
+    --format=esm --outfile=migrate-media-bucket.bundle.mjs --alias:@=./src \
+    --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
 RUN pnpm exec esbuild scripts/seed/demo.ts --bundle --platform=node \
     --format=esm --outfile=seed-demo.bundle.mjs --alias:@=./src \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
@@ -42,13 +45,9 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 # en /app, que es de root: el default de la app (./.dev-media) es solo para
 # desarrollo local. No se define en la plataforma: basta montar /data.
 ENV MEDIA_DIR=/data/media
-# Chromium se instala al arrancar solo cuando WHATSAPP_TRANSPORT=web. El EC2
-# pequeño no tiene espacio suficiente para empaquetar Chromium junto a todas
-# las capas temporales del build; instalarlo en el writable layer del contenedor
-# deja la imagen compacta y mantiene el comportamiento idéntico en ejecución.
 # su-exec: el entrypoint arranca como root SOLO para dejar /data escribible y
 # baja a `vocero` antes de correr la app (idea de #40).
-RUN apk add --no-cache su-exec
+RUN apk add --no-cache su-exec ca-certificates ttf-freefont
 RUN addgroup -S vocero && adduser -S vocero -G vocero
 # El punto de montaje nace de `vocero`: un volumen nombrado nuevo hereda ese
 # dueño al montarse vacío. Los que llegan como root o un bind mount
@@ -59,6 +58,7 @@ COPY --from=builder --chown=vocero:vocero /app/.next/standalone ./
 COPY --from=builder --chown=vocero:vocero /app/.next/static ./.next/static
 COPY --from=builder --chown=vocero:vocero /app/public ./public
 COPY --from=builder --chown=vocero:vocero /app/migrate.bundle.mjs ./migrate.mjs
+COPY --from=builder --chown=vocero:vocero /app/migrate-media-bucket.bundle.mjs ./migrate-media-bucket.mjs
 COPY --from=builder --chown=vocero:vocero /app/seed-demo.bundle.mjs ./seed-demo.mjs
 COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/*.sql ./drizzle/mysql/
 COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/meta/_journal.json ./drizzle/mysql/meta/_journal.json
@@ -68,7 +68,8 @@ COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/meta/_journal.json 
 COPY vocero-entrypoint.sh /usr/local/bin/vocero-entrypoint.sh
 # sed: un checkout de Windows con autocrlf lo deja en CRLF y `sh` no lo corre.
 RUN sed -i 's/\r$//' /usr/local/bin/vocero-entrypoint.sh \
-    && chmod 755 /usr/local/bin/vocero-entrypoint.sh
+    && chmod 755 /usr/local/bin/vocero-entrypoint.sh \
+    && sh -n /usr/local/bin/vocero-entrypoint.sh
 
 # Sin `USER vocero`: el entrypoint baja a `vocero` con su-exec. Arrancado con
 # `--user`, también funciona (y avisa si /data no es escribible).

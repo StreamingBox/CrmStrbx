@@ -4,11 +4,11 @@
  * contacto). Solo tipos y textos: lo importan componentes de cliente, así que
  * aquí no entra nada de servidor. El cálculo vive en `server/bot/status.ts`.
  *
- * Desde la 036 el CRM no trae agente: contesta el cerebro conectado (Nea u
- * otro), y solo si el interruptor del Agente lo deja.
+ * Desde la 036 el CRM no trae agente: Irene contesta desde el servicio
+ * conectado, y solo si el interruptor del Agente lo deja.
  */
 
-/** Los modos de Nea tal como los reporta su `/health`. */
+/** Los modos que reporta el servicio de Irene en `/health`. */
 export const BRAIN_MODES = ["estándar", "cloud", "multiorg"] as const;
 export type BrainMode = (typeof BRAIN_MODES)[number];
 
@@ -27,7 +27,7 @@ export type BrainHealthProblem =
   /** `BRAIN_HEALTH_URL` no es una URL http(s): no se le preguntó a nadie. */
   | "config";
 
-/** La cola de Nea hacia el CRM (el «relevo» de los webhooks). */
+/** La cola de Irene hacia el CRM (el «relevo» de los webhooks). */
 export type BrainRelayDto = {
   /** Mensajes entrantes que esperan llegar al CRM. */
   pendientes: number | null;
@@ -110,12 +110,11 @@ export type BrainStatusDto = {
 };
 
 /**
- * El nombre que se puede afirmar. «Nea» solo si su `/health` habla el
- * contrato de Nea (trae `mode`); con un bot propio o una Nea vieja no se
- * inventa ninguno.
+ * El agente de esta instancia se presenta como Irene cuando el servicio
+ * conectado confirma su contrato de salud.
  */
 export function externalBrainName(status: BrainStatusDto): string | null {
-  return status.external.health?.mode ? "Nea" : null;
+  return status.dispatch.host || status.external.health?.mode ? "Irene" : null;
 }
 
 /**
@@ -141,11 +140,11 @@ function healthKnown(h: BrainHealthDto | null): h is BrainHealthDto {
   return h !== null && h.problem !== "config";
 }
 
-/** «Responde tu cerebro externo (Nea)», o sin paréntesis si no se sabe quién es. */
+/** «Responde Irene», o el nombre genérico si el servicio no confirmó identidad. */
 export function externalAnswerLabel(status: BrainStatusDto): string {
   const name = externalBrainName(status);
   return name
-    ? `Responde tu cerebro externo (${name})`
+    ? `Responde ${name}`
     : "Responde tu cerebro externo";
 }
 

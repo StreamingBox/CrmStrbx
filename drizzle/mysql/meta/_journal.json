@@ -183,6 +183,34 @@
       "when": 1795038213009,
       "tag": "0025_codigo_netflix_una_vez_por_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796852836365,
+      "tag": "0026_loving_giant_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1797031561698,
+      "tag": "0027_same_vapor",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1797040961039,
+      "tag": "0028_reliable_agent_turns",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1797084373165,
+      "tag": "0029_irene_agent_identity",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ export const CONVERSATION_LEARNING_LIMITS = {
 export type LearningMessage = {
   id: string;
   direction: "in" | "out";
-  origin: "ai" | "operator" | "manual" | "template";
+  origin: "ai" | "operator" | "manual" | "template" | "automation";
   aiGenerated: boolean;
   status: "pending" | "sent" | "delivered" | "read" | "failed";
   text: string | null;
@@ -63,7 +63,7 @@ export function buildConversationLearningSample(
   messages: readonly LearningMessage[],
 ): LearningSample | null {
   const turns: CleanTurn[] = messages
-    .filter((row) => row.text?.trim() && (row.direction === "in" || ["sent", "delivered", "read"].includes(row.status)))
+    .filter((row) => row.origin !== "automation" && row.text?.trim() && (row.direction === "in" || ["sent", "delivered", "read"].includes(row.status)))
     .toSorted((a, b) => timestamp(a) - timestamp(b) || compare(a.id, b.id))
     .slice(-CONVERSATION_LEARNING_LIMITS.messagesPerConversation)
     .map((row) => ({

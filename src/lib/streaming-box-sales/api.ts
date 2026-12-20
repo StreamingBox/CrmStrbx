@@ -83,6 +83,218 @@ export type StreamingBoxSaleResult = {
   newBalance: number | string;
 };
 
+export type StreamingBoxRenewalResult = {
+  ok: boolean;
+  renewalOrderId: number;
+  renewalOrderCode: string;
+  deducted: number | string;
+  currency: string;
+  newBalance: number | string | null;
+  newExpiry: string;
+  deliveryMessage: string;
+};
+
+export type StreamingBoxSalesOperationResult = {
+  state: "requested" | "external_charged" | "sending" | "delivery_unknown" | "message_sent" | "recorded" | "needs_review" | "failed";
+  operationId: string;
+  alreadyCompleted?: boolean;
+  message?: string;
+  orderId?: number;
+  orderCode?: string;
+  total?: number;
+  currency?: string;
+  newBalance?: number | string | null;
+  newExpiry?: string;
+  messageId?: string;
+  reminders?: Array<{ subscriptionId: number; remindOn: string; expiresOn: string }>;
+  deliveryMessage?: string;
+  items?: Array<{
+    subscriptionId: number;
+    accountId: number;
+    platformPriceId: number;
+    purchasedPlatformId: number;
+    purchasedPlatformName: string;
+    deliveredPlatformId: number;
+    deliveredPlatformName: string;
+    usedFallback: boolean;
+    durationDays: number;
+  }>;
+};
+
+async function crmRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    const headers = new Headers(options.headers);
+    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    response = await fetch(path, { ...options, headers, credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new StreamingBoxApiError("No se pudo conectar con el CRM para consultar Streaming Box.");
+  }
+  const data = await response.json().catch(() => ({})) as {
+    error?: { message?: unknown };
+    message?: unknown;
+  };
+  if (!response.ok && response.status !== 202) {
+    const message = typeof data.error?.message === "string" ? data.error.message
+      : typeof data.message === "string" ? data.message : `El CRM respondió ${response.status}.`;
+    throw new StreamingBoxApiError(message, response.status);
+  }
+  return data as T;
+}
+
+export async function currentSalesOperator() {
+  return crmRequest<StreamingBoxSession>("/api/streaming-box-sales/session");
+}
+
+export async function searchSalesUsers(query: string) {
+  const params = new URLSearchParams({ q: query });
+  const page = await crmRequest<Page<StreamingBoxUser>>(`/api/streaming-box-sales/users?${params}`);
+  return page.items;
+}
+
+export async function getSalesPlatforms() {
+  const catalog = await crmRequest<{ platforms: Record<string, unknown>[] }>("/api/streaming-box-sales/catalog");
+  return catalog.platforms.map((platform) => ({
+    id: Number(platform.id),
+    name: String(platform.name || ""),
+    is_active: platform.is_active as StreamingBoxPlatform["is_active"],
+    status: typeof platform.status === "string" ? platform.status : undefined,
+  } satisfies StreamingBoxPlatform));
+}
+
+export async function getSalesCatalog() {
+  const catalog = await crmRequest<{ platforms: Record<string, unknown>[]; prices: Record<string, unknown>[] }>("/api/streaming-box-sales/catalog");
+  return {
+    platforms: catalog.platforms.map((platform) => ({
+      id: Number(platform.id),
+      name: String(platform.name || ""),
+      is_active: platform.is_active as StreamingBoxPlatform["is_active"],
+      status: typeof platform.status === "string" ? platform.status : undefined,
+    } satisfies StreamingBoxPlatform)),
+    prices: catalog.prices.map((price) => ({
+      id: Number(price.id),
+      platform_id: Number(price.platform_id),
+      platform_name: String(price.platform_name || ""),
+      duration_id: Number(price.duration_id),
+      duration_name: String(price.duration_name || ""),
+      days: Number(price.days),
+      price: price.price as number | string,
+      currency: String(price.currency || "COP"),
+      is_active: price.is_active as StreamingBoxPrice["is_active"],
+    } satisfies StreamingBoxPrice)),
+  };
+}
+
+export async function getSalesBootstrap() {
+  const data = await crmRequest<{
+    user: StreamingBoxSession["user"];
+    platforms: Record<string, unknown>[];
+    prices: Record<string, unknown>[];
+  }>("/api/streaming-box-sales/bootstrap");
+  return {
+    user: data.user,
+    platforms: data.platforms.map((platform) => ({
+      id: Number(platform.id),
+      name: String(platform.name || ""),
+      is_active: platform.is_active as StreamingBoxPlatform["is_active"],
+      status: typeof platform.status === "string" ? platform.status : undefined,
+    } satisfies StreamingBoxPlatform)),
+    prices: data.prices.map((price) => ({
+      id: Number(price.id),
+      platform_id: Number(price.platform_id),
+      platform_name: String(price.platform_name || ""),
+      duration_id: Number(price.duration_id),
+      duration_name: String(price.duration_name || ""),
+      days: Number(price.days),
+      price: price.price as number | string,
+      currency: String(price.currency || "COP"),
+      is_active: price.is_active as StreamingBoxPrice["is_active"],
+    } satisfies StreamingBoxPrice)),
+  };
+}
+
+export async function getSalesPrices() {
+  const catalog = await crmRequest<{ prices: Record<string, unknown>[] }>("/api/streaming-box-sales/catalog");
+  return catalog.prices.map((price) => ({
+    id: Number(price.id),
+    platform_id: Number(price.platform_id),
+    platform_name: String(price.platform_name || ""),
+    duration_id: Number(price.duration_id),
+    duration_name: String(price.duration_name || ""),
+    days: Number(price.days),
+    price: price.price as number | string,
+    currency: String(price.currency || "COP"),
+    is_active: price.is_active as StreamingBoxPrice["is_active"],
+  } satisfies StreamingBoxPrice));
+}
+
+export async function getSalesInventory(platformId: number, pageNumber = 1) {
+  const params = new URLSearchParams({ platformId: String(platformId), page: String(pageNumber) });
+  const page = await crmRequest<Page<Record<string, unknown>>>(`/api/streaming-box-sales/inventory?${params}`);
+  return {
+    total: Number(page.total),
+    page: Number(page.page),
+    totalPages: Number(page.totalPages),
+    items: page.items.map((item) => ({
+      id: Number(item.id),
+      platform_id: Number(item.platform_id),
+      platform_name: String(item.platform_name || ""),
+      status: String(item.status || ""),
+      sale_priority: apiBoolean(item.sale_priority),
+      used_fallback: apiBoolean(item.used_fallback),
+      maskedEmail: typeof item.maskedEmail === "string" ? item.maskedEmail : null,
+    } satisfies StreamingBoxInventoryAccount)),
+  };
+}
+
+export async function getSalesInventoryCount(platformId: number) {
+  return (await getSalesInventory(platformId, 1)).total;
+}
+
+export async function getSalesInventoryCounts(platformIds: number[]) {
+  const data = await crmRequest<{ counts: Record<string, number | null> }>("/api/streaming-box-sales/inventory-counts", {
+    method: "POST",
+    body: JSON.stringify({ platformIds }),
+  });
+  return Object.fromEntries(Object.entries(data.counts).map(([id, count]) => {
+    const numericId = Number(id);
+    return [numericId, typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null];
+  })) as Record<number, number | null>;
+}
+
+export async function sellAccountsThroughCrm(input: {
+  items: StreamingBoxSaleSelection[];
+  userId: number | string;
+  idempotencyKey: string;
+  conversationId?: string;
+}) {
+  const path = input.conversationId
+    ? `/api/conversations/${encodeURIComponent(input.conversationId)}/streaming-box-sales/operations`
+    : "/api/streaming-box-sales/operations";
+  return crmRequest<StreamingBoxSalesOperationResult>(path, {
+    method: "POST",
+    headers: { "Idempotency-Key": input.idempotencyKey },
+    body: JSON.stringify({ type: "sale", userId: Number(input.userId), items: input.items }),
+  });
+}
+
+export async function renewThroughCrm(input: {
+  conversationId: string;
+  subscriptionId: number;
+  idempotencyKey: string;
+}) {
+  return crmRequest<StreamingBoxSalesOperationResult>(
+    `/api/conversations/${encodeURIComponent(input.conversationId)}/streaming-box-sales/operations`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": input.idempotencyKey },
+      body: JSON.stringify({ type: "renewal", subscriptionId: input.subscriptionId }),
+    }
+  );
+}
+
 function apiBoolean(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return value === 1;
@@ -336,6 +548,15 @@ export function sellInventoryAccounts(
       method: "POST",
       body: JSON.stringify({ userId, items }),
     },
+    false
+  );
+}
+
+/** Renueva el pedido existente en Streaming Box; no asigna ni consume inventario nuevo. */
+export function renewOrder(subscriptionId: number) {
+  return apiRequest<StreamingBoxRenewalResult>(
+    `/admin/orders/${subscriptionId}/renew`,
+    { method: "POST", body: JSON.stringify({ deductWallet: true }) },
     false
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Check,
@@ -10,21 +11,17 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
-  LogOut,
   Search,
   ShieldCheck,
   ShoppingCart,
   UserRound,
 } from "lucide-react";
 import {
-  currentUser,
-  getAvailableInventory,
-  getPlatforms,
-  getPrices,
-  login,
-  logout,
-  searchUsers,
-  sellInventoryAccounts,
+  currentSalesOperator,
+  getSalesCatalog,
+  getSalesInventory,
+  searchSalesUsers,
+  sellAccountsThroughCrm,
   StreamingBoxApiError,
   inventoryUsesFallback,
   type StreamingBoxInventoryAccount,
@@ -33,14 +30,17 @@ import {
   type StreamingBoxSaleResult,
   type StreamingBoxUser,
 } from "@/lib/streaming-box-sales/api";
+import {
+  getStreamingBoxIdempotencyKey,
+  markStreamingBoxOperationComplete,
+  markStreamingBoxOperationFailed,
+} from "@/lib/streaming-box-sales/idempotency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 type AuthPhase = "checking" | "signed-out" | "ready" | "forbidden";
 type SaleCartLine = { platform: StreamingBoxPlatform; price: StreamingBoxPrice; account: StreamingBoxInventoryAccount };
-type SaleRecordPayload = { orderId: number; orderCode: string; total: number; currency: string };
-
 function isActive(value: unknown, status?: string) {
   if (value !== undefined) {
     return value === true || value === 1 || value === "1" || value === "active";
@@ -70,10 +70,6 @@ function apiMessage(error: unknown) {
 export function StreamingBoxSalesClient() {
   const [authPhase, setAuthPhase] = useState<AuthPhase>("checking");
   const [accountEmail, setAccountEmail] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [logoutBusy, setLogoutBusy] = useState(false);
   const [connectionError, setConnectionError] = useState("");
 
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -102,9 +98,6 @@ export function StreamingBoxSalesClient() {
   const [saleOutcomeUnknown, setSaleOutcomeUnknown] = useState(false);
   const [saleError, setSaleError] = useState("");
   const [saleResult, setSaleResult] = useState<StreamingBoxSaleResult | null>(null);
-  const [saleRecordPayload, setSaleRecordPayload] = useState<SaleRecordPayload | null>(null);
-  const [saleRecordError, setSaleRecordError] = useState("");
-  const [saleRecordBusy, setSaleRecordBusy] = useState(false);
   const [deliveryVisible, setDeliveryVisible] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -112,9 +105,9 @@ export function StreamingBoxSalesClient() {
     setCatalogLoading(true);
     setCatalogError("");
     try {
-      const [platformRows, priceRows] = await Promise.all([getPlatforms(), getPrices()]);
-      setPlatforms(platformRows.filter((platform) => isActive(platform.is_active, platform.status)));
-      setPrices(priceRows.filter((price) => isActive(price.is_active)));
+      const catalog = await getSalesCatalog();
+      setPlatforms(catalog.platforms.filter((platform) => isActive(platform.is_active, platform.status)));
+      setPrices(catalog.prices.filter((price) => isActive(price.is_active)));
     } catch (error) {
       setCatalogError(apiMessage(error));
     } finally {
@@ -122,22 +115,9 @@ export function StreamingBoxSalesClient() {
     }
   }, []);
 
-  const acceptSession = useCallback(async () => {
-    const result = await currentUser();
-    if (result.user.role !== "admin") {
-      await logout().catch(() => undefined);
-      setAuthPhase("forbidden");
-      setAccountEmail("");
-      return;
-    }
-    setAccountEmail(result.user.email);
-    setAuthPhase("ready");
-    await loadCatalog();
-  }, [loadCatalog]);
-
   useEffect(() => {
     let active = true;
-    void currentUser()
+    void currentSalesOperator()
       .then((result) => {
         if (!active) return;
         if (result.user.role !== "admin") {
@@ -182,46 +162,6 @@ export function StreamingBoxSalesClient() {
   const selectedAccount = inventory.find((item) => String(item.id) === selectedAccountId) ?? null;
   const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price.price), 0), [cart]);
 
-  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!email.trim() || !password) return;
-    const submittedPassword = password;
-    setPassword("");
-    setLoginBusy(true);
-    setConnectionError("");
-    try {
-      await login(email.trim(), submittedPassword);
-      await acceptSession();
-    } catch (error) {
-      setConnectionError(apiMessage(error));
-      setAuthPhase("signed-out");
-    } finally {
-      setLoginBusy(false);
-    }
-  }
-
-  async function handleLogout() {
-    setLogoutBusy(true);
-    setConnectionError("");
-    try {
-      await logout();
-    } catch (error) {
-      setConnectionError(`No se confirmó el cierre de sesión: ${apiMessage(error)}`);
-    } finally {
-      setAuthPhase("signed-out");
-      setAccountEmail("");
-      setUsers([]);
-      setSelectedUser(null);
-      setInventory([]);
-      setSelectedAccountId("");
-      setCart([]);
-      setSaleResult(null);
-      setSaleOutcomeUnknown(false);
-      setDeliveryVisible(false);
-      setLogoutBusy(false);
-    }
-  }
-
   async function handleUserSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = userQuery.trim();
@@ -234,7 +174,7 @@ export function StreamingBoxSalesClient() {
     setUsersError("");
     setUsers([]);
     try {
-      setUsers(await searchUsers(query));
+      setUsers(await searchSalesUsers(query));
     } catch (error) {
       setUsersError(apiMessage(error));
     } finally {
@@ -250,7 +190,7 @@ export function StreamingBoxSalesClient() {
     setInventory([]);
     setSelectedAccountId("");
     try {
-      const result = await getAvailableInventory(platformId, page);
+      const result = await getSalesInventory(platformId, page);
       setInventory(result.items);
       setInventoryTotal(result.total);
       setInventoryPage(result.page);
@@ -262,70 +202,59 @@ export function StreamingBoxSalesClient() {
     }
   }
 
-  async function confirmSale() {
-    if (!selectedUser || cart.length === 0 || saleBusy || saleOutcomeUnknown) return;
+  async function confirmSale(resume = false) {
+    if (!selectedUser || cart.length === 0 || saleBusy || (saleOutcomeUnknown && !resume)) return;
     setSaleBusy(true);
     setSaleError("");
     setSaleResult(null);
-    setSaleRecordPayload(null);
-    setSaleRecordError("");
     setDeliveryVisible(false);
     setCopied(false);
+    const request = {
+      userId: Number(selectedUser.id),
+      items: cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
+    };
+    const idempotencyKey = getStreamingBoxIdempotencyKey("sales-page", request);
     try {
-      const result = await sellInventoryAccounts(
-        cart.map(({ account, price }) => ({ accountId: account.id, platformPriceId: price.id })),
-        selectedUser.id
-      );
-      setSaleResult(result);
-      if (Number.isSafeInteger(result.orderId) && result.orderId > 0 && result.orderCode?.trim()) {
-        const apiTotal = Number(result.total);
-        const total = Number.isFinite(apiTotal) && apiTotal > 0
-          ? apiTotal
-          : cart.reduce((sum, item) => sum + Number(item.price.price), 0);
-        const payload = {
-          orderId: result.orderId,
-          orderCode: result.orderCode.trim(),
-          total,
-          currency: (result.currency || cart[0]?.price.currency || selectedUser.currency || "COP").toUpperCase(),
-        };
-        setSaleRecordPayload(payload);
-        await saveSaleRecord(payload);
-      } else {
-        setSaleRecordError("Streaming Box confirmó la venta, pero no devolvió un número de pedido válido para incluirla en Resultados.");
+      const result = await sellAccountsThroughCrm({
+        ...request,
+        idempotencyKey,
+      });
+      if (result.state !== "recorded" || !result.orderId || !result.orderCode) {
+        const uncertain = result.state !== "failed";
+        if (!uncertain) markStreamingBoxOperationFailed("sales-page", request, idempotencyKey);
+        setSaleOutcomeUnknown(uncertain);
+        setSaleError(result.message || (uncertain
+          ? "La operación sigue en proceso. Puedes continuar con la misma operación sin volver a cobrar."
+          : "Streaming Box rechazó la venta; no se registró el cobro."));
+        setConfirmOpen(false);
+        return;
       }
+      markStreamingBoxOperationComplete("sales-page", request, idempotencyKey);
+      const normalized: StreamingBoxSaleResult = {
+        ok: true,
+        orderId: result.orderId,
+        orderCode: result.orderCode,
+        total: result.total,
+        currency: result.currency,
+        items: result.items,
+        deliveryMessage: result.deliveryMessage ?? "",
+        newBalance: result.newBalance ?? "—",
+      };
+      setSaleResult(normalized);
+      setSaleOutcomeUnknown(false);
       setSelectedAccountId("");
       setCart([]);
       setConfirmOpen(false);
     } catch (error) {
       const status = error instanceof StreamingBoxApiError ? error.status : null;
-      const uncertain = status === null || (status >= 500 && status <= 599);
+      const uncertain = status === null || (status >= 500 && status <= 599) || status === 202 || status === 409;
       setSaleOutcomeUnknown(uncertain);
       setSaleError(
-        `${apiMessage(error)} ${uncertain ? "El resultado podría ser ambiguo: revisa Pedidos en Streaming Box antes de intentar otra vez." : "La venta no se reintentó automáticamente."}`
+        `${apiMessage(error)} ${uncertain ? "Continúa con la misma operación para consultar el resultado; no inicies otra venta." : "La venta no se reintentó automáticamente."}`
       );
       setConfirmOpen(false);
     } finally {
       setSaleBusy(false);
-    }
-  }
-
-  async function saveSaleRecord(payload: SaleRecordPayload) {
-    setSaleRecordBusy(true);
-    setSaleRecordError("");
-    try {
-      const response = await fetch("/api/streaming-box-sales/records", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-        setSaleRecordError(body?.error?.message ?? "La venta se confirmó, pero no quedó guardada en Resultados. Reintenta el registro sin volver a vender.");
-      }
-    } catch {
-      setSaleRecordError("La venta se confirmó, pero se perdió la conexión al guardar el resultado. Reintenta el registro sin volver a vender.");
-    } finally {
-      setSaleRecordBusy(false);
     }
   }
 
@@ -378,8 +307,7 @@ export function StreamingBoxSalesClient() {
             <div>
               <h1 className="font-semibold">Se requiere una cuenta administradora</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                La sesión de Streaming Box debe tener rol admin para consultar inventario y vender.
-                Cierra la sesión externa en la API e inicia con una cuenta administradora.
+                La cuenta administradora de Streaming Box guardada en Ajustes debe estar autorizada para ventas.
               </p>
               <Button className="mt-4" variant="outline" onClick={() => setAuthPhase("signed-out")}>
                 Volver al inicio de sesión
@@ -401,12 +329,12 @@ export function StreamingBoxSalesClient() {
             </span>
             <div>
               <h1 className="text-xl font-bold">Ventas de Streaming Box</h1>
-              <p className="text-sm text-muted-foreground">Conecta una cuenta administradora para continuar.</p>
+              <p className="text-sm text-muted-foreground">Usa la cuenta administradora configurada en el CRM.</p>
             </div>
           </div>
           <Card>
             <CardHeader>
-              <CardTitle>Iniciar sesión en Streaming Box</CardTitle>
+              <CardTitle>Conexión segura requerida</CardTitle>
             </CardHeader>
             <CardContent>
               {connectionError && (
@@ -415,36 +343,15 @@ export function StreamingBoxSalesClient() {
                   <span>{connectionError}</span>
                 </div>
               )}
-              <form className="space-y-4" onSubmit={handleLogin}>
-                <label className="block space-y-1.5 text-sm font-medium">
-                  Correo de Streaming Box
-                  <Input
-                    type="email"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    required
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm font-medium">
-                  Contraseña
-                  <Input
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                  />
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  La contraseña solo se usa para iniciar sesión y se borra del formulario. La API conserva
-                  la sesión en cookies seguras HttpOnly del navegador.
-                </p>
-                <Button type="submit" disabled={loginBusy}>
-                  {loginBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
-                  {loginBusy ? "Conectando…" : "Conectar cuenta"}
-                </Button>
-              </form>
+              <p className="text-sm text-muted-foreground">
+                La contraseña de Streaming Box nunca se pide ni se guarda en este navegador. Configúrala en el CRM y vuelve a cargar esta pantalla.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => window.location.reload()}>Volver a intentar</Button>
+                <Link href="/settings" className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
+                  Abrir ajustes
+                </Link>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -465,13 +372,7 @@ export function StreamingBoxSalesClient() {
               <p className="text-sm text-muted-foreground">Busca al cliente, elige plan e inventario y confirma el cobro.</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="max-w-[240px] truncate text-muted-foreground">{accountEmail}</span>
-            <Button variant="outline" size="sm" onClick={() => void handleLogout()} disabled={logoutBusy || saleOutcomeUnknown}>
-              {logoutBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <LogOut className="h-4 w-4" aria-hidden />}
-              Salir
-            </Button>
-          </div>
+          <span className="max-w-[240px] truncate text-sm text-muted-foreground">Conectado · {accountEmail}</span>
         </header>
 
         <div className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
@@ -517,8 +418,8 @@ export function StreamingBoxSalesClient() {
                         setSelectedUser(user);
                         setSelectedPriceId("");
                         setSaleResult(null);
-      setSaleRecordPayload(null);
-      setSaleRecordError("");
+                        setDeliveryVisible(false);
+                        setCopied(false);
                       }}
                       disabled={saleOutcomeUnknown}
                       aria-pressed={selectedUser?.id === user.id}
@@ -669,14 +570,11 @@ export function StreamingBoxSalesClient() {
         {saleOutcomeUnknown && (
           <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">
             <p className="font-semibold">No repitas esta venta todavía.</p>
-            <p className="mt-1">Revisa el pedido en Streaming Box. La API pudo haber confirmado la operación antes de perderse la respuesta.</p>
+            <p className="mt-1">Puedes continuar con la misma clave. El backend consulta la operación anterior y no crea un segundo cobro.</p>
             <a href="https://strbx.com.co/admin/orders" target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">Revisar Pedidos</a>
-            <Button type="button" variant="outline" size="sm" className="mt-3 block" onClick={() => {
-              if (window.confirm("Continúa solo si revisaste Pedidos y confirmaste que esta venta no se registró. ¿Confirmas que no existe el pedido?")) {
-                setSaleOutcomeUnknown(false);
-                setSaleError("");
-              }
-            }}>Confirmé que el pedido no se creó</Button>
+            <Button type="button" variant="outline" size="sm" className="mt-3 block" disabled={saleBusy} onClick={() => void confirmSale(true)}>
+              {saleBusy ? "Consultando…" : "Continuar la misma operación"}
+            </Button>
           </div>
         )}
 
@@ -687,16 +585,6 @@ export function StreamingBoxSalesClient() {
             </CardHeader>
             <CardContent>
               <p className="text-sm">La API confirmó la venta. Nuevo saldo reportado: {money(saleResult.newBalance, selectedUser?.currency || "COP")}.</p>
-              {saleRecordError && (
-                <div role="alert" className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                  <p>{saleRecordError}</p>
-                  {saleRecordPayload && (
-                    <Button className="mt-2" size="sm" variant="outline" disabled={saleRecordBusy} onClick={() => void saveSaleRecord(saleRecordPayload)}>
-                      {saleRecordBusy ? "Guardando…" : "Reintentar registro"}
-                    </Button>
-                  )}
-                </div>
-              )}
               {saleResult.items?.filter((item) => item.usedFallback).map((item) => (
                 <p key={item.subscriptionId} className="mt-2 text-sm text-amber-700">Equivalencia entregada para {item.purchasedPlatformName}: {item.deliveredPlatformName}.</p>
               ))}

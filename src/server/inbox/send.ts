@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { scoped } from "@/lib/db/tenant";
 import { newId } from "@/lib/db/ids";
 import { isAnimatedWebp } from "@/lib/stickers";
 import { graphRequest, MetaApiError, normalizeRecipient } from "@/lib/meta/client";
@@ -62,6 +63,8 @@ import {
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
+import { citaParaRust } from "@/server/whatsapp-rust/identidad";
+import { lineaWhatsappRustConfigurada, sendWhatsappRustMedia, sendWhatsappRustStructured, sendWhatsappRustText, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
 import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
 import { whatsappWebIndividualRecipient } from "@/lib/whatsapp-web-recipient";
 import { canSendOnManualWhatsappLine, isWhatsappWebManualOnly, WHATSAPP_MANUAL_ONLY_MESSAGE } from "@/server/whatsapp-web/suspension";
@@ -109,6 +112,8 @@ type SendTarget = {
   recipient: string;
   /** Número QR que recibió el hilo; solo existe para WhatsApp Web. */
   whatsappWebAccountId?: string;
+  /** 094: transporte dedicado por sesión, independiente del modo global. */
+  whatsappConnector?: "web" | "rust";
   /** 014: presente solo en conversaciones de Instagram. */
   instagram?: InstagramCredentials;
   /** 017: presente solo en conversaciones de Messenger. */
@@ -315,6 +320,51 @@ async function prepareSend(
   // El nucleo no decide la politica: la consulta. WhatsApp exige plantilla
   // fuera de ventana; Instagram etiqueta y sigue; otro canal podria no tener
   // ventana en absoluto.
+  // 094: la línea piloto se resuelve por la cuenta ligada al hilo, aunque el
+  // transporte global de la instancia use Meta o Chromium para otras líneas.
+  let linkedWhatsappAccount: Pick<typeof schema.whatsappWebAccount.$inferSelect, "id" | "phone" | "connector"> | null = null;
+  if (row.conversation.channel === "whatsapp" && row.conversation.whatsappWebAccountId) {
+    const [account] = await db
+      .select({ id: schema.whatsappWebAccount.id, phone: schema.whatsappWebAccount.phone, connector: schema.whatsappWebAccount.connector })
+      .from(schema.whatsappWebAccount)
+      .where(scoped(
+        schema.whatsappWebAccount.organizationId,
+        organizationId,
+        eq(schema.whatsappWebAccount.id, row.conversation.whatsappWebAccountId)
+      ))
+      .limit(1);
+    if (!account) {
+      throw new SendError("not_connected", "La línea WhatsApp de esta conversación ya no está disponible");
+    }
+    linkedWhatsappAccount = account;
+    if (account.connector === "rust") {
+      if (!whatsappRustEnabled() || (account.id !== "waweb_rust_pilot" && !lineaWhatsappRustConfigurada(account.id, account.phone))) {
+        throw new SendError("not_connected", "La línea sin Chromium está desactivada en el servidor");
+      }
+      const recipient = row.contact.isGroup
+        ? whatsappWebGroupRecipient(true, row.contact.waIdentity)
+        : whatsappWebIndividualRecipient(row.contact);
+      if (!recipient || (row.contact.isGroup && account.id === "waweb_rust_pilot")) {
+        throw new SendError("meta_error", "Este chat no tiene un destino compatible con la línea.");
+      }
+      if (isWhatsappWebManualOnly(account.id, account.phone) && !canSendOnManualWhatsappLine({
+        automated: aiGenerated,
+        isGroup: row.contact.isGroup,
+        lastInboundAt: row.conversation.lastInboundAt,
+      })) {
+        throw new SendError("message_limit", WHATSAPP_MANUAL_ONLY_MESSAGE);
+      }
+      return {
+        conversation: row.conversation,
+        credentials: null,
+        destinatario: { to: recipient },
+        recipient,
+        whatsappWebAccountId: account.id,
+        whatsappConnector: "rust",
+      };
+    }
+  }
+
   const caps = capabilitiesFor(row.conversation.channel);
   if (
     !usesWhatsappWeb() &&
@@ -345,18 +395,10 @@ async function prepareSend(
     let whatsappWebAccountId: string | null = row.conversation.whatsappWebAccountId;
     let whatsappWebAccountPhone: string | null = null;
     if (whatsappWebAccountId) {
-      const [account] = await db
-        .select({ id: schema.whatsappWebAccount.id, phone: schema.whatsappWebAccount.phone })
-        .from(schema.whatsappWebAccount)
-        .where(and(
-          eq(schema.whatsappWebAccount.id, whatsappWebAccountId),
-          eq(schema.whatsappWebAccount.organizationId, organizationId)
-        ))
-        .limit(1);
-      if (!account) {
+      if (!linkedWhatsappAccount) {
         throw new SendError("not_connected", "La línea WhatsApp de esta conversación ya no está disponible");
       }
-      whatsappWebAccountPhone = account.phone;
+      whatsappWebAccountPhone = linkedWhatsappAccount.phone;
     } else {
       // Los chats iniciados desde Contactos heredan la única sesión lista. Si
       // hay varias, no se elige una al azar: primero debe ligarse el hilo.
@@ -452,8 +494,10 @@ async function persistOutbound(input: {
   status: "pending" | "sent" | "failed";
   error?: string | null;
   aiGenerated?: boolean;
-  origin: "ai" | "operator" | "template";
+  origin: "ai" | "operator" | "template" | "automation";
   mediaAssetId?: string | null;
+  saleOperationId?: string | null;
+  dispatchId?: string | null;
   media?: typeof schema.mediaAsset.$inferSelect | null;
   replyTo?: {
     messageId: string;
@@ -465,10 +509,9 @@ async function persistOutbound(input: {
 }): Promise<string> {
   const db = getDb();
   if (input.origin === "operator" && input.type !== "text" && input.status !== "failed") await takeHumanControl(input.organizationId, input.conversationId);
-  const messageId = newId("message");
-  await db
-    .insert(schema.message)
-    .values({
+  let messageId = newId("message");
+  try {
+    await db.insert(schema.message).values({
       id: messageId,
       organizationId: input.organizationId,
       conversationId: input.conversationId,
@@ -481,18 +524,48 @@ async function persistOutbound(input: {
       aiGenerated: input.aiGenerated ?? false,
       origin: input.origin,
       mediaAssetId: input.mediaAssetId ?? null,
+      saleOperationId: input.saleOperationId ?? null,
+      dispatchId: input.dispatchId ?? null,
       replyToMessageId: input.replyTo?.messageId ?? null,
       replyToWaMessageId: input.replyTo?.waMessageId ?? null,
       replyToText: input.replyTo?.text ?? null,
       replyToSenderName: input.replyTo?.senderName ?? null,
       replyToType: input.replyTo?.type ?? null,
     });
+  } catch (error) {
+    const cause = (error as { cause?: { code?: string; errno?: number }; code?: string; errno?: number });
+    const duplicate = cause.code === "ER_DUP_ENTRY" || cause.errno === 1062 || cause.cause?.code === "ER_DUP_ENTRY" || cause.cause?.errno === 1062;
+    if (!duplicate || !input.waMessageId?.startsWith("web:")) throw error;
+  }
   const inserted = await db
     .select()
     .from(schema.message)
     .where(eq(schema.message.id, messageId))
     .limit(1);
-  const message = inserted[0]!;
+  let message = inserted[0];
+  if (!message && input.waMessageId?.startsWith("web:")) {
+    // Un eco del dispositivo puede llegar antes de que termine el envío del CRM.
+    const [eco] = await db.select().from(schema.message).where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.conversationId, input.conversationId),
+      eq(schema.message.waMessageId, input.waMessageId)
+    )).limit(1);
+    if (eco?.direction === "out") {
+      messageId = eco.id;
+      await db.update(schema.message).set({
+        type: input.type, text: input.text, status: input.status, origin: input.origin,
+        aiGenerated: input.aiGenerated ?? false, mediaAssetId: input.mediaAssetId ?? null,
+        saleOperationId: input.saleOperationId ?? null, dispatchId: input.dispatchId ?? null,
+        replyToMessageId: input.replyTo?.messageId ?? null,
+        replyToWaMessageId: input.replyTo?.waMessageId ?? null,
+        replyToText: input.replyTo?.text ?? null,
+        replyToSenderName: input.replyTo?.senderName ?? null,
+        replyToType: input.replyTo?.type ?? null,
+      }).where(and(eq(schema.message.id, eco.id), eq(schema.message.organizationId, input.organizationId)));
+      [message] = await db.select().from(schema.message).where(eq(schema.message.id, eco.id)).limit(1);
+    }
+  }
+  if (!message) throw new SendError("whatsapp_web_error", "No se pudo registrar el mensaje enviado.");
 
   await db
     .update(schema.conversation)
@@ -520,17 +593,36 @@ export async function sendText(input: {
   automated?: boolean;
   replyToMessageId?: string;
   /** Automatizaciones de texto guardado, sin generación de IA. */
-  origin?: "template";
+  origin?: "template" | "automation";
   expectedWhatsappWebAccountId?: string;
   /** Permiso interno exclusivo del aviso de ausencia para la activación vigente. */
   awayActivationId?: string;
   contextToken?: string;
+  /** Revalida una guía de Netflix ya consumida justo antes de enviar el código. */
+  netflixGuideDelivery?: () => Promise<boolean>;
   actorId?: string;
+  /** Operación de venta: evita crear dos salientes correlacionados. */
+  saleOperationId?: string;
+  /** Respuesta atribuible al despacho que la produjo. */
+  dispatchId?: string;
 }): Promise<SendResult> {
+  if (input.saleOperationId) {
+    const [existing] = await getDb()
+      .select({ id: schema.message.id })
+      .from(schema.message)
+      .where(and(
+        eq(schema.message.organizationId, input.organizationId),
+        eq(schema.message.conversationId, input.conversationId),
+        eq(schema.message.saleOperationId, input.saleOperationId),
+        eq(schema.message.direction, "out")
+      ))
+      .limit(1);
+    if (existing) return { messageId: existing.id };
+  }
   const target = await prepareSend(
     input.conversationId,
     input.organizationId,
-    !!(input.aiGenerated || input.automated || input.origin === "template")
+    !!(input.aiGenerated || input.automated || input.origin === "template" || input.awayActivationId || input.netflixGuideDelivery)
   );
   const { credentials } = target;
   const canal = target.conversation.channel;
@@ -540,6 +632,9 @@ export async function sendText(input: {
 
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
+    if (target.whatsappWebAccountId === "waweb_rust_pilot") {
+      throw new SendError("reply_unavailable", "Las respuestas citadas no están disponibles en el piloto.");
+    }
     if (
       !usesWhatsappWeb() ||
       target.conversation.channel !== "whatsapp" ||
@@ -609,8 +704,10 @@ export async function sendText(input: {
     }
   }
   if (input.aiGenerated && !input.awayActivationId) {
-    const state = await automationState(input.organizationId, input.conversationId);
-    if (state?.reason || (input.contextToken && input.contextToken !== await automationToken(input.organizationId, input.conversationId))) {
+    const allowed = input.netflixGuideDelivery
+      ? Boolean(input.contextToken) && await input.netflixGuideDelivery()
+      : !(await automationState(input.organizationId, input.conversationId))?.reason;
+    if (!allowed || (input.contextToken && input.contextToken !== await automationToken(input.organizationId, input.conversationId))) {
       await auditAutomation(input.organizationId, "stale_turn", input.conversationId);
       throw new SendError("message_limit", "El turno cambió o un humano tomó el control; se descartó la respuesta anterior.");
     }
@@ -622,6 +719,13 @@ export async function sendText(input: {
         ? await callMessengerSend(target, text)
         : target.tiktok
           ? await callTiktokSend(target, text)
+      : target.whatsappConnector === "rust"
+        ? await sendWhatsappRustText({
+            accountId: target.whatsappWebAccountId!,
+            recipient: target.recipient,
+            text,
+            ...(replyTo ? { quote: citaParaRust(replyTo.waMessageId, replyTo.text) ?? undefined } : {}),
+          })
       : usesWhatsappWeb()
             ? replyTo
               ? await sendWhatsappWebReply({
@@ -639,7 +743,7 @@ export async function sendText(input: {
               text: { body: text },
             });
   } catch (error) {
-    if (usesWhatsappWeb() && error instanceof Error) {
+    if ((usesWhatsappWeb() || target.whatsappConnector === "rust") && error instanceof Error) {
       throw new SendError("whatsapp_web_error", error.message);
     }
     throw error;
@@ -653,14 +757,16 @@ export async function sendText(input: {
     text,
     // WhatsApp Web ya esperó el resultado remoto; canales con acuse de entrega
     // permanecen pendientes hasta recibir su webhook.
-    status: usesWhatsappWeb() && target.conversation.channel === "whatsapp"
+    status: (usesWhatsappWeb() || target.whatsappConnector === "rust") && target.conversation.channel === "whatsapp"
       ? "sent"
       : capabilitiesFor(target.conversation.channel).deliveryReceipts
         ? "pending"
         : "sent",
     aiGenerated: input.aiGenerated,
-    origin: input.origin ?? (input.aiGenerated ? "ai" : "operator"),
+    origin: input.origin ?? (input.aiGenerated ? "ai" : input.automated ? "automation" : "operator"),
     replyTo,
+    saleOperationId: input.saleOperationId,
+    dispatchId: input.dispatchId,
   });
 
   return { messageId };
@@ -690,6 +796,9 @@ export async function sendMediaMessage(input: {
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
+  if (target.whatsappConnector === "rust" && (input.sendAsSticker || input.file.data.byteLength > 16 * 1024 * 1024)) {
+    throw new SendError("meta_error", "Esta línea admite archivos de hasta 16 MB; los stickers aún no están disponibles");
+  }
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
     if (
@@ -773,7 +882,13 @@ export async function sendMediaMessage(input: {
 
   try {
     let waMessageId: string;
-    if (usesWhatsappWeb()) {
+    if (target.whatsappConnector === "rust") {
+      waMessageId = await sendWhatsappRustMedia({
+        accountId: target.whatsappWebAccountId!, recipient: target.recipient,
+        kind, mimeType: input.file.mimeType, fileName: input.file.fileName,
+        caption: input.caption, dataBase64: input.file.data.toString("base64"),
+      });
+    } else if (usesWhatsappWeb()) {
       waMessageId = await sendWhatsappWebMedia({
         accountId: target.whatsappWebAccountId!,
         recipient: target.recipient,
@@ -877,6 +992,9 @@ export async function sendStructured(
     input.conversationId,
     input.organizationId
   );
+  if (target.whatsappConnector === "rust" && target.whatsappWebAccountId === "waweb_rust_pilot") {
+    throw new SendError("meta_error", "La línea piloto no admite mensajes estructurados.");
+  }
   // Ubicaciones y contactos son mensajes de WhatsApp: en los demás canales no
   // hay credenciales de WhatsApp que usar y Graph los rechazaría.
   if (!target.credentials && !usesWhatsappWeb()) {
@@ -921,7 +1039,14 @@ export async function sendStructured(
         };
 
   let waMessageId: string;
-  if (usesWhatsappWeb()) {
+  if (target.whatsappConnector === "rust") {
+    const structured = input.kind === "location"
+      ? { kind: "location" as const, ...input.location }
+      : { kind: "contact" as const, ...savedContacts![0]! };
+    waMessageId = await sendWhatsappRustStructured({
+      accountId: target.whatsappWebAccountId!, recipient: target.recipient, structured,
+    });
+  } else if (usesWhatsappWeb()) {
     if (input.kind === "contacts") {
       const contact = savedContacts![0]!;
       try {
@@ -979,7 +1104,7 @@ export async function sendStructured(
     waMessageId,
     type: input.kind,
     text: null,
-    status: "pending",
+    status: target.whatsappConnector === "rust" ? "sent" : "pending",
     origin: "operator",
     mediaAssetId: asset.id,
     media: asset,

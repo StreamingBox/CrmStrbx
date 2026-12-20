@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
+import { tzOffsetMinutes } from "@/lib/time/slots";
 
 /**
  * 019 — Piezas de SQL que comparten los cuatro bloques de Resultados.
@@ -46,7 +47,17 @@ export function localDateExpr(
   byMonth: boolean
 ): SQL<string> {
   const format = byMonth ? "%Y-%m" : "%Y-%m-%d";
-  return sql<string>`date_format(convert_tz(${column}, '+00:00', ${timezone}), ${format})`;
+  const offset = mysqlOffsetForTimezone(timezone);
+  // Named zones need MariaDB timezone tables; numeric offsets still work when
+  // the managed database does not ship those tables.
+  return sql<string>`date_format(coalesce(convert_tz(${column}, '+00:00', ${timezone}), convert_tz(${column}, '+00:00', ${offset})), ${format})`;
+}
+
+export function mysqlOffsetForTimezone(timezone: string, at = new Date()): string {
+  const offsetMinutes = Math.round(tzOffsetMinutes(at, timezone));
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  const absolute = Math.abs(offsetMinutes);
+  return `${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;
 }
 
 /**

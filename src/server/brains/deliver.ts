@@ -47,6 +47,7 @@ function columnasDelMensaje() {
     fileName: schema.mediaAsset.fileName,
     payload: schema.mediaAsset.payload,
     assetId: schema.mediaAsset.id,
+    fetchStatus: schema.mediaAsset.fetchStatus,
   };
 }
 
@@ -61,6 +62,7 @@ function paraEvento(m: {
   fileName: string | null;
   payload: unknown;
   assetId: string | null;
+  fetchStatus: "available" | "pending" | "failed" | null;
 }): MensajeParaEvento {
   return {
     id: m.id,
@@ -74,6 +76,8 @@ function paraEvento(m: {
           caption: m.caption,
           fileName: m.fileName,
           payload: m.payload,
+          assetId: m.assetId,
+          fetchStatus: m.fetchStatus ?? undefined,
         }
       : null,
   };
@@ -246,6 +250,7 @@ export async function construirEvento(
   return armarEvento({
     dispatchId: fila.id,
     replay: fila.replay,
+    watchdogRetry: fila.watchdogRootId !== fila.id && fila.watchdogRetryCount > 0,
     organization: org,
     conversation: {
       id: conv.id,

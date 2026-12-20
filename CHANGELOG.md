@@ -1,5 +1,349 @@
 # Cambios de Strbx CRM
 
+## 1.11.21 — Corrección de saludo de Irene y migración sin Chromium
+
+- Restaura el saludo inicial y la pregunta de plataforma que ya define el árbol, sin duplicarla cuando está configurada en el saludo.
+- Impide respuestas informativas sin contexto comercial aprobado y mantiene el escalado interno en esos casos.
+- Actualiza Irene a `2.0.2-strbx-commercial.28`; conserva el trabajo de migración Rust y retirada de Chromium de `1.11.20`.
+
+## 1.11.20 — Retirada segura de Chromium
+
+- Permite apagar el runtime WhatsApp Web después de la migración, sin cambiar el transporte global ni las líneas Rust.
+- La imagen de la aplicación deja de instalar Chromium.
+- Añade una prueba de que las cuentas Rust no intentan reanudar las sesiones antiguas al arrancar.
+
+## 1.11.19 — Recuperación de adjuntos históricos
+
+- Limita a un intento la recuperación masiva de adjuntos y conserva los reintentos normales bajo demanda.
+
+## 1.11.18 — Memoria de la recuperación histórica
+
+- Acota las descargas de adjuntos durante la importación para proteger el proceso del CRM.
+
+- Permite reintentar adjuntos históricos pendientes de las líneas autorizadas.
+
+## 1.11.17 — Lotes de recuperación histórica
+
+- Procesa chats y mensajes históricos con concurrencia limitada y conserva el avance por chat.
+
+## 1.11.16 — Recuperación histórica con menos consultas
+
+- Prioriza los chats individuales y reutiliza la identidad del chat durante la importación.
+- Limita las lecturas simultáneas y evita volver a encolar todos los adjuntos antiguos.
+
+## 1.11.15 — Lectura incremental de historiales grandes
+
+- Recupera el historial por páginas pequeñas y permite reabrir una sesión anterior autorizada en modo de solo lectura.
+- Evita cerrar el navegador histórico por una demora de la comprobación de conexión.
+
+## 1.11.14 — Recuperación reanudable del historial QR
+
+- Guarda el avance por chat y reintenta lecturas fallidas sin repetir las completadas.
+- La recuperación histórica puede continuar mientras las líneas nuevas atienden los mensajes.
+
+## 1.11.13 — Lectura paralela del historial QR
+
+- La migración consulta hasta cuatro chats por sesión y evita repetir lecturas completas al ampliar el historial.
+- Una sesión sin chats cargados queda pendiente de reintento.
+
+## 1.11.12 — Migración de sesiones QR sin Chromium
+
+- Las líneas autorizadas conservan sus conversaciones y envían desde su identidad original.
+- Se incorpora una sincronización histórica previa al cambio y se preservan las sesiones anteriores para recuperación.
+- Se admiten grupos, mensajes del teléfono, archivos, citas y mensajes estructurados en el conector migrado.
+
+
+## 1.11.11 — Conservación y deduplicación de adjuntos
+
+- Los adjuntos con ID único se publican de forma inmutable para permitir deduplicación física segura.
+- Herramientas de deduplicación y migración verificada a almacenamiento S3 compatible. La migración requiere configurar un bucket.
+
+
+## 1.11.10 — Recuperación de ventas del chat
+
+- El perfil permite verificar con Streaming Box y recuperar entregas individuales sin registro, sin realizar cobros ni enviar mensajes.
+- Las cuentas muestran sus identificadores y el perfil cuando consta en la entrega. Las recuperaciones no disparan recordatorios vencidos.
+
+
+## 1.11.9 — Recepción de la línea sin Chromium
+
+- El piloto conserva los identificadores LID de WhatsApp y resuelve el teléfono cuando está disponible.
+- El estado conectado comprueba que la sesión esté lista. El conector registra resultados de recepción sin guardar contenido ni números en los logs.
+- Sin cambios de base de datos ni de otras líneas.
+
+## 1.11.8 — Cierre seguro si falta el árbol de Irene
+
+- Si el perfil comercial no tiene el bloque del árbol de decisiones, Irene ya no recurre al modelo abierto: guarda silencio y deja el chat para atención humana.
+- Endurecimiento adicional de `1.11.7`; sin migración. Actualiza Irene a `2.0.2-strbx-commercial.27` y recrea `app` y `agent`.
+
+## 1.11.7 — Respuestas comerciales ceñidas al árbol
+
+- Irene ya no inventa ejemplos de plataformas ni preguntas fuera del árbol; las aclaraciones neutrales salen únicamente de las ramas del CRM y usan opciones mencionadas por el cliente.
+- Una consulta ambigua como «de fútbol» no provoca que sugiera Disney con ESPN. Sin una regla o dato aprobado, el chat queda en silencio y pasa a atención humana.
+- El agente y la API del CRM bloquean anuncios indirectos como «lo dejo anotado para que el dueño lo revise contigo» antes de enviarlos.
+- No agrega preguntas ni presentaciones a un saludo configurado, y no inventa uno si falta.
+- Actualiza Irene a `2.0.2-strbx-commercial.26`. Sin migración de base de datos; recrea `app` y `agent`.
+
+## 1.11.6 — Reactivación segura tras un nuevo mensaje
+
+- Si la IA quedó pausada por una respuesta manual, o por el modo manual anterior sin handoff, el siguiente mensaje nuevo del cliente vuelve a activar el chat y se despacha a Irene.
+- Una pausa explícita posterior, soporte, handoffs del agente, contactos excluidos, grupos, líneas pausadas y No disponible conservan su prioridad.
+- No se reproduce el historial: se entrega únicamente el nuevo mensaje entrante.
+- Sin migración; recrea solo `app`. Irene no cambia de versión.
+
+## 1.11.5 — Confirmación de disponibilidad de Spotify
+
+- Cuando preguntan si hay cuentas de Spotify/Spoty, Irene abre la respuesta con «Sí.» y conserva únicamente la respuesta rápida aprobada.
+- La confirmación requiere stock vigente, tarifa y plantilla; si falta cualquiera, guarda silencio y escala.
+- Spotify conserva su plan aprobado de un mes; Irene no agrega precios ni ofertas de varios meses.
+- Actualiza Irene a `2.0.2-strbx-commercial.25`. Sin migración de base de datos; recrea `app` y `agent`.
+
+## 1.11.4 — Stock visible al consultar plataformas
+
+- Restaura el conteo de inventario junto a cada plataforma del selector de ventas.
+- Consulta los conteos en segundo plano con una sola sesión de Streaming Box y concurrencia limitada; el modal sigue abriendo sin esperar el inventario completo.
+- Al seleccionar una plataforma, vuelve a validar su stock en tiempo real antes de elegir la cuenta y vender.
+- Sin migración de base de datos; recrea solo `app`.
+
+## 1.11.3 — Escalado silencioso ante dudas de garantía
+
+- Si el cliente cuestiona una garantía en una conversación de venta, Irene deja el chat en silencio y lo escala internamente; ya no permite que el modelo confirme garantías por inferencia.
+- Si el modelo intenta retractarse o decir que un precio, garantía o condición comercial no está confirmado, el agente y la API del CRM retienen ese texto, pausan la IA y generan atención humana sin informar al cliente del escalado.
+- Los pasos de compra no se envían después de una retractación comercial; el dueño retoma el chat.
+- Actualiza Irene a `2.0.2-strbx-commercial.24`. No requiere migración de base de datos.
+
+## 1.11.2 — Consulta de ventas más rápida y Disney con ESPN
+
+- El modal de venta carga la sesión y el catálogo en una sola sesión autenticada de Streaming Box; deja de abrir y cerrar una sesión por plataforma antes de mostrar la pantalla.
+- El stock se consulta cuando eliges una plataforma. El modal ya no espera el inventario de todas las plataformas para abrir.
+- «Disney con ESPN» usa el mismo producto Disney, tarifa y respuesta rápida activos en el CRM; no se interpreta como combo ni como otra plataforma. Disney sin ESPN conserva su regla de escalado.
+- El inventario se vuelve a validar en Streaming Box al consultar la plataforma y antes de confirmar la venta.
+
+## 1.11.1 — Irene y escalado silencioso
+
+- El agente se presenta como Irene en el CRM y en su perfil; el proveedor/modelo de lenguaje sigue siendo el configurado en Ajustes → IA.
+- Reemplaza la instrucción heredada de handoff para que sea una acción interna y silenciosa. No anuncia al cliente que lo atenderá el dueño o el equipo.
+- Bloquea en el agente y en el CRM promesas de escalado y atajos internos como `/proceso`; pausa la respuesta y deja el chat para atención humana.
+- Migra los perfiles predeterminados `Asistente` y `Nea` a `Irene`. Migración aditiva `0029_irene_agent_identity`.
+
+## 1.11.0 — Respuestas del agente más confiables
+
+- Revisa los turnos aceptados por el agente: espera 10 minutos, reintenta hasta dos veces sin duplicar el mensaje y pasa el chat a atención humana si sigue sin respuesta. Los reintentos automáticos usan una marca distinta a la reactivación manual.
+- La bandeja muestra el motivo del escalado en un aviso breve que se desvanece a los 20 segundos; también queda indicado en el perfil del chat.
+- El contexto del agente incluye mensajes recientes enviados manualmente por el equipo, y los recordatorios automáticos dejan de contarse como evidencia de respuesta humana.
+- Ajusta la ventana de agrupación: hasta 8 segundos para saludos, mensajes cortos, anuncios y adjuntos; conserva el valor configurado normal para mensajes completos.
+- Correlaciona respuestas de texto y códigos Netflix con el turno para evitar reintentos duplicados.
+- Incluye las ventas/renovaciones idempotentes de 1.10.149. Migración aditiva `0028_reliable_agent_turns`; requiere primero la API de Streaming Box `1.1.5` con `069_admin_operation_idempotency`. Mantiene la base Nea `2.0.2`, con adaptación Strbx `.21`.
+
+## 1.10.149 — Ventas y renovaciones reanudables
+
+- Mueve las operaciones de Streaming Box al backend del CRM y agrega claves idempotentes también en la API para no repetir cobros ante timeouts.
+- Conserva cifrado el texto de entrega mientras se completa la operación, lo elimina al registrarla y correlaciona el mensaje de WhatsApp para no duplicarlo.
+- Registra venta, recordatorios y estado final juntos; las renovaciones siguen ligadas a la suscripción del cliente.
+- Migración aditiva `0027_same_vapor`; requiere desplegar primero la API compatible con la migración `069_admin_operation_idempotency`.
+
+## 1.10.148 — Recordatorios agrupados por conversación
+
+- Agrupa en un solo mensaje los recordatorios pendientes y vigentes del mismo chat, también los que ya estaban programados antes de esta versión.
+- Verifica cada pedido con Streaming Box; omite los no disponibles y deja el grupo en revisión si alguna consulta no se puede confirmar.
+- Resalta plataformas y vencimientos con negrilla de WhatsApp. Sin migración; recrear solo `app`.
+
+## 1.10.147 — Renovar la suscripción correcta
+
+- El endpoint de Streaming Box recibe el ID de suscripción, no el ID del pedido de compra.
+- El perfil mantiene ambos identificadores separados para renovar la suscripción del cliente y actualizar su seguimiento de compra.
+- Sin migración; recrear solo `app`.
+
+## 1.10.146 — Renovar la cuenta que ya usa el cliente
+
+- El botón Renovar consulta la renovación del pedido existente en Streaming Box, sin seleccionar ni consumir inventario nuevo.
+- Tras la confirmación de la API, envía al chat el `deliveryMessage` completo devuelto por Streaming Box.
+- Actualiza el seguimiento del CRM con la nueva fecha de vencimiento confirmada por la API, conservando la cuenta y la suscripción del cliente.
+- Sin migración; recrear solo `app`.
+
+## 1.10.145 — Fecha actualizada al renovar
+
+- Cuando Streaming Box confirma una renovación conservando el ID de suscripción, el CRM actualiza el vencimiento de Códigos y reinicia el recordatorio para la nueva vigencia.
+- Un reintento del mismo pedido conserva su estado; la renovación solo se acepta en la misma conversación y línea de WhatsApp.
+- Sin migración; recrear solo `app`.
+
+## 1.10.144 — Inicio y resultados resumidos
+
+- La entrada del CRM muestra un resumen con ventas confirmadas, renovaciones observadas, conversaciones y escalados; cada indicador abre su detalle.
+- Resultados separa Resumen, Ventas, Renovaciones, Anuncios y Agente en pestañas con el mismo filtro de periodo.
+- Conserva los tokens y la paleta actual. Sin migración; recrear solo `app`.
+
+## 1.10.143 — Reacciones visibles al volver al chat
+
+- Al abrir una conversación se consultan en lote las reacciones de los mensajes cargados y se vuelven a mostrar desde WhatsApp Web.
+- La lectura consulta directamente la colección de reacciones de WhatsApp y no depende del indicador `hasReaction` que puede quedar desactualizado en un objeto de mensaje.
+- Sin migración; recrear solo `app` y conservar las sesiones WhatsApp Web.
+
+## 1.10.142 — Paleta azul cálida
+
+- Sustituye las superficies verdes por una paleta azul pizarra suave en los temas claro y oscuro.
+- Suaviza el azul principal y las burbujas de chat para reducir el brillo sin perder contraste ni los colores semánticos de estado. El azul predeterminado anterior adopta el tono nuevo.
+- Sin migración; recrear solo `app`.
+
+## 1.10.141 — Colores y lectura de la bandeja
+
+- Renueva los tonos claros y oscuros con superficies cálidas y verdes suaves; mantiene el acento configurable y el contraste de estados y navegación.
+- La bandeja reduce separadores y muestra burbujas y adjuntos más cómodos; el campo de respuesta y los filtros usan superficies más suaves.
+- Los audios incluyen un control accesible para alternar 1×, 1,5× y 2× sin interrumpir su reproducción.
+
+## 1.10.140 — Archivos entrantes en la línea Rust
+
+- La línea sin Chromium recibe imágenes, audios, videos, documentos y stickers individuales de hasta 16 MiB y los muestra en la Bandeja; permite enviar imágenes, audios, videos y documentos de ese tamaño.
+- Los archivos disponibles se comparten con el agente mediante el acceso protegido del CRM y siguen las reglas existentes. Si un archivo supera el límite, se muestra el motivo y se deja pendiente.
+- El CRM espera la confirmación del servicio de envío durante el tiempo que este concede a WhatsApp, evitando cortar la consulta a los cinco segundos.
+- Requiere actualizar el CRM y el servicio Rust, conservando la sesión cifrada. Las citas, los grupos y los stickers salientes siguen pendientes.
+
+## 1.10.139 — Recuperar chats sin revertir pausas
+
+- La reactivación de chats antiguos de la línea Rust distingue las pausas por conversación de los cambios globales del agente.
+- Conserva una pausa individual explícita como último control, el handoff, la pausa del contacto y cambios concurrentes.
+
+## 1.10.138 — Automatizaciones en la línea sin Chromium
+
+- Los mensajes individuales de texto de +57 324 776 0836 pasan por el flujo normal: IA, saludo, ausencia, códigos y automatizaciones configuradas.
+- Se respetan la pausa del contacto/chat, la atención humana y las reglas comerciales existentes. Los chats apagados únicamente por el modo manual anterior se rehabilitan al recibir el próximo mensaje; las pausas explícitas se conservan.
+- Los recordatorios futuros que fallaron por la restricción anterior pueden reintentarse cuando la sesión Rust está conectada y el pedido sigue activo según la API.
+- Grupos y adjuntos continúan fuera del piloto. Sin migración; recrear solo `app`, conservando el contenedor y la sesión Rust.
+
+## 1.10.137 — Conectar la nueva línea sin Chromium
+
+- Configuración → WhatsApp muestra un panel separado para vincular +57 324 776 0836 con el piloto WhatsApp-Rust.
+- Los textos entrantes aparecen en la Bandeja y las respuestas manuales salen por la misma línea. La cuenta queda bloqueada para IA y automatizaciones, incluidos saludos, códigos y recordatorios.
+- Chromium no inicia, administra ni elimina la cuenta Rust. Se conserva una sesión cifrada SQLCipher en un volumen separado.
+- Migración aditiva: añade el conector de transporte a las cuentas WhatsApp existentes con valor predeterminado `web`.
+- La función se habilita explícitamente en el servidor con el perfil Compose `whatsapp-rust`; el QR real se vincula desde Configuración → WhatsApp.
+
+## 1.10.136 — Excluir CapCut Pro de recordatorios
+
+- No se generan ni envían recordatorios automáticos para **CapCut Pro - (1 Dispositivo)**. Los recordatorios pendientes o en revisión de ese plan se omiten antes del siguiente envío.
+- Otras variantes de CapCut conservan su comportamiento.
+- Sin migración; recrear solo `app`.
+
+## 1.10.134 — Cerrar ambigüedades del agente
+
+- Los pedidos ambiguos de número/cuenta y las frases de pago negadas pasan a revisión humana sin enviar datos ni caer en una respuesta comercial.
+- Las dudas sobre datos personales de una cuenta existente se escalan; las preguntas generales de producto siguen al modelo con el conocimiento aprobado.
+- Se compactaron las instrucciones comerciales para respetar el límite del editor sin quitar las reglas de privacidad ni las condiciones de escalado.
+- Sin migración; recrear `app` y `agent`.
+
+## 1.10.133 — Mejor comprensión del agente y recordatorios
+
+- El agente responde preguntas informativas con datos expresos de la guía aprobada, comprende mejor variaciones naturales y aclara opciones ambiguas sin cotizar por suposición.
+- Los escalados automáticos dejan un aviso visible con causa general, botón para abrir el chat y sonido distinto que respeta el control de sonido de la Bandeja.
+- La IA puede leer contenido no sensible de imágenes; comprobantes, accesos, soporte de cuentas y datos comerciales sin confirmar siguen en revisión humana y sin aviso al cliente.
+- No genera recordatorios para ChatGPT Cuenta Personal - Sin garantía, YouTube Music, YouTube Premium ni las suscripciones excluidas por ID.
+- Sin migración de base de datos; requiere recrear `app` y `agent`.
+
+## 1.10.132 — Validar pedido antes de enviar recordatorios
+
+- Antes de enviar, consulta la API administrativa de Streaming Box y exige que coincidan pedido/suscripción y estado activo.
+- Omite los recordatorios de pedidos ausentes, vencidos, cancelados o pendientes; si la API no confirma el estado, quedan para revisión y no se envían.
+- Resultados muestra el total omitido por pedido no disponible en el periodo programado. Sin migración; recrear solo `app`.
+- Soporte desde el chat identifica las cuentas activas vinculadas: completa el ID si hay una, permite elegir si hay varias y conserva la entrada manual si no puede identificarlas.
+
+## 1.10.131 — Mostrar solo cuentas activas en Códigos
+
+- El selector de cuentas de la conversación excluye suscripciones vencidas; considera activa una cuenta que vence hoy o después, según la fecha de Bogotá.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.127 — Excluir suscripciones de recordatorios
+
+- Las suscripciones 8420, 8491, 8439, 8486, 8376, 8386 y 8427 no generan ni envían recordatorios.
+- Los recordatorios pendientes o en revisión de esos IDs se omiten; las ventas permanecen en el historial del cliente.
+- Sin migración; recrear solo `app`.
+
+## 1.10.126 — Renovar la plataforma exacta
+
+- Al renovar, prioriza el nombre exacto de la plataforma comprada; ya no confunde Netflix con variantes como Netflix Miembro Extra.
+- Si hay duplicados con el mismo nombre exacto, conserva la selección manual para evitar renovar un producto equivocado.
+- Sin migración; recrear solo `app`.
+
+## 1.10.125 — Entrega tras confirmar pedido de renovación
+
+- El CRM solo continúa si Streaming Box confirma la operación con `ok: true`.
+- Después de esa confirmación envía al chat el mensaje de entrega devuelto por la API, aunque falle el registro interno; el registro se puede reintentar sin duplicar el mensaje.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.124 — Renovar desde el perfil del cliente
+
+- Cada cuenta del historial tiene una acción **Renovar** que abre el flujo de venta con la plataforma y duración anteriores, consultando precios y stock vigentes.
+- La acción usa el flujo de venta y registro ya existente; muestra que crea un pedido nuevo y no modifica la suscripción anterior. No cobra hasta la confirmación del operador.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.122 — Desplazamiento del historial de Aprendizaje
+
+- El panel de Aprendizaje ocupa la altura disponible del CRM para poder bajar por todas las fechas del historial.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.121 — Pendientes por tiempo de espera
+
+- Dentro de cada prioridad, muestra primero las conversaciones que llevan más tiempo esperando respuesta.
+- Incluye el ajuste responsive de Aprendizaje de 1.10.120. Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.120 — Responsive en Aprendizaje
+
+- Las secciones de Aprendizaje se ajustan a móviles y pantallas estrechas; textos largos y evidencia ya no fuerzan desbordamiento horizontal y las acciones se acomodan al ancho disponible.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.119 — Pendientes en orden descendente
+
+- Pendientes de atención ordena los chats por el último mensaje recibido, del más reciente al más antiguo, dentro de cada prioridad.
+- Se elimina el cálculo de fecha del mensaje pendiente más antiguo que ya no se usa para ordenar.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.118 — Perfil del cliente en la Bandeja
+
+- El panel lateral agrupa ventas/cuentas, citas y recordatorios activos en secciones desplegables cargadas al abrir el perfil.
+- Propietarios y administradores pueden desactivar desde el perfil recordatorios pendientes o en revisión; un aviso en envío no se puede cancelar.
+- No expone credenciales de las cuentas. Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.117 — Producto correcto en recordatorios de equivalencias
+
+- Los recordatorios muestran el producto que se vendió, aunque se haya entregado una cuenta equivalente de otra duración.
+- La fecha de vencimiento conserva los días del plan cobrado.
+- Sin migración de base de datos.
+
+## 1.10.116 — Limpieza de dependencias
+
+- Retira `@dnd-kit/sortable`, que no se utilizaba; el kanban conserva `@dnd-kit/core`.
+- Incluye Chromium en la imagen final para que WhatsApp Web no lo descargue en cada arranque.
+- Sin cambios de comportamiento ni migración de base de datos.
+
+## 1.10.115 — Medición de recordatorios y texto renovado
+
+- Resultados muestra avisos enviados, respuestas en 7 días y renovaciones asociadas en 30 días, con tasas por plataforma y plazos recientes en seguimiento.
+- El recordatorio usa el nombre de la plataforma realmente entregada, incluso cuando se aplicó una equivalencia por falta de stock, además de un saludo más cálido con emojis.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.114 — Personalización y exportación de conversaciones
+
+- La Bandeja permite elegir entre seis temas de color y guardar un fondo personalizado por conversación en el navegador actual.
+- Se puede exportar todo el historial de un chat como TXT; los adjuntos se identifican por tipo y nombre, sin incrustar sus archivos.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
+## 1.10.113 — Código temporal desde la guía existente
+
+- Ya no se envía una guía simplificada aparte. Al mandar desde el CRM los pasos completos de Netflix que usa el negocio, el código queda autorizado por 30 minutos en ese chat.
+- Si el cliente responde **CÓDIGO**, la automatización consulta la acción Netflix **Temporal**. La guía se consume una vez y se conserva el límite automático de 30 días por pedido.
+- Solo cambia la app; sin migración ni cambios al agente.
+
+## 1.10.112 — Seguimiento de códigos, renovaciones y notificaciones
+
+- Administración puede enviar una guía que autoriza al CRM a buscar un solo código temporal de Netflix en el mismo chat durante 30 minutos.
+- Pendientes distingue renovaciones, soporte, pausas y cotizaciones detenidas por stock sin confirmar. Las renovaciones muestran los datos del pedido anterior cuando se identifica uno.
+- El botón de notificaciones de la bandeja activa o silencia el sonido, detiene el tono actual y recuerda la preferencia en ese navegador.
+- Requiere actualizar `app` y `agent`. Sin migración.
+
+## 1.10.111 — Fecha correcta en pendientes de atención
+
+- La hora y el tiempo de espera de cada pendiente corresponden al mensaje mostrado; la cola sigue priorizando la solicitud sin respuesta más antigua.
+- Sin migración ni cambios al agente; recrear solo `app`.
+
 ## 1.10.110 — Navegación entre imágenes del chat
 
 - La vista ampliada permite pasar por las imágenes disponibles del chat con flechas laterales o las teclas izquierda/derecha; muestra la posición actual y desactiva la flecha al llegar a un extremo.

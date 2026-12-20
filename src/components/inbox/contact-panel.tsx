@@ -38,6 +38,7 @@ import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { ConversationTags } from "./conversation-tags";
 import { AutomationStatus } from "./automation-status";
+import { CustomerProfile, type CustomerRenewalTarget } from "./customer-profile";
 
 const HANDOFF_LABELS: Record<string, string> = {
   cliente: "El cliente pidió un humano",
@@ -45,7 +46,9 @@ const HANDOFF_LABELS: Record<string, string> = {
   error: "Error del proveedor de IA",
   ventana: "Ventana de 24h cerrada",
   manual_reply: "Respondiste desde el teléfono — IA en pausa",
-  soporte: "Pasaste esta conversación a soporte — IA en pausa",
+  soporte: "Soporte de cuenta · IA en pausa",
+  renovacion: "Solicitud de renovación · IA en pausa",
+  sin_respuesta: "El agente no respondió tras los reintentos",
 };
 
 export function ContactPanel({
@@ -54,6 +57,7 @@ export function ContactPanel({
   onPatchConversation,
   onDeleteConversation,
   onTagsChanged,
+  onRenew,
   onClose,
 }: {
   conversation: ConversationDto;
@@ -67,6 +71,7 @@ export function ContactPanel({
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
   onTagsChanged: () => void;
+  onRenew?: (target: CustomerRenewalTarget) => void;
   onClose: () => void;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -98,7 +103,9 @@ export function ContactPanel({
         const status = result.reactivation?.status ?? "no_pending";
         const count = result.reactivation?.pendingMessages ?? 0;
         const feedback: Record<ConversationReactivationDto["status"], string> = {
-          queued: `Turno pendiente enviado al agente para que responda con el contexto de esta conversación (${count} mensaje${count === 1 ? "" : "s"}).`,
+          queued: count === 1
+            ? "Se envió 1 mensaje al agente para evaluarlo con el contexto del chat. Esto confirma la evaluación, no que ya se haya respondido al cliente."
+            : `Se enviaron ${count} mensajes al agente para evaluarlos con el contexto del chat. Esto confirma la evaluación, no que ya se haya respondido al cliente.`,
           no_pending: "Control devuelto a la IA. No había mensajes pendientes; responderá al próximo.",
           agent_disabled: "La IA de este chat quedó activa, pero el interruptor global del agente está apagado.",
           brain_unavailable: "La IA de este chat quedó activa, pero el agente no está configurado o disponible.",
@@ -398,6 +405,10 @@ export function ContactPanel({
             </div>
           )}
         </section>
+
+        {!conversation.contact.isGroup && (
+          <CustomerProfile contactId={contactId} refreshKey={refreshKey} onRenew={onRenew} />
+        )}
 
         <ConversationTags
           conversationId={conversation.id}

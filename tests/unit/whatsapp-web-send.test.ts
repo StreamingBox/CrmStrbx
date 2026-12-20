@@ -69,7 +69,7 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     sendMessage.mockResolvedValue({ id: { fromMe: true, remote: "27947973005491@lid", id: "LID1" } });
     await expect(sendWhatsappWebText("strbx-crm", "27947973005491@lid", "Pago"))
       .resolves.toBe("web:strbx-crm:true_27947973005491@lid_LID1");
-    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("27947973005491@lid", "Pago", { waitUntilMsgSent: false });
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("27947973005491@lid", "Pago", { waitUntilMsgSent: true });
     expect(getChats).not.toHaveBeenCalled();
   });
   it("devuelve una llave completa y compartida con el echo", async () => {
@@ -79,7 +79,7 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     expect(await sendWhatsappWebText("strbx-crm", "573152485340", "Hola"))
       .toBe("web:strbx-crm:true_27947973005491@lid_OUT1");
     expect(sendMessage).toHaveBeenCalledWith("27947973005491@lid", "Hola", {
-      waitUntilMsgSent: false,
+      waitUntilMsgSent: true,
     });
     expect(evaluate).toHaveBeenCalledOnce();
     expect(sendMessage).toHaveBeenCalledOnce();
@@ -146,7 +146,7 @@ describe("envío QR sin duplicados ni falsos errores", () => {
     await sendWhatsappWebText("strbx-crm", groupId, "Hola grupo");
 
     expect(sendMessage).toHaveBeenCalledWith(groupId, "Hola grupo", {
-      waitUntilMsgSent: false,
+      waitUntilMsgSent: true,
     });
   });
 
@@ -178,6 +178,10 @@ describe("envío QR sin duplicados ni falsos errores", () => {
   });
 
   it("consulta las reacciones sin exponer los remitentes", async () => {
+    evaluate.mockResolvedValueOnce(undefined).mockResolvedValueOnce([{
+      id: "true_chat_MESSAGE1",
+      reactions: [{ aggregateEmoji: "👍", senders: [{}, {}], hasReactionByMe: true }],
+    }]);
     await expect(getWhatsappWebMessageReactions({
       organizationId: "org_test",
       accountId: "strbx-crm",
@@ -186,8 +190,8 @@ describe("envío QR sin duplicados ni falsos errores", () => {
       { emoji: "👍", count: 2, hasReactionByMe: true },
     ]);
 
-    expect(getMessageById).toHaveBeenCalledWith("true_chat_MESSAGE1");
-    expect(evaluate).toHaveBeenCalledOnce();
+    expect(getReactions).not.toHaveBeenCalled();
+    expect(evaluate).toHaveBeenCalledTimes(2);
   });
 
   it("envía una reacción al mensaje de la sesión correcta", async () => {
@@ -211,7 +215,9 @@ describe("envío QR sin duplicados ni falsos errores", () => {
       text: "Te respondo sobre eso",
     })).resolves.toBe("web:strbx-crm:true_27947973005491@lid_REPLY1");
 
-    expect(reply).toHaveBeenCalledWith("Te respondo sobre eso", "27947973005491@lid");
+    expect(reply).toHaveBeenCalledWith("Te respondo sobre eso", "27947973005491@lid", {
+      waitUntilMsgSent: true,
+    });
     expect(evaluate).toHaveBeenCalledOnce();
   });
 
@@ -270,7 +276,10 @@ describe("envío QR sin duplicados ni falsos errores", () => {
   });
 
   it("trata una lista de reacciones ausente como vacía", async () => {
-    getReactions.mockResolvedValueOnce(undefined);
+    evaluate.mockResolvedValueOnce(undefined).mockResolvedValueOnce([{
+      id: "true_chat_MESSAGE1",
+      reactions: undefined,
+    }]);
     await expect(getWhatsappWebMessageReactions({
       organizationId: "org_test",
       accountId: "strbx-crm",

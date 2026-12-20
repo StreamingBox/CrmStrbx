@@ -75,6 +75,23 @@ describe("el evento de despacho — la forma es contrato", () => {
     expect(JSON.stringify(evento())).toBe(CUERPO);
   });
 
+  it("marca reintentos sin respuesta sin alterar la marca de reactivación manual", () => {
+    const reintento = armarEvento({
+      ...datosMinimos(),
+      watchdogRetry: true,
+      messages: [{
+        id: "msg_reintento",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "text",
+        text: "hola",
+        media: null,
+      }],
+    });
+    expect(reintento).toMatchObject({ watchdogRetry: true });
+    expect(reintento).not.toHaveProperty("replay");
+    expect(evento()).not.toHaveProperty("watchdogRetry");
+  });
+
   it("y se firma exactamente así", () => {
     expect(firmarCuerpo(CUERPO, SECRETO)).toBe(FIRMA);
     expect(firmarCuerpo(JSON.stringify(evento()), SECRETO)).toBe(FIRMA);
@@ -95,6 +112,52 @@ describe("el evento de despacho — la forma es contrato", () => {
     });
     expect(Object.keys(e.messages[0]!)).toEqual(["id", "at", "type", "text", "mediaId"]);
     expect(e.messages[0]!.mediaId).toBeNull();
+  });
+
+  it("el piloto Rust puede entregar una imagen guardada en el CRM al agente", () => {
+    const e = armarEvento({
+      ...datosMinimos(),
+      messages: [{
+        id: "msg_rust_image",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "image",
+        text: null,
+        media: {
+          waMediaId: null,
+          assetId: "ma_imagen_guardada",
+          fetchStatus: "available",
+          mimeType: "image/jpeg",
+          caption: "Este es el error",
+        },
+      }],
+    });
+    expect(e.messages[0]).toMatchObject({
+      type: "image",
+      mediaId: "ma_imagen_guardada",
+      mimeType: "image/jpeg",
+      caption: "Este es el error",
+    });
+  });
+
+  it("un asset pendiente o fallido no se anuncia al agente como descargable", () => {
+    const e = armarEvento({
+      ...datosMinimos(),
+      messages: [{
+        id: "msg_rust_image_pending",
+        createdAt: new Date("2026-10-08T05:10:03.000Z"),
+        type: "image",
+        text: null,
+        media: {
+          waMediaId: null,
+          assetId: "ma_imagen_pendiente",
+          fetchStatus: "failed",
+          mimeType: "image/jpeg",
+          caption: null,
+        },
+      }],
+    });
+    expect(e.messages[0]!.mediaId).toBeNull();
+    expect("mimeType" in e.messages[0]!).toBe(false);
   });
 
   it("una conversación sin entrantes viaja con la ventana cerrada y sin vencimiento", () => {

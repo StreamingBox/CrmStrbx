@@ -170,6 +170,8 @@ export const whatsappWebAccount = mysqlTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     label: text("label").notNull(),
     phone: text("phone"),
+    /** Transporte por sesión. `web` conserva el comportamiento Chromium existente. */
+    connector: text("connector", { enum: ["web", "rust"] }).notNull().default("web"),
     autoConnect: boolean("auto_connect").notNull().default(true),
     createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -534,6 +536,8 @@ export const conversation = mysqlTable(
         "hostilidad",
         "manual_reply",
         "soporte",
+        "renovacion",
+        "sin_respuesta",
       ],
     }),
     /** Último mensaje entrante que el operador marcó atendido en la cola. */
@@ -698,6 +702,57 @@ export const streamingBoxSale = mysqlTable(
   ]
 );
 
+/** Operación reanudable de venta/renovación de Streaming Box iniciada desde el CRM. */
+export const streamingBoxSalesOperation = mysqlTable(
+  "streaming_box_sales_operation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    actorUserId: text("actor_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id").references(() => conversation.id, {
+      onDelete: "set null",
+    }),
+    operationType: text("operation_type", { enum: ["sale", "renewal"] }).notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    requestJson: jsonb("request_json").notNull(),
+    status: text("status", {
+      enum: [
+        "requested",
+        "external_charged",
+        "sending",
+        "delivery_unknown",
+        "message_sent",
+        "recorded",
+        "needs_review",
+        "failed",
+      ],
+    }).notNull().default("requested"),
+    externalOrderId: integer("external_order_id"),
+    externalOrderCode: text("external_order_code"),
+    resultJson: jsonb("result_json"),
+    deliveryPayload: jsonb("delivery_payload").$type<{
+      cipher: string;
+      iv: string;
+      tag: string;
+    } | null>(),
+    correlatedMessageId: text("correlated_message_id"),
+    leaseUntil: timestamp("lease_until"),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("streaming_box_sales_operation_org_key_uq").on(t.organizationId, t.idempotencyKey),
+    index("streaming_box_sales_operation_org_status_idx").on(t.organizationId, t.status, t.updatedAt),
+    index("streaming_box_sales_operation_org_conversation_idx").on(t.organizationId, t.conversationId, t.createdAt),
+  ]
+);
+
 /** 058 — Token FCM cifrado; nunca se almacena ni devuelve en claro. */
 export const pushDevice = mysqlTable(
   "push_device",
@@ -768,7 +823,7 @@ export const message = mysqlTable(
      * queda el default y la UI lo ignora.
      */
     origin: text("origin", {
-      enum: ["ai", "operator", "manual", "template"],
+      enum: ["ai", "operator", "manual", "template", "automation"],
     })
       .notNull()
       .default("operator"),
@@ -776,6 +831,10 @@ export const message = mysqlTable(
     mediaAssetId: text("media_asset_id").references(() => mediaAsset.id, {
       onDelete: "set null",
     }),
+    /** Correlación para impedir reenvíos de la misma entrega de venta. */
+    saleOperationId: text("sale_operation_id"),
+    /** El turno del agente que originó esta respuesta, para su watchdog. */
+    dispatchId: text("dispatch_id"),
     waTimestamp: timestamp("wa_timestamp"),
     createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
@@ -789,6 +848,8 @@ export const message = mysqlTable(
     // analizar mensajes históricos que WhatsApp sincronice hoy.
     index("message_org_created_idx").on(t.organizationId, t.createdAt),
     index("message_org_wa_ts_idx").on(t.organizationId, t.waTimestamp),
+    uniqueIndex("message_org_sale_operation_uq").on(t.organizationId, t.saleOperationId),
+    index("message_org_dispatch_idx").on(t.organizationId, t.dispatchId),
   ]
 );
 
@@ -1034,7 +1095,7 @@ export const agentProfile = mysqlTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     enabled: boolean("enabled").notNull().default(false),
-    name: text("name").notNull().default("Asistente"),
+    name: text("name").notNull().default("Irene"),
     tone: text("tone"),
     instructions: text("instructions"),
     escalationRules: text("escalation_rules"),
@@ -1787,6 +1848,16 @@ export const dispatch = mysqlTable(
       .default("pendiente"),
     /** Reactivación manual: permite al cerebro volver a evaluar mensajes ya leídos. */
     replay: boolean("replay").notNull().default(false),
+    /** Raíz estable para agrupar respuestas del turno original y sus reintentos. */
+    watchdogRootId: text("watchdog_root_id"),
+    /** Entrantes que esta respuesta del cerebro realmente recibió. */
+    watchdogMessageIds: jsonb("watchdog_message_ids").$type<string[]>(),
+    /** Reintentos por falta de respuesta, solo se incrementa en la raíz. */
+    watchdogRetryCount: integer("watchdog_retry_count").notNull().default(0),
+    watchdogDueAt: timestamp("watchdog_due_at"),
+    watchdogState: text("watchdog_state", {
+      enum: ["waiting", "responded", "handed_off", "cancelled"],
+    }).notNull().default("cancelled"),
     /** Sube al tomar la fila: distingue a dos dueños de un mismo lease. */
     attempts: integer("attempts").notNull().default(0),
     /**
@@ -1836,6 +1907,7 @@ export const dispatch = mysqlTable(
     ),
     // La consulta del worker: pendientes cuya ventana ya venció.
     index("dispatch_status_notbefore_idx").on(t.status, t.notBefore),
+    index("dispatch_watchdog_due_idx").on(t.status, t.watchdogState, t.watchdogDueAt),
   ]
 );
 

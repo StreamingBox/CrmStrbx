@@ -33,6 +33,7 @@ export const GET = withAuth(async (session, req: Request) => {
   const rows = await getDb()
     .select({
       id: schema.saleReminder.id,
+      subscriptionId: schema.saleReminder.subscriptionId,
       conversationId: schema.saleReminder.conversationId,
       orderCode: schema.saleReminder.orderCode,
       platformName: schema.saleReminder.platformName,
@@ -77,9 +78,19 @@ export const GET = withAuth(async (session, req: Request) => {
       asc(schema.saleReminder.createdAt)
     );
 
+  const visibleRows = rows.filter((row) => !isSaleReminderExcluded(row.platformName, row.subscriptionId));
+  const rowsByGroup = new Map<string, typeof visibleRows>();
+  for (const row of visibleRows.filter((item) => item.status === "pending")) {
+    const key = `${row.conversationId}:${row.remindOn}`;
+    rowsByGroup.set(key, [...(rowsByGroup.get(key) ?? []), row]);
+  }
+  const messageByGroup = new Map([...rowsByGroup].map(([key, group]) => [
+    key,
+    saleReminderMessage(group.map(({ platformName, expiresOn }) => ({ platformName, expiresOn }))),
+  ]));
+
   return Response.json({
-    reminders: rows
-      .filter((row) => !isSaleReminderExcluded(row.platformName))
+    reminders: visibleRows
       .map((row) => ({
         id: row.id,
         conversationId: row.conversationId,
@@ -94,7 +105,9 @@ export const GET = withAuth(async (session, req: Request) => {
         attempts: row.attempts,
         sentAt: row.sentAt?.toISOString() ?? null,
         lastError: row.lastError,
-        message: saleReminderMessage(row.platformName, row.expiresOn),
+        message: row.status === "pending"
+          ? messageByGroup.get(`${row.conversationId}:${row.remindOn}`) ?? saleReminderMessage([{ platformName: row.platformName, expiresOn: row.expiresOn }])
+          : saleReminderMessage([{ platformName: row.platformName, expiresOn: row.expiresOn }]),
       })),
   });
 });

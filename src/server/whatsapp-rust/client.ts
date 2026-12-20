@@ -1,0 +1,168 @@
+import { getEnv } from "@/lib/env";
+import { randomBytes } from "node:crypto";
+import { idMensajeRust } from "@/server/whatsapp-rust/identidad";
+import { z } from "zod";
+
+export type WhatsappRustState = "disconnected" | "starting" | "qr" | "ready" | "auth_failure";
+
+export type WhatsappRustSnapshot = {
+  state: WhatsappRustState;
+  qr: string | null;
+  phone: string | null;
+  error: string | null;
+};
+
+export class WhatsappRustError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WhatsappRustError";
+  }
+}
+
+export function whatsappRustEnabled(): boolean {
+  return getEnv().WHATSAPP_RUST_ENABLED === "on";
+}
+
+export function whatsappRustConfigured(): boolean {
+  const env = getEnv();
+  const apiToken = env.WHATSAPP_RUST_API_TOKEN?.trim() ?? "";
+  const crmToken = env.WHATSAPP_RUST_CRM_TOKEN?.trim() ?? "";
+  return serviceConfig() !== null && crmToken.length >= 32 && apiToken !== crmToken;
+}
+
+const lineasSchema = z.record(z.string().regex(/^waweb_[a-z0-9]+$/), z.object({
+  url: z.string().url().refine((url) => /^http:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(url)),
+  phone: z.string().regex(/^\d{8,15}$/),
+}).strict());
+
+export function lineasWhatsappRust() {
+  const raw = getEnv().WHATSAPP_RUST_LINES;
+  if (!raw) return {};
+  try {
+    const result = lineasSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : {};
+  } catch {
+    return {};
+  }
+}
+
+export function lineaWhatsappRustConfigurada(accountId: string, phone: string | null): boolean {
+  const linea = lineasWhatsappRust()[accountId];
+  return Boolean(linea && phone?.replace(/\D/g, "") === linea.phone);
+}
+
+function serviceConfig(accountId?: string) {
+  const env = getEnv();
+  const linea = accountId ? lineasWhatsappRust()[accountId] : undefined;
+  const baseUrl = (linea?.url ?? (!accountId || accountId === "waweb_rust_pilot"
+    ? env.WHATSAPP_RUST_URL : undefined))?.trim().replace(/\/$/, "");
+  const token = (linea ? env.WHATSAPP_RUST_LINES_API_TOKEN : env.WHATSAPP_RUST_API_TOKEN)?.trim();
+  if (env.WHATSAPP_RUST_ENABLED !== "on" || !baseUrl || !token || token.length < 32) return null;
+  return { baseUrl, token };
+}
+
+export async function callWhatsappRust<T>(
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media",
+  method: "GET" | "POST",
+  body?: unknown,
+  accountId?: string
+): Promise<T> {
+  const config = serviceConfig(accountId);
+  if (!config) {
+    throw new WhatsappRustError("El conector sin Chromium no está habilitado en el servidor.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${config.baseUrl}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      cache: "no-store",
+      // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
+      // como fallido un mensaje que sí termina entregándose.
+      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" ? 30_000 : 5_000),
+    });
+  } catch {
+    throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
+  }
+  if (!response.ok) {
+    throw new WhatsappRustError(
+      response.status === 401
+        ? "No se pudo autenticar el servicio de la línea."
+        : "El servicio de la línea no pudo completar la operación."
+    );
+  }
+  return (await response.json()) as T;
+}
+
+function prepararEnvio(accountId: string, recipient: string) {
+  if (!lineasWhatsappRust()[accountId]) return null;
+  const messageId = randomBytes(10).toString("hex").toUpperCase();
+  const jid = recipient.endsWith("@c.us") ? recipient.replace(/@c\.us$/, "@s.whatsapp.net")
+    : recipient.includes("@") ? recipient : `${recipient}@s.whatsapp.net`;
+  return { messageId, jid };
+}
+
+function confirmarEnvio(accountId: string, envio: ReturnType<typeof prepararEnvio>, messageId: string) {
+  if (!envio) return messageId;
+  if (envio.messageId !== messageId) throw new WhatsappRustError("El servicio devolvió un identificador de envío inesperado.");
+  return idMensajeRust({ accountId, jid: envio.jid, id: messageId, fromMe: true });
+}
+
+export async function sendWhatsappRustMedia(input: {
+  accountId: string; recipient: string; kind: string; mimeType: string;
+  fileName?: string; caption?: string; dataBase64: string;
+}): Promise<string> {
+  const envio = prepararEnvio(input.accountId, input.recipient);
+  const result = await callWhatsappRust<unknown>("/send-media", "POST", { ...input, ...(envio ? { messageId: envio.messageId } : {}) }, input.accountId);
+  const parsed = z.object({ messageId: z.string().min(1) }).safeParse(result);
+  if (!parsed.success) throw new WhatsappRustError("El servicio no confirmó el envío del archivo.");
+  return confirmarEnvio(input.accountId, envio, parsed.data.messageId);
+}
+
+const snapshotSchema = z.object({
+  state: z.enum(["disconnected", "starting", "qr", "ready", "auth_failure"]),
+  qr: z.string().nullable(),
+  phone: z.string().nullable(),
+  error: z.string().nullable(),
+}).strict();
+
+export async function getWhatsappRustSnapshot(accountId?: string): Promise<WhatsappRustSnapshot> {
+  const result = await callWhatsappRust<unknown>("/status", "GET", undefined, accountId);
+  const parsed = snapshotSchema.safeParse(result);
+  if (!parsed.success) {
+    throw new WhatsappRustError("El servicio devolvió un estado de conexión inválido.");
+  }
+  return parsed.data;
+}
+
+export async function sendWhatsappRustStructured(input: {
+  accountId: string; recipient: string;
+  structured: { kind: "location"; latitude: number; longitude: number; name?: string; address?: string }
+    | { kind: "contact"; name: string; phone: string };
+}): Promise<string> {
+  const envio = prepararEnvio(input.accountId, input.recipient);
+  if (!envio) throw new WhatsappRustError("Esta línea no admite mensajes estructurados.");
+  const result = await callWhatsappRust<unknown>("/send", "POST", { ...input, text: "", messageId: envio.messageId }, input.accountId);
+  const parsed = z.object({ messageId: z.string().min(1) }).safeParse(result);
+  if (!parsed.success) throw new WhatsappRustError("El servicio no confirmó el envío.");
+  return confirmarEnvio(input.accountId, envio, parsed.data.messageId);
+}
+
+export async function sendWhatsappRustText(input: {
+  accountId: string;
+  recipient: string;
+  text: string;
+  quote?: { id: string; fromMe: boolean; participant: string | null; text: string | null };
+}): Promise<string> {
+  const envio = prepararEnvio(input.accountId, input.recipient);
+  const result = await callWhatsappRust<unknown>("/send", "POST", { ...input, ...(envio ? { messageId: envio.messageId } : {}) }, input.accountId);
+  const parsed = z.object({ messageId: z.string().min(1) }).safeParse(result);
+  if (!parsed.success) {
+    throw new WhatsappRustError("El servicio no confirmó el envío del mensaje.");
+  }
+  return confirmarEnvio(input.accountId, envio, parsed.data.messageId);
+}

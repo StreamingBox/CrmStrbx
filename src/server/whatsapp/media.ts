@@ -210,19 +210,21 @@ const mediaGlobal = globalThis as unknown as { __strbxMediaDownloads?: MediaDown
 export function ensureAssetAvailable(
   organizationId: string,
   assetId: string,
-  background = false
+  background = false,
+  attempts = 3
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
   mediaGlobal.__strbxMediaDownloads ??= new MediaDownloadQueue(3);
   return mediaGlobal.__strbxMediaDownloads.enqueue(
     `${organizationId}:${assetId}`,
-    () => ensureAssetAvailableOnce(organizationId, assetId),
+    () => ensureAssetAvailableOnce(organizationId, assetId, attempts),
     background
   );
 }
 
 async function ensureAssetAvailableOnce(
   organizationId: string,
-  assetId: string
+  assetId: string,
+  attempts: number
 ): Promise<typeof schema.mediaAsset.$inferSelect | null> {
   const db = getDb();
   const rows = await db
@@ -250,7 +252,7 @@ async function ensureAssetAvailableOnce(
     let fileName = asset.fileName;
     if (webMessageId) {
       const { downloadWhatsappWebFile } = await import("@/server/whatsapp-web/client");
-      const file = await downloadWhatsappWebFile(organizationId, webAccountId, webMessageId);
+      const file = await downloadWhatsappWebFile(organizationId, webAccountId, webMessageId, attempts);
       data = Buffer.from(file.data, "base64");
       mimeType = file.mimetype || null;
       fileSize = data.byteLength;

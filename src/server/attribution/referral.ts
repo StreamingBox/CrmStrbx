@@ -131,6 +131,30 @@ export function anuncioDeWhatsapp(referral: unknown): AnuncioDeOrigen | null {
 }
 
 /**
+ * WhatsApp Web no entrega el `referral` de Meta. En su lugar, el primer
+ * mensaje puede traer el enlace público del artículo de Marketplace.
+ */
+export function anuncioDeMarketplace(text: string | null | undefined): AnuncioDeOrigen | null {
+  if (!text) return null;
+  const match = text.match(
+    /https?:\/\/(?:www\.|m\.)?(?:facebook\.com|fb\.com)\/marketplace\/item\/\d+\/?(?:\?[^\s]*)?/i
+  );
+  const sourceUrl = match ? url(match[0].replace(/[),.!?]+$/, "")) : null;
+  if (!sourceUrl) return null;
+  return {
+    sourceId: null,
+    sourceType: "marketplace",
+    sourceUrl,
+    headline: "Facebook Marketplace",
+    body: null,
+    mediaType: null,
+    ctwaClid: null,
+    imageUrl: null,
+    raw: { inferred_from: "first_inbound_marketplace_link" },
+  };
+}
+
+/**
  * 018 (D2) — Sin la bandera `ATRIBUCION`, el anuncio se guarda sin su
  * identificador de clic: ni en la columna ni dentro del `raw`. Una instancia que
  * no atribuye no acumula identificadores de Meta "por si acaso" (016).

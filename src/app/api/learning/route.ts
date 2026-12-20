@@ -5,9 +5,17 @@ import { getConversationLearningDashboard, analizarDiaAnterior } from "@/server/
 
 export const dynamic = "force-dynamic";
 
-export const GET = withAuth(async (session) => {
+const HistoryQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.enum(["5", "10", "20"]).default("10").transform(Number),
+  search: z.string().trim().max(100).default(""),
+});
+
+export const GET = withAuth(async (session, req: Request) => {
   if (!canConfigure(session.role)) return apiError(403, "forbidden", "Solo un propietario o administrador puede revisar el aprendizaje del agente");
-  return Response.json(await getConversationLearningDashboard(session.organizationId));
+  const query = HistoryQuerySchema.safeParse(Object.fromEntries(new URL(req.url).searchParams));
+  if (!query.success) return apiError(422, "invalid_query", "La búsqueda o paginación del historial no es válida");
+  return Response.json(await getConversationLearningDashboard(session.organizationId, query.data));
 });
 
 const PostSchema = z.object({ retryFailed: z.boolean().optional().default(false) });
