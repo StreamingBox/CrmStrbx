@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import time
 import uuid
@@ -35,15 +36,72 @@ def exchange(a, b):
         raise OSError(err, os.strerror(err))
 
 
+def materialize(root, apply):
+    """Separa enlaces antes de volver a una versión que pueda sobrescribirlos."""
+    files = []
+    for org in os.scandir(root):
+        if not org.is_dir(follow_symlinks=False) or not re.fullmatch(r"org_[a-z0-9]{20}", org.name):
+            continue
+        for entry in os.scandir(org.path):
+            if not re.fullmatch(r"ma_[a-z0-9]{20}", entry.name):
+                continue
+            s = entry.stat(follow_symlinks=False)
+            if stat.S_ISREG(s.st_mode) and s.st_nlink > 1:
+                if os.listxattr(entry.path):
+                    raise SystemExit("Hay enlaces con atributos extendidos que requieren revisión")
+                files.append((entry.path, s))
+    required = sum(s.st_size for _, s in files)
+    if apply and shutil.disk_usage(root).free < required + 64 * 1024 * 1024:
+        raise SystemExit("Espacio insuficiente para separar los enlaces")
+    done = 0
+    for path, s in files if apply else []:
+        temp = path + ".restore-" + uuid.uuid4().hex
+        swapped = False
+        try:
+            if signature(os.lstat(path)) != signature(s):
+                raise OSError("El archivo cambió")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as src, open(temp, "xb") as dst:
+                if signature(os.fstat(src.fileno())) != signature(s):
+                    raise OSError("El archivo cambió")
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+                os.fsync(dst.fileno())
+            os.chown(temp, s.st_uid, s.st_gid)
+            os.chmod(temp, stat.S_IMODE(s.st_mode))
+            os.utime(temp, ns=(s.st_atime_ns, s.st_mtime_ns))
+            if digest(path, s) != digest(temp, os.lstat(temp)) or signature(os.lstat(path)) != signature(s):
+                raise OSError("La copia cambió")
+            exchange(temp, path)
+            swapped = True
+            if signature(os.lstat(temp)) != signature(s):
+                exchange(temp, path)
+                swapped = False
+                raise OSError("El archivo cambió durante la copia")
+            os.unlink(temp)
+            done += 1
+        finally:
+            if not swapped:
+                try:
+                    os.unlink(temp)
+                except FileNotFoundError:
+                    pass
+    print(json.dumps(dict(paths=len(files), requiredBytes=required, materialized=done)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--restore", action="store_true")
     parser.add_argument("--min-age-hours", type=int, default=24)
     args = parser.parse_args()
     root = os.path.realpath(args.root)
     if not os.path.isabs(args.root) or not os.path.isdir(root) or args.min_age_hours < 1:
         raise SystemExit("Directorio o antigüedad inválidos")
+    if args.restore:
+        materialize(root, args.apply)
+        return
     by_size = collections.defaultdict(list)
     now = time.time()
     for org in os.scandir(root):
