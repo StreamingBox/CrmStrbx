@@ -96,6 +96,17 @@ describe("llave del objeto", () => {
   });
 });
 
+describe("adjuntos inmutables", () => {
+  it("permite repetir el mismo contenido y rechaza cambios sobre un ID existente", async () => {
+    const m = await montar({});
+    const id = "ma_01234567890123456789";
+    await m.guardarMedia("org_1", id, Buffer.from("original"));
+    await m.guardarMedia("org_1", id, Buffer.from("original"));
+    await expect(m.guardarMedia("org_1", id, Buffer.from("distinto"))).rejects.toThrow("inmutable");
+    expect(await m.leerMedia("org_1", id)).toEqual(Buffer.from("original"));
+  });
+});
+
 describe("dónde se escribe", () => {
   it("sin bandera, escribe en disco (una instancia que no pidió bucket)", async () => {
     const m = await montar({});

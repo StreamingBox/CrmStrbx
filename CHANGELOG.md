@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.11 — Conservación y deduplicación de adjuntos
+
+- Los adjuntos con ID único se publican de forma inmutable para permitir deduplicación física segura.
+- Herramientas de deduplicación y migración verificada a almacenamiento S3 compatible. La migración requiere configurar un bucket.
+
+
 ## 1.11.10 — Recuperación de ventas del chat
 
 - El perfil permite verificar con Streaming Box y recuperar entregas individuales sin registro, sin realizar cobros ni enviar mensajes.

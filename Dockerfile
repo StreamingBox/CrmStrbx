@@ -29,6 +29,9 @@ RUN pnpm build
 RUN pnpm exec esbuild scripts/migrate.mjs --bundle --platform=node \
     --format=esm --outfile=migrate.bundle.mjs \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
+RUN pnpm exec esbuild scripts/migrate-media-bucket.ts --bundle --platform=node \
+    --format=esm --outfile=migrate-media-bucket.bundle.mjs --alias:@=./src \
+    --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
 RUN pnpm exec esbuild scripts/seed/demo.ts --bundle --platform=node \
     --format=esm --outfile=seed-demo.bundle.mjs --alias:@=./src \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
@@ -58,6 +61,7 @@ COPY --from=builder --chown=vocero:vocero /app/.next/standalone ./
 COPY --from=builder --chown=vocero:vocero /app/.next/static ./.next/static
 COPY --from=builder --chown=vocero:vocero /app/public ./public
 COPY --from=builder --chown=vocero:vocero /app/migrate.bundle.mjs ./migrate.mjs
+COPY --from=builder --chown=vocero:vocero /app/migrate-media-bucket.bundle.mjs ./migrate-media-bucket.mjs
 COPY --from=builder --chown=vocero:vocero /app/seed-demo.bundle.mjs ./seed-demo.mjs
 COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/*.sql ./drizzle/mysql/
 COPY --from=builder --chown=vocero:vocero /app/drizzle/mysql/meta/_journal.json ./drizzle/mysql/meta/_journal.json

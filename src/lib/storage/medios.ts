@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getEnv } from "@/lib/env";
 import {
@@ -97,7 +98,26 @@ let avisoSinConfig = false;
 async function escribirEnDisco(organizationId: string, assetId: string, buf: Buffer): Promise<void> {
   const file = rutaEnDisco(organizationId, assetId);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, buf);
+  if (!/^ma_[a-z0-9]{20}$/.test(assetId)) {
+    await writeFile(file, buf);
+    return;
+  }
+  // Los adjuntos tienen un ID único e inmutable. Publicar mediante link evita
+  // sobrescribir un inode compartido por la deduplicación del servidor.
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, buf, { flag: "wx" });
+    try {
+      await link(temporary, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (!(await readFile(file)).equals(buf)) {
+        throw new Error("El adjunto existente es inmutable");
+      }
+    }
+  } finally {
+    await rm(temporary, { force: true }).catch(() => {});
+  }
 }
 
 /** Guarda el binario y devuelve la ruta relativa que se persiste en la BD. */
