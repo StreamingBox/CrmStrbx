@@ -10,6 +10,12 @@ Las versiones CRM 1.11.19 y posteriores configuran las cuentas migradas con `con
 
 La recuperación de chats guarda un checkpoint por cuenta bajo `/data/whatsapp-migration`. Cada chat se marca completo después de importar su historial. Los adjuntos históricos se recuperan en lotes con concurrencia acotada. Solo se considera terminada la lectura cuando `state=completed`, `errors=0` y `chatsProcessed=chatsFound` para cada cuenta.
 
+Después de reconectar Chromium, WhatsApp Web puede exponer primero una lista
+parcial de chats. Guarda el mayor `chatsFound` observado por cuenta como línea
+base y vuelve a consultar después de que cargue la lista. No aceptes como total
+un trabajo completo cuyo `chatsFound` sea menor que esa línea base; el
+checkpoint de chats ya confirmados permite reanudar sin borrar mensajes.
+
 Consulta de estado, desde el directorio protegido de operaciones:
 
 ```bash
