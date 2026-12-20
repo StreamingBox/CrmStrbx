@@ -189,6 +189,7 @@ const globalForWhatsappWeb = globalThis as unknown as {
   __strbxWhatsappWeb?: Map<string, Runtime>;
   __strbxWhatsappWebSyncJobs?: Map<string, WhatsappWebSyncJob>;
   __strbxWhatsappWebConversationSyncJobs?: Map<string, WhatsappWebSyncJob>;
+  __strbxWhatsappWebMigrationJobs?: Map<string, WhatsappWebSyncJob>;
 };
 
 const LEGACY_ACCOUNT_ID = "strbx-crm";
@@ -522,6 +523,58 @@ export function startWhatsappWebConversationSync(input: {
     } finally { job.finishedAt = new Date().toISOString(); }
   })();
   return { sync: syncStatus(job) };
+}
+
+/** Importa todo el historial que la sesión QR anterior permite recuperar, sin activar automatizaciones. */
+export function sincronizarHistorialMigracion(organizationId: string, accountId: string): WhatsappWebSyncStatus | null {
+  const current = runtimes().get(accountId);
+  if (!current || current.organizationId !== organizationId || current.state !== "ready" || !current.client) return null;
+  globalForWhatsappWeb.__strbxWhatsappWebMigrationJobs ??= new Map();
+  const jobs = globalForWhatsappWeb.__strbxWhatsappWebMigrationJobs;
+  const key = `${organizationId}:${accountId}`;
+  const previous = jobs.get(key);
+  if (previous?.state === "running") return syncStatus(previous);
+  const job: WhatsappWebSyncJob = {
+    organizationId, state: "running", startedAt: new Date().toISOString(), finishedAt: null,
+    accounts: 1, chatsFound: 0, chatsProcessed: 0, messagesChecked: 0, errors: 0, error: null,
+  };
+  jobs.set(key, job);
+  const client = current.client;
+  void (async () => {
+    try {
+      const chats = prioritizeWhatsappChats(await client.getChats());
+      job.chatsFound = chats.length;
+      await syncWhatsappWebGroups(current, client, chats);
+      for (const chat of chats) {
+        if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
+        try {
+          const seen = new Set<string>();
+          for (let limit = 500; ; limit += 500) {
+            const messages = await chat.fetchMessages({ limit });
+            const fresh = messages.filter((message) => !seen.has(serializedWebMessageId(message)));
+            for (let offset = 0; offset < fresh.length; offset += 250) {
+              const batch = fresh.slice(offset, offset + 250);
+              job.messagesChecked += await importWhatsappChatHistory(current, client, chat, batch.length, batch);
+              for (const message of batch) seen.add(serializedWebMessageId(message));
+            }
+            if (messages.length < limit || fresh.length === 0) break;
+            if (limit >= 100_000) throw new Error("Historial supera el límite de seguridad");
+          }
+          await syncWhatsappWebChatUnreadCount(current, client, chat);
+          job.chatsProcessed++;
+        } catch { job.errors++; }
+      }
+      job.state = job.errors ? "failed" : "completed";
+      if (job.errors) job.error = "Algunos chats no pudieron sincronizarse completamente.";
+    } catch {
+      job.state = "failed"; job.errors++; job.error = "La sesión anterior se desconectó durante la sincronización.";
+    } finally { job.finishedAt = new Date().toISOString(); }
+  })();
+  return syncStatus(job);
+}
+
+export function estadoHistorialMigracion(organizationId: string, accountId: string) {
+  return syncStatus(globalForWhatsappWeb.__strbxWhatsappWebMigrationJobs?.get(`${organizationId}:${accountId}`));
 }
 
 /** Inicia una revisión idempotente del historial reciente de las sesiones listas. */

@@ -63,7 +63,8 @@ import {
 } from "@/server/whatsapp-web/client";
 import { saveWhatsappContactCard } from "@/server/inbox/contact-card";
 import { usesWhatsappWeb } from "@/server/whatsapp/transport";
-import { sendWhatsappRustMedia, sendWhatsappRustText, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
+import { citaParaRust } from "@/server/whatsapp-rust/identidad";
+import { lineaWhatsappRustConfigurada, sendWhatsappRustMedia, sendWhatsappRustStructured, sendWhatsappRustText, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
 import { whatsappWebGroupRecipient } from "@/lib/whatsapp-groups";
 import { whatsappWebIndividualRecipient } from "@/lib/whatsapp-web-recipient";
 import { canSendOnManualWhatsappLine, isWhatsappWebManualOnly, WHATSAPP_MANUAL_ONLY_MESSAGE } from "@/server/whatsapp-web/suspension";
@@ -337,17 +338,14 @@ async function prepareSend(
     }
     linkedWhatsappAccount = account;
     if (account.connector === "rust") {
-      if (!whatsappRustEnabled()) {
+      if (!whatsappRustEnabled() || (account.id !== "waweb_rust_pilot" && !lineaWhatsappRustConfigurada(account.id, account.phone))) {
         throw new SendError("not_connected", "La línea sin Chromium está desactivada en el servidor");
       }
-      if (row.contact.isGroup) {
-        throw new SendError("message_limit", "La línea piloto solo permite chats individuales");
-      }
-      const lid = /^\d{1,30}@lid$/.test(row.contact.waIdentity) ? row.contact.waIdentity : null;
-      const rawRecipient = row.contact.phone ?? row.contact.waIdentity;
-      const recipient = lid ?? rawRecipient.replace(/\D/g, "");
-      if (!lid && (rawRecipient.includes("@") || !/^\d{7,15}$/.test(recipient))) {
-        throw new SendError("meta_error", "Este chat no tiene un número compatible con la línea piloto");
+      const recipient = row.contact.isGroup
+        ? whatsappWebGroupRecipient(true, row.contact.waIdentity)
+        : whatsappWebIndividualRecipient(row.contact);
+      if (!recipient || (row.contact.isGroup && account.id === "waweb_rust_pilot")) {
+        throw new SendError("meta_error", "Este chat no tiene un destino compatible con la línea.");
       }
       if (isWhatsappWebManualOnly(account.id, account.phone) && !canSendOnManualWhatsappLine({
         automated: aiGenerated,
@@ -511,10 +509,9 @@ async function persistOutbound(input: {
 }): Promise<string> {
   const db = getDb();
   if (input.origin === "operator" && input.type !== "text" && input.status !== "failed") await takeHumanControl(input.organizationId, input.conversationId);
-  const messageId = newId("message");
-  await db
-    .insert(schema.message)
-    .values({
+  let messageId = newId("message");
+  try {
+    await db.insert(schema.message).values({
       id: messageId,
       organizationId: input.organizationId,
       conversationId: input.conversationId,
@@ -535,12 +532,40 @@ async function persistOutbound(input: {
       replyToSenderName: input.replyTo?.senderName ?? null,
       replyToType: input.replyTo?.type ?? null,
     });
+  } catch (error) {
+    const cause = (error as { cause?: { code?: string; errno?: number }; code?: string; errno?: number });
+    const duplicate = cause.code === "ER_DUP_ENTRY" || cause.errno === 1062 || cause.cause?.code === "ER_DUP_ENTRY" || cause.cause?.errno === 1062;
+    if (!duplicate || !input.waMessageId?.startsWith("web:")) throw error;
+  }
   const inserted = await db
     .select()
     .from(schema.message)
     .where(eq(schema.message.id, messageId))
     .limit(1);
-  const message = inserted[0]!;
+  let message = inserted[0];
+  if (!message && input.waMessageId?.startsWith("web:")) {
+    // Un eco del dispositivo puede llegar antes de que termine el envío del CRM.
+    const [eco] = await db.select().from(schema.message).where(and(
+      eq(schema.message.organizationId, input.organizationId),
+      eq(schema.message.conversationId, input.conversationId),
+      eq(schema.message.waMessageId, input.waMessageId)
+    )).limit(1);
+    if (eco?.direction === "out") {
+      messageId = eco.id;
+      await db.update(schema.message).set({
+        type: input.type, text: input.text, status: input.status, origin: input.origin,
+        aiGenerated: input.aiGenerated ?? false, mediaAssetId: input.mediaAssetId ?? null,
+        saleOperationId: input.saleOperationId ?? null, dispatchId: input.dispatchId ?? null,
+        replyToMessageId: input.replyTo?.messageId ?? null,
+        replyToWaMessageId: input.replyTo?.waMessageId ?? null,
+        replyToText: input.replyTo?.text ?? null,
+        replyToSenderName: input.replyTo?.senderName ?? null,
+        replyToType: input.replyTo?.type ?? null,
+      }).where(and(eq(schema.message.id, eco.id), eq(schema.message.organizationId, input.organizationId)));
+      [message] = await db.select().from(schema.message).where(eq(schema.message.id, eco.id)).limit(1);
+    }
+  }
+  if (!message) throw new SendError("whatsapp_web_error", "No se pudo registrar el mensaje enviado.");
 
   await db
     .update(schema.conversation)
@@ -607,8 +632,8 @@ export async function sendText(input: {
 
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
-    if (target.whatsappConnector === "rust") {
-      throw new SendError("reply_unavailable", "Las respuestas citadas aún no están disponibles en la línea piloto");
+    if (target.whatsappWebAccountId === "waweb_rust_pilot") {
+      throw new SendError("reply_unavailable", "Las respuestas citadas no están disponibles en el piloto.");
     }
     if (
       !usesWhatsappWeb() ||
@@ -699,6 +724,7 @@ export async function sendText(input: {
             accountId: target.whatsappWebAccountId!,
             recipient: target.recipient,
             text,
+            ...(replyTo ? { quote: citaParaRust(replyTo.waMessageId, replyTo.text) ?? undefined } : {}),
           })
       : usesWhatsappWeb()
             ? replyTo
@@ -966,8 +992,8 @@ export async function sendStructured(
     input.conversationId,
     input.organizationId
   );
-  if (target.whatsappConnector === "rust") {
-    throw new SendError("meta_error", "La línea piloto por ahora permite enviar mensajes de texto solamente");
+  if (target.whatsappConnector === "rust" && target.whatsappWebAccountId === "waweb_rust_pilot") {
+    throw new SendError("meta_error", "La línea piloto no admite mensajes estructurados.");
   }
   // Ubicaciones y contactos son mensajes de WhatsApp: en los demás canales no
   // hay credenciales de WhatsApp que usar y Graph los rechazaría.
@@ -1013,7 +1039,14 @@ export async function sendStructured(
         };
 
   let waMessageId: string;
-  if (usesWhatsappWeb()) {
+  if (target.whatsappConnector === "rust") {
+    const structured = input.kind === "location"
+      ? { kind: "location" as const, ...input.location }
+      : { kind: "contact" as const, ...savedContacts![0]! };
+    waMessageId = await sendWhatsappRustStructured({
+      accountId: target.whatsappWebAccountId!, recipient: target.recipient, structured,
+    });
+  } else if (usesWhatsappWeb()) {
     if (input.kind === "contacts") {
       const contact = savedContacts![0]!;
       try {
@@ -1071,7 +1104,7 @@ export async function sendStructured(
     waMessageId,
     type: input.kind,
     text: null,
-    status: "pending",
+    status: target.whatsappConnector === "rust" ? "sent" : "pending",
     origin: "operator",
     mediaAssetId: asset.id,
     media: asset,

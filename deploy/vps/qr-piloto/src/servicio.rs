@@ -27,7 +27,7 @@ use tokio::{
 use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::media::{self, AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
-use whatsapp_rust::{InboundDurabilityHook, client::Client, prelude::*};
+use whatsapp_rust::{InboundDurabilityHook, MessageId, SendOptions, SendRequest, client::Client, prelude::*};
 use whatsapp_rust_sqlite_storage::{SqliteDatabase, SqliteDatabaseConfig};
 use zeroize::Zeroizing;
 
@@ -78,6 +78,8 @@ struct Servicio {
     linea: Arc<String>,
     cuenta: Arc<String>,
     observacion: bool,
+    extendido: bool,
+    envios: Arc<Mutex<VecDeque<String>>>,
     inicio: u64,
     recibidos: Arc<AtomicU64>,
     auditoria: Arc<Mutex<VecDeque<RegistroObservacion>>>,
@@ -89,6 +91,8 @@ struct EntregarAlCrm {
     token: String,
     cuenta: String,
     observacion: bool,
+    extendido: bool,
+    envios: Arc<Mutex<VecDeque<String>>>,
     recibidos: Arc<AtomicU64>,
     auditoria: Arc<Mutex<VecDeque<RegistroObservacion>>>,
 }
@@ -122,6 +126,8 @@ struct AdjuntoEntrante {
     caption: Option<String>,
     data_base64: Option<String>,
     fetch_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payload: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -136,6 +142,23 @@ struct MensajeEntrante {
     timestamp: u64,
     text: Option<String>,
     media: Option<AdjuntoEntrante>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from_me: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    participant: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    historical: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply: Option<CitaEntrante>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CitaEntrante {
+    id: String,
+    participant: Option<String>,
+    text: Option<String>,
+    from_me: bool,
 }
 
 fn telefono_de(jid: &str) -> Option<String> {
@@ -203,7 +226,32 @@ fn adjunto_de(mensaje: &InboundMessage) -> Option<Adjunto<'_>> {
     None
 }
 
+fn contacto_json(contacto: &wa::message::ContactMessage) -> serde_json::Value {
+    let nombre = contacto.display_name.as_deref().unwrap_or("Contacto");
+    let telefono = contacto.vcard.as_deref().and_then(|v| v.lines().find_map(|line| {
+        let (campo, valor) = line.split_once(':')?;
+        campo.to_ascii_uppercase().starts_with("TEL").then(|| valor.trim().to_owned())
+    }));
+    serde_json::json!({"name":{"formatted_name":nombre}, "phones":telefono.into_iter().map(|p| serde_json::json!({"phone":p})).collect::<Vec<_>>()})
+}
+
 async fn adjunto_para_crm(cliente: &Client, mensaje: &InboundMessage) -> Result<Option<AdjuntoEntrante>> {
+    let base = mensaje.message.get_base_message();
+    let estructurado = if let Some(loc) = base.location_message.as_option() {
+        match (loc.degrees_latitude, loc.degrees_longitude) {
+            (Some(lat), Some(lon)) => Some(("location", serde_json::json!({"latitude":lat,"longitude":lon,"name":loc.name,"address":loc.address}))),
+            _ => None,
+        }
+    } else if let Some(contacto) = base.contact_message.as_option() {
+        Some(("contacts", serde_json::json!([contacto_json(contacto)])))
+    } else {
+        base.contacts_array_message.as_option().map(|lista|
+            ("contacts", serde_json::Value::Array(lista.contacts.iter().map(contacto_json).collect())))
+    };
+    if let Some((kind, payload)) = estructurado {
+        return Ok(Some(AdjuntoEntrante { kind, mime_type: None, file_name: None, caption: None,
+            data_base64: None, fetch_error: None, payload: Some(payload) }));
+    }
     let Some(adjunto) = adjunto_de(mensaje) else { return Ok(None) };
     let caption = mensaje.message.get_caption().map(str::to_owned);
     let fetch_error = || Some("El archivo supera el límite de 16 MB de esta línea.".into());
@@ -215,6 +263,7 @@ async fn adjunto_para_crm(cliente: &Client, mensaje: &InboundMessage) -> Result<
             caption,
             data_base64: None,
             fetch_error: fetch_error(),
+            payload: None,
         }));
     }
     let bytes = cliente.download(
@@ -229,6 +278,7 @@ async fn adjunto_para_crm(cliente: &Client, mensaje: &InboundMessage) -> Result<
             caption,
             data_base64: None,
             fetch_error: fetch_error(),
+            payload: None,
         }));
     }
     Ok(Some(AdjuntoEntrante {
@@ -238,6 +288,7 @@ async fn adjunto_para_crm(cliente: &Client, mensaje: &InboundMessage) -> Result<
         caption,
         data_base64: Some(BASE64.encode(bytes)),
         fetch_error: None,
+        payload: None,
     }))
 }
 
@@ -269,16 +320,26 @@ impl InboundDurabilityHook for EntregarAlCrm {
                 registros.push_back(registro);
                 continue;
             }
-            if origen.is_from_me
-                || origen.is_group
-                || origen.chat.is_group()
-                || mensaje.info.is_status_stanza
-            {
-                continue;
-            }
-            let Some((remote_jid, phone)) = identidad_individual(&cliente, mensaje).await else {
-                eprintln!("[whatsapp-rust] entrante individual con identidad no admitida");
-                continue;
+            if mensaje.info.is_status_stanza { continue; }
+            let grupo = origen.is_group || origen.chat.is_group();
+            if !self.extendido && (origen.is_from_me || grupo) { continue; }
+            let eco_crm = if self.extendido && origen.is_from_me {
+                let enviados = self.envios.lock().await;
+                enviados.iter().any(|id| id == mensaje.info.id.as_str())
+            } else { false };
+            let (remote_jid, phone) = if grupo {
+                (origen.chat.to_non_ad_string(), None)
+            } else if origen.is_from_me {
+                let chat = origen.chat.to_non_ad_string();
+                let alterno = origen.recipient_alt.as_ref().map(|jid| jid.to_non_ad_string());
+                let phone = telefono_de(&chat).or_else(|| alterno.as_deref().and_then(telefono_de));
+                (chat, phone)
+            } else {
+                let Some(identidad) = identidad_individual(&cliente, mensaje).await else {
+                    eprintln!("[whatsapp-rust] identidad no admitida");
+                    continue;
+                };
+                identidad
             };
             let texto = mensaje.message.text_content().map(str::to_owned)
                 .filter(|text| !text.trim().is_empty());
@@ -297,6 +358,21 @@ impl InboundDurabilityHook for EntregarAlCrm {
                 timestamp: mensaje.info.timestamp.as_secs().try_into().unwrap_or_default(),
                 text: texto,
                 media,
+                from_me: self.extendido.then_some(origen.is_from_me),
+                participant: (self.extendido && grupo && !origen.is_from_me).then(|| origen.sender.to_non_ad_string()),
+                historical: eco_crm.then_some(true),
+                reply: if self.extendido {
+                    mensaje.message.context_info().and_then(|ctx| {
+                        let id = ctx.stanza_id.as_ref()?;
+                        let participant = ctx.participant.as_ref().filter(|s| s.contains('@')).cloned();
+                        let propio = participant.as_deref().is_some_and(|p| {
+                            cliente.pn().is_some_and(|jid| jid.to_non_ad_string() == p)
+                        });
+                        let text = ctx.quoted_message.as_option()
+                            .and_then(|m| m.text_content()).map(|s| s.chars().take(4096).collect());
+                        Some(CitaEntrante { id: id.clone(), participant, text, from_me: propio })
+                    })
+                } else { None },
             };
             let respuesta = self
                 .cliente
@@ -442,6 +518,8 @@ async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl 
         token: servicio.crm_token.as_str().to_owned(),
         cuenta: servicio.cuenta.as_str().to_owned(),
         observacion: servicio.observacion,
+        extendido: servicio.extendido,
+        envios: servicio.envios.clone(),
         recibidos: servicio.recibidos.clone(),
         auditoria: servicio.auditoria.clone(),
     };
@@ -583,9 +661,62 @@ struct Envio {
     account_id: String,
     recipient: String,
     text: String,
+    #[serde(rename = "messageId")]
+    message_id: Option<String>,
+    structured: Option<Estructurado>,
+    quote: Option<CitaSalida>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CitaSalida {
+    id: String,
+    participant: Option<String>,
+    from_me: bool,
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum Estructurado {
+    Location { latitude: f64, longitude: f64, name: Option<String>, address: Option<String> },
+    Contact { name: String, phone: String },
+}
+
+fn mensaje_estructurado(dato: Estructurado) -> Option<wa::Message> {
+    use whatsapp_rust::protobuf::MessageField;
+    let mut mensaje = wa::Message::default();
+    match dato {
+        Estructurado::Location { latitude, longitude, name, address } => {
+            if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) { return None; }
+            let mut loc = wa::message::LocationMessage::default();
+            loc.degrees_latitude = Some(latitude); loc.degrees_longitude = Some(longitude);
+            loc.name = name; loc.address = address;
+            mensaje.location_message = MessageField::some(loc);
+        }
+        Estructurado::Contact { name, phone } => {
+            let numero: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
+            if !(7..=15).contains(&numero.len()) || name.is_empty() || name.chars().count() > 200 ||
+                name.contains(['\r', '\n', ';']) { return None; }
+            let mut contacto = wa::message::ContactMessage::default();
+            contacto.display_name = Some(name.clone());
+            contacto.vcard = Some(format!("BEGIN:VCARD\nVERSION:3.0\nFN:{name}\nTEL;TYPE=CELL:+{numero}\nEND:VCARD"));
+            mensaje.contact_message = MessageField::some(contacto);
+        }
+    }
+    Some(mensaje)
 }
 
 fn jid_destino(recipient: &str) -> Option<whatsapp_rust::Jid> {
+    if let Some(numero) = recipient.strip_suffix("@c.us") {
+        return jid_destino(numero);
+    }
+    if let Some(grupo) = recipient.strip_suffix("@g.us") {
+        if (5..=40).contains(&grupo.len()) && grupo.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+            return recipient.parse().ok();
+        }
+        return None;
+    }
     if es_lid(recipient) {
         return recipient.parse().ok();
     }
@@ -608,7 +739,8 @@ async fn enviar(
             .into_response();
     }
     if servicio.observacion || envio.account_id != *servicio.cuenta
-        || envio.text.trim().is_empty()
+        || (envio.structured.is_none() && envio.text.trim().is_empty())
+        || (envio.structured.is_some() && (!servicio.extendido || !envio.text.is_empty()))
         || envio.text.chars().count() > 4096
     {
         return (
@@ -634,11 +766,35 @@ async fn enviar(
         )
             .into_response();
     };
-    let resultado = tokio::time::timeout(
-        Duration::from_secs(25),
-        client.send_message(destino, wa::Message::text(envio.text)),
-    )
-    .await;
+    let opciones = match opciones_envio(&servicio, envio.message_id.as_deref()).await {
+        Ok(opciones) => opciones,
+        Err(()) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_id"}))).into_response(),
+    };
+    let mensaje = if let Some(dato) = envio.structured {
+        let Some(mensaje) = mensaje_estructurado(dato) else {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_message"}))).into_response();
+        };
+        mensaje
+    } else if let Some(cita) = envio.quote {
+        if !servicio.extendido || cita.id.is_empty() || cita.id.len() > 128 ||
+            !cita.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_quote"}))).into_response();
+        }
+        let autor = if cita.from_me {
+            client.pn().map(|jid| jid.to_non_ad_string())
+        } else {
+            cita.participant.map(|p| p.replace("@c.us", "@s.whatsapp.net"))
+                .or_else(|| (!destino.is_group()).then(|| destino.to_non_ad_string()))
+        };
+        let Some(autor) = autor else {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_quote"}))).into_response();
+        };
+        let original = wa::Message::text(cita.text.unwrap_or_else(|| "[archivo]".into()));
+        let contexto = whatsapp_rust::proto_helpers::build_quote_context(cita.id, autor, &original);
+        wa::Message::text_with_context(envio.text, contexto)
+    } else { wa::Message::text(envio.text) };
+    let solicitud = SendRequest::new(&destino, mensaje).with_options(opciones);
+    let resultado = tokio::time::timeout(Duration::from_secs(25), client.send(solicitud)).await;
     match resultado {
         Ok(Ok(enviado)) => (
             StatusCode::OK,
@@ -663,6 +819,7 @@ struct EnvioArchivo {
     file_name: Option<String>,
     caption: Option<String>,
     data_base64: String,
+    message_id: Option<String>,
 }
 
 async fn enviar_archivo(
@@ -695,6 +852,10 @@ async fn enviar_archivo(
     let Some(destino) = jid_destino(&envio.recipient) else {
         return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_recipient"}))).into_response();
     };
+    let opciones = match opciones_envio(&servicio, envio.message_id.as_deref()).await {
+        Ok(opciones) => opciones,
+        Err(()) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_id"}))).into_response(),
+    };
     let resultado = tokio::time::timeout(Duration::from_secs(90), async {
         let upload = client.upload(bytes, tipo, Default::default()).await?;
         let mensaje = match envio.kind.as_str() {
@@ -703,7 +864,7 @@ async fn enviar_archivo(
             "video" => { let mut o = VideoOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; media::video_message(upload, o) },
             _ => { let mut o = DocumentOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; o.file_name = envio.file_name; media::document_message(upload, o) },
         };
-        client.send_message(destino, mensaje).await.map_err(anyhow::Error::from)
+        client.send(SendRequest::new(&destino, mensaje).with_options(opciones)).await.map_err(anyhow::Error::from)
     }).await;
     match resultado {
         Ok(Ok(enviado)) => (StatusCode::OK, Json(serde_json::json!({"messageId":enviado.message_id.as_str()}))).into_response(),
@@ -711,9 +872,19 @@ async fn enviar_archivo(
     }
 }
 
+async fn opciones_envio(servicio: &Servicio, id: Option<&str>) -> Result<SendOptions, ()> {
+    let Some(id) = id else { return Ok(SendOptions::default()) };
+    if !servicio.extendido || id.len() != 20 || !id.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(()); }
+    let message_id = MessageId::new(id).map_err(|_| ())?;
+    let mut enviados = servicio.envios.lock().await;
+    if enviados.len() >= 4096 { enviados.pop_front(); }
+    enviados.push_back(id.to_owned());
+    Ok(SendOptions::default().with_message_id(message_id))
+}
+
 fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
     (linea == LINEA_AUTORIZADA && cuenta == CUENTA_CRM && !observacion)
-        || (observacion && (
+        || ((observacion || env::var("WHATSAPP_RUST_MIGRATED").as_deref() == Ok("on")) && (
             (linea == "573152485340" && cuenta == "waweb_0uglu2c231kfoem3gvgz")
             || (linea == "573247708187" && cuenta == "waweb_o65tfyde442l18exdup7")
         ))
@@ -763,8 +934,10 @@ pub async fn servir() -> Result<()> {
         estado: Arc::new(RwLock::new(Estado::nuevo())),
         sesion: Arc::new(Mutex::new(SesionActiva::default())),
         linea: Arc::new(linea),
-        cuenta: Arc::new(cuenta),
+        cuenta: Arc::new(cuenta.clone()),
         observacion,
+        extendido: !observacion && cuenta != CUENTA_CRM,
+        envios: Arc::new(Mutex::new(VecDeque::new())),
         inicio: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
         recibidos: Arc::new(AtomicU64::new(0)),
         auditoria: Arc::new(Mutex::new(VecDeque::new())),
@@ -779,8 +952,13 @@ pub async fn servir() -> Result<()> {
         .route("/send", post(enviar))
         .route("/send-media", post(enviar_archivo))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
-        .with_state(servicio);
+        .with_state(servicio.clone());
     let listener = TcpListener::bind("0.0.0.0:8080").await?;
+    if env::var("WHATSAPP_RUST_AUTOSTART").as_deref() == Ok("on") {
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, format!("Bearer {}", servicio.token).parse()?);
+        let _ = conectar(State(servicio), headers).await;
+    }
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

@@ -2,11 +2,12 @@ import { timingSafeEqual } from "node:crypto";
 import { apiError, parseBody } from "@/lib/api";
 import { getEnv } from "@/lib/env";
 import { normalizeMx } from "@/lib/meta/client";
-import { ingestInboundMessage } from "@/server/inbox/ingest";
+import { ingestInboundMessage, ingestManualOutboundMessage, type MediaInput } from "@/server/inbox/ingest";
 import { resolveInstanceOrg } from "@/server/bot/auth";
-import { getOrCreateWhatsappRustPilotAccount } from "@/server/whatsapp-web/accounts";
+import { getOrCreateWhatsappRustPilotAccount, getWhatsappWebAccount } from "@/server/whatsapp-web/accounts";
 import { whatsappRustInboundSchema } from "@/server/whatsapp-rust/inbound";
-import type { MediaInput } from "@/server/inbox/ingest";
+import { lineaWhatsappRustConfigurada } from "@/server/whatsapp-rust/client";
+import { resolverIdWhatsappRust } from "@/server/whatsapp-rust/identidad";
 
 export const dynamic = "force-dynamic";
 
@@ -21,61 +22,61 @@ function autorizado(req: Request, expected: string | undefined): boolean {
 
 export async function POST(req: Request) {
   const env = getEnv();
-  if (env.WHATSAPP_RUST_ENABLED !== "on") {
-    return apiError(404, "not_found", "No encontrado");
-  }
-  if (!autorizado(req, env.WHATSAPP_RUST_CRM_TOKEN)) {
-    return apiError(401, "unauthorized", "No autorizado");
-  }
+  if (env.WHATSAPP_RUST_ENABLED !== "on") return apiError(404, "not_found", "No encontrado");
+  const piloto = autorizado(req, env.WHATSAPP_RUST_CRM_TOKEN);
+  const migradas = autorizado(req, env.WHATSAPP_RUST_LINES_CRM_TOKEN);
+  if (!piloto && !migradas) return apiError(401, "unauthorized", "No autorizado");
   const body = await parseBody(req, whatsappRustInboundSchema);
   if (!body.ok) return body.response;
   const organizationId = await resolveInstanceOrg();
   if (!organizationId) return apiError(503, "organization_unavailable", "El CRM no está listo.");
-
   try {
-    const account = await getOrCreateWhatsappRustPilotAccount(organizationId);
-
-    const esTelefono = body.data.remoteJid.endsWith("@s.whatsapp.net");
-    const digits = esTelefono
-      ? body.data.remoteJid.slice(0, -"@s.whatsapp.net".length)
-      : body.data.phone ?? null;
-    const phone = digits ? normalizeMx(digits) : null;
-    await ingestInboundMessage({
-      organizationId,
-      whatsappWebAccountId: account.id,
-      identity: {
-        identity: esTelefono && phone ? phone : body.data.remoteJid,
-        phone,
-        waUserId: null,
-        profileName: body.data.senderName.trim() || null,
-        isGroup: false,
-      },
-      waMessageId: body.data.waMessageId,
-      type: body.data.media?.kind ?? "text",
-      text: body.data.text,
-      media: body.data.media
-        ? {
-            kind: body.data.media.kind,
-            waMediaId: null,
-            mimeType: body.data.media.mimeType,
-            fileName: body.data.media.fileName,
-            caption: body.data.media.caption,
-            payload: null,
-            fetchStatus: body.data.media.dataBase64 ? "available" : "failed",
-            fetchError: body.data.media.fetchError,
-            ...(body.data.media.dataBase64
-              ? { data: Buffer.from(body.data.media.dataBase64, "base64") }
-              : {}),
-          } satisfies MediaInput
-        : null,
-      requireAvailableMedia: Boolean(body.data.media),
-      senderName: body.data.senderName.trim() || null,
-      timestamp: String(body.data.timestamp),
+    const data = body.data;
+    if (data.accountId === "waweb_rust_pilot" ? !piloto : !migradas) return apiError(401, "unauthorized", "No autorizado");
+    const account = data.accountId === "waweb_rust_pilot"
+      ? await getOrCreateWhatsappRustPilotAccount(organizationId)
+      : await getWhatsappWebAccount(organizationId, data.accountId);
+    if (!account || account.connector !== "rust" ||
+      (data.accountId !== "waweb_rust_pilot" && !lineaWhatsappRustConfigurada(account.id, account.phone))) {
+      return apiError(403, "line_not_enabled", "La línea no está habilitada.");
+    }
+    const group = data.remoteJid.endsWith("@g.us");
+    const digits = data.remoteJid.endsWith("@s.whatsapp.net")
+      ? data.remoteJid.slice(0, -"@s.whatsapp.net".length) : data.phone ?? null;
+    const phone = !group && digits ? normalizeMx(digits) : null;
+    const identity = {
+      identity: group ? data.remoteJid : data.remoteJid.endsWith("@lid") ? data.remoteJid : phone ?? data.remoteJid,
+      phone,
+      waUserId: null,
+      profileName: group ? null : data.senderName.trim() || null,
+      isGroup: group,
+    };
+    const waMessageId = data.accountId === "waweb_rust_pilot" ? data.waMessageId : await resolverIdWhatsappRust({
+      organizationId, accountId: account.id, jid: data.remoteJid, id: data.waMessageId,
+      fromMe: data.fromMe ?? false, participant: data.participant, timestamp: data.timestamp, phone,
     });
+    const media: MediaInput | null = data.media ? {
+      kind: data.media.kind, waMediaId: null, mimeType: data.media.mimeType,
+      fileName: data.media.fileName, caption: data.media.caption, payload: data.media.payload ?? null,
+      fetchStatus: data.media.dataBase64 || data.media.payload != null ? "available" : "failed", fetchError: data.media.fetchError,
+      ...(data.media.dataBase64 ? { data: Buffer.from(data.media.dataBase64, "base64") } : {}),
+    } : null;
+    const replyTo = data.reply ? {
+      waMessageId: await resolverIdWhatsappRust({
+        organizationId, accountId: account.id, jid: data.remoteJid, id: data.reply.id,
+        fromMe: data.reply.fromMe ?? false, participant: data.reply.participant, timestamp: data.timestamp, phone,
+      }),
+      text: data.reply.text, senderName: null, type: "text",
+    } : null;
+    const common = { organizationId, whatsappWebAccountId: account.id, identity, waMessageId,
+      type: data.media?.kind ?? "text", text: data.text, media, replyTo,
+      timestamp: String(data.timestamp), historicalSync: data.historical ?? false };
+    if (data.fromMe) await ingestManualOutboundMessage(common);
+    else await ingestInboundMessage({ ...common, senderName: data.senderName.trim() || null,
+      requireAvailableMedia: Boolean(media) });
     return Response.json({ ok: true });
   } catch {
-    // El hook durable reintentará; no incluimos el contenido del chat en logs.
-    console.error("[whatsapp-rust] no se pudo guardar un mensaje entrante");
+    console.error("[whatsapp-rust] no se pudo guardar un mensaje");
     return apiError(503, "inbound_unavailable", "El CRM no pudo guardar el mensaje.");
   }
 }

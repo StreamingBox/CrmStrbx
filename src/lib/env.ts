@@ -34,6 +34,11 @@ export const envSchema = z.object({
   WHATSAPP_RUST_URL: z.string().optional(),
   WHATSAPP_RUST_API_TOKEN: z.string().optional(),
   WHATSAPP_RUST_CRM_TOKEN: z.string().optional(),
+  /** Mapa privado de cuentas existentes a servicios internos sin Chromium. */
+  WHATSAPP_RUST_LINES: z.string().optional(),
+  WHATSAPP_RUST_LINES_API_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_LINES_CRM_TOKEN: z.string().optional(),
+  WHATSAPP_RUST_PREPARE: z.string().optional(),
   /** Carpeta persistente donde LocalAuth guarda la sesión vinculada por QR. */
   WHATSAPP_WEB_DATA_PATH: z.string().default("./.whatsapp-web"),
   COMMERCIAL_STOCK_PATH: z.string().optional(),

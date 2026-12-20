@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getWhatsappRustSnapshot, lineaWhatsappRustConfigurada } from "@/server/whatsapp-rust/client";
 import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, whatsappSuspensionMessage } from "@/server/whatsapp-web/suspension";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
@@ -22,8 +23,18 @@ export const GET = withAuth(async (session) => {
   const records = await listWhatsappWebAccounts(session.organizationId);
   const accounts = [];
   for (const record of records) {
-    // La línea Rust tiene una sesión y un panel propios; nunca se inicia con Chromium.
-    if (record.connector !== "web") continue;
+
+    if (record.connector === "rust") {
+      const config = lineaWhatsappRustConfigurada(record.id, record.phone);
+      const status = config ? await getWhatsappRustSnapshot(record.id).catch(() => null) : null;
+      accounts.push({
+        id: record.id, label: record.label, autoConnect: record.autoConnect, connector: "rust",
+        enabled: config, state: status?.state ?? "disconnected",
+        qrDataUrl: null, phone: status?.phone ?? record.phone, name: null,
+        error: status?.error ?? (status ? null : "No se pudo consultar el servicio de esta línea."),
+      });
+      continue;
+    }
     let connection = whatsappWebSnapshot(record.id, record.phone);
     // Cada fila recuerda su preferencia; una cuenta desconectada a mano nunca
     // se reinicia al consultar la pantalla.

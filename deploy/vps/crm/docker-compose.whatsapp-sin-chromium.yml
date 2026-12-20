@@ -1,0 +1,52 @@
+name: strbx-whatsapp-migracion
+x-conector: &conector
+  image: strbx-rust:migracion-11112
+  command: ["servicio"]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 1
+  mem_limit: 512m
+  memswap_limit: 512m
+  pids_limit: 64
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=32m,mode=1777
+  environment: &entorno
+    WHATSAPP_RUST_API_TOKEN: ${WHATSAPP_RUST_LINES_API_TOKEN:?Falta token interno}
+    WHATSAPP_RUST_CRM_TOKEN: ${WHATSAPP_RUST_LINES_CRM_TOKEN:?Falta token interno}
+    WHATSAPP_RUST_CRM_URL: http://app:3000/api/internal/whatsapp-rust/inbound
+    WHATSAPP_RUST_MIGRATED: "on"
+    WHATSAPP_RUST_AUTOSTART: "on"
+  networks: [crm]
+services:
+  whatsapp-2:
+    <<: *conector
+    environment:
+      <<: *entorno
+      WHATSAPP_RUST_PHONE: "573152485340"
+      WHATSAPP_RUST_ACCOUNT_ID: waweb_0uglu2c231kfoem3gvgz
+    networks:
+      crm:
+        aliases: [strbx-wa-migrado-2]
+    volumes:
+      - /srv/strbx/data/crm/whatsapp-observacion/wa2:/datos
+      - /opt/strbx/sites/crm/whatsapp-observacion/wa2.key:/datos/sesion.key:ro
+  whatsapp-4:
+    <<: *conector
+    environment:
+      <<: *entorno
+      WHATSAPP_RUST_PHONE: "573247708187"
+      WHATSAPP_RUST_ACCOUNT_ID: waweb_o65tfyde442l18exdup7
+    networks:
+      crm:
+        aliases: [strbx-wa-migrado-4]
+    volumes:
+      - /srv/strbx/data/crm/whatsapp-observacion/wa4:/datos
+      - /opt/strbx/sites/crm/whatsapp-observacion/wa4.key:/datos/sesion.key:ro
+networks:
+  crm:
+    external: true
+    name: strbx-crm_default
+

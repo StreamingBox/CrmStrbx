@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.12 — Migración de sesiones QR sin Chromium
+
+- Las líneas autorizadas conservan sus conversaciones y envían desde su identidad original.
+- Se incorpora una sincronización histórica previa al cambio y se preservan las sesiones anteriores para recuperación.
+- Se admiten grupos, mensajes del teléfono, archivos, citas y mensajes estructurados en el conector migrado.
+
+
 ## 1.11.11 — Conservación y deduplicación de adjuntos
 
 - Los adjuntos con ID único se publican de forma inmutable para permitir deduplicación física segura.

@@ -1,0 +1,10 @@
+# Activación explícita de las líneas migradas. Los secretos se cargan desde el entorno de la VPS.
+services:
+  app:
+    environment:
+      WHATSAPP_RUST_ENABLED: ${WHATSAPP_RUST_ENABLED:-}
+      WHATSAPP_RUST_LINES: ${WHATSAPP_RUST_LINES:-}
+      WHATSAPP_RUST_LINES_API_TOKEN: ${WHATSAPP_RUST_LINES_API_TOKEN:-}
+      WHATSAPP_RUST_LINES_CRM_TOKEN: ${WHATSAPP_RUST_LINES_CRM_TOKEN:-}
+      WHATSAPP_RUST_PREPARE: ${WHATSAPP_RUST_PREPARE:-}
+

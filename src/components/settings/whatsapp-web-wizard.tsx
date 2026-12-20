@@ -12,6 +12,7 @@ type Account = {
   label: string;
   autoConnect: boolean;
   manualOnly?: boolean;
+  connector?: "web" | "rust";
   enabled: boolean;
   state: "disabled" | "disconnected" | "starting" | "qr" | "ready" | "auth_failure";
   qrDataUrl: string | null;
@@ -49,8 +50,9 @@ export function WhatsappWebWizard() {
   }, [refresh]);
 
   useEffect(() => {
-    if (!accounts.some((account) => ["starting", "qr"].includes(account.state))) return;
-    const timer = window.setInterval(() => void refresh(), 2000);
+    const pending = accounts.some((account) => ["starting", "qr"].includes(account.state));
+    if (!pending && !accounts.some((account) => account.connector === "rust")) return;
+    const timer = window.setInterval(() => void refresh(), pending ? 2000 : 15000);
     return () => window.clearInterval(timer);
   }, [accounts, refresh]);
 
@@ -127,8 +129,8 @@ export function WhatsappWebWizard() {
             <div className="flex gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>
-                Este modo usa WhatsApp Web, no la Cloud API oficial. Cada número abre un
-                navegador en el servidor; el consumo de recursos aumenta con cada sesión.
+                Este modo usa sesiones QR de WhatsApp Web. Las líneas con Chromium abren un
+                navegador en el servidor; las líneas sin Chromium usan un servicio independiente.
                 WhatsApp puede cerrar sesiones o restringir números: úsalo solo con líneas
                 de prueba.
               </p>
@@ -158,7 +160,7 @@ export function WhatsappWebWizard() {
                 {account.state === "starting" && <Badge variant="secondary">Iniciando</Badge>}
                 {account.manualOnly && <Badge variant="secondary">Atención manual</Badge>}
                 {account.state === "disabled" && account.error && <Badge variant="secondary">Suspendido</Badge>}
-                {["ready", "qr", "starting"].includes(account.state) ? (
+                {account.connector === "rust" ? <Badge variant="secondary">Sin Chromium</Badge> : ["ready", "qr", "starting"].includes(account.state) ? (
                   <Button variant="outline" size="sm" disabled={busyId === account.id} onClick={() => void disconnect(account)}>
                     {account.state === "ready" ? "Desvincular" : "Cancelar"}
                   </Button>

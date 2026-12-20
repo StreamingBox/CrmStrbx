@@ -17,7 +17,7 @@ import {
 import { isWhatsappWebAutomationPaused, suspendedWhatsappWebAccounts, manualOnlyWhatsappWebAccounts, whatsappAutomationPauseMessage } from "@/server/whatsapp-web/suspension";
 import { listWhatsappWebAccounts, WHATSAPP_RUST_PILOT_ACCOUNT_ID } from "@/server/whatsapp-web/accounts";
 import { whatsappWebSnapshot } from "@/server/whatsapp-web/client";
-import { getWhatsappRustSnapshot, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
+import { getWhatsappRustSnapshot, lineaWhatsappRustConfigurada, whatsappRustEnabled } from "@/server/whatsapp-rust/client";
 import { streamingBoxOrderIsActive } from "@/server/streaming-box-codes/automation";
 import {
   SALE_REMINDER_ORDER_CHECK_FAILED_REASON,
@@ -249,16 +249,16 @@ async function reactivateFutureReminders(organizationId: string, today: string, 
   if (!usesWhatsappWeb()) return;
 
   const accounts = await listWhatsappWebAccounts(organizationId);
-  const rustAccount = accounts.find((account) => account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID && account.connector === "rust");
-  const rustSnapshot = rustAccount && whatsappRustEnabled()
-    ? await getWhatsappRustSnapshot().catch(() => null)
-    : null;
+  const rustSnapshots = new Map(await Promise.all(accounts
+    .filter((account) => account.connector === "rust" && whatsappRustEnabled() &&
+      (account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID || lineaWhatsappRustConfigurada(account.id, account.phone)))
+    .map(async (account) => [account.id, await getWhatsappRustSnapshot(account.id).catch(() => null)] as const)));
   const readyAccountIds = accounts.filter((account) => {
     if (isWhatsappWebAutomationPaused(account.id, account.phone)) return false;
     if (account.connector === "rust") {
-      return account.id === WHATSAPP_RUST_PILOT_ACCOUNT_ID &&
-        rustSnapshot?.state === "ready" &&
-        rustSnapshot.phone?.replace(/\D/g, "") === account.phone?.replace(/\D/g, "");
+      const snapshot = rustSnapshots.get(account.id);
+      return snapshot?.state === "ready" &&
+        snapshot.phone?.replace(/\D/g, "") === account.phone?.replace(/\D/g, "");
     }
     if (!account.autoConnect) return false;
     const snapshot = whatsappWebSnapshot(account.id, account.phone);
