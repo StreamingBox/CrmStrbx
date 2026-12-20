@@ -29,6 +29,8 @@ export const envSchema = z.object({
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
   /** Transporte fijo del canal WhatsApp: `web` usa QR + sesión persistente. */
   WHATSAPP_TRANSPORT: z.enum(["meta", "web"]).default("meta"),
+  /** Apagado tras migrar todas las cuentas QR para no iniciar Chromium. */
+  WHATSAPP_WEB_ENABLED: z.string().optional(),
   /** 094: conector QR Rust experimental, apagado salvo activación explícita. */
   WHATSAPP_RUST_ENABLED: z.string().optional(),
   WHATSAPP_RUST_URL: z.string().optional(),

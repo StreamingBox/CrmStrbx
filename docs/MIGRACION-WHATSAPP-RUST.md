@@ -1,0 +1,44 @@
+# Migración de WhatsApp Web a WhatsApp-Rust
+
+## Objetivo
+
+Atender las líneas QR con el conector Rust, conservar su identidad dentro del CRM y retirar Chromium después de completar la recuperación histórica. La sesión Rust persistente vive en su propio volumen cifrado. El historial del CRM y los adjuntos disponibles conservan sus rutas actuales de almacenamiento.
+
+## Producción
+
+Las versiones CRM 1.11.19 y posteriores configuran las cuentas migradas con `connector=rust` y reconexión automática. Las sesiones Rust se ejecutan en contenedores separados. La antigua sesión de WhatsApp Web solo se puede iniciar en modo histórico cuando `WHATSAPP_RUST_PREPARE=on`. No debe recibir mensajes ni hacer envíos al cliente durante esta etapa.
+
+La recuperación de chats guarda un checkpoint por cuenta bajo `/data/whatsapp-migration`. Cada chat se marca completo después de importar su historial. Los adjuntos históricos se recuperan en lotes con concurrencia acotada. Solo se considera terminada la lectura cuando `state=completed`, `errors=0` y `chatsProcessed=chatsFound` para cada cuenta.
+
+Consulta de estado, desde el directorio protegido de operaciones:
+
+```bash
+python3 /opt/strbx/experiments/whatsapp-migracion-11112/operar-11119.py sync-status
+python3 /opt/strbx/experiments/whatsapp-migracion-11112/estado-rust.py \
+  strbx-whatsapp-migracion-whatsapp-2-1 \
+  strbx-whatsapp-migracion-whatsapp-4-1
+```
+
+El endpoint temporal de recuperación requiere `WHATSAPP_RUST_PREPARE=on`, autorización Bearer y una cuenta Rust configurada. Solo admite adjuntos de esa cuenta. Al terminar la importación y la recuperación de adjuntos, apaga `WHATSAPP_RUST_PREPARE` y recrea la aplicación. No registres tokens, teléfonos, IDs de chat, contenido ni credenciales en este runbook.
+
+## Retirada de Chromium y su caché
+
+Haz esta limpieza después de verificar el checkpoint completo de ambas cuentas. Antes, conserva el respaldo cifrado de base de datos y sesión existente. No borres historial de MariaDB, adjuntos del CRM ni el volumen cifrado de Rust.
+
+1. Apaga `WHATSAPP_RUST_PREPARE` y establece `WHATSAPP_WEB_ENABLED=off`. Confirma que todas las cuentas activas tienen conector Rust y todos sus servicios están `ready`.
+2. Despliega CRM 1.11.20 o posterior. Esa imagen no incluye el paquete `chromium-headless-shell`. Comprueba salud CRM, estado de Rust, recepción y envío por cada línea y las automatizaciones configuradas.
+3. Detén los clientes históricos de WhatsApp Web y elimina únicamente sus perfiles de navegador bajo `/srv/strbx/data/crm/app/whatsapp-web`. Conserva los checkpoints hasta cerrar la verificación y luego elimina solo los archivos de checkpoint de esta migración.
+4. Verifica que no queden procesos Chromium en el contenedor CRM y que el directorio de perfiles haya desaparecido. No ejecutes una limpieza global de Docker ni borres volúmenes.
+
+Los mensajes y medios vinculados que el CRM ya importó se conservan en su base y almacenamiento del CRM. Eliminar el perfil Chromium borra la copia de caché y credenciales de WhatsApp Web, no los registros CRM ni la sesión SQLCipher de Rust.
+
+## Límites conocidos del conector
+
+El conector Rust conserva capacidades diferentes de WhatsApp Web. El envío de archivos está limitado a 16 MiB y el envío de stickers no está disponible. La API de acciones del Chromium anterior tampoco se debe dar por soportada por Rust sin una implementación y prueba explícitas. La limpieza debe ocurrir después de validar los flujos reales que necesita el negocio.
+
+## Registro de cambios
+
+- CRM 1.11.17 añadió lectura histórica por páginas y checkpoint por chat.
+- CRM 1.11.18 limitó la cola de descargas históricas y añadió recuperación protegida de adjuntos pendientes.
+- CRM 1.11.19 permite un intento acotado en la recuperación masiva; los reintentos normales bajo demanda se mantienen.
+- La recuperación de grupos puede tardar más que la de conversaciones individuales. Un perfil histórico no se elimina mientras queden chats pendientes.

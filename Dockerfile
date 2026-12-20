@@ -45,12 +45,9 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 # en /app, que es de root: el default de la app (./.dev-media) es solo para
 # desarrollo local. No se define en la plataforma: basta montar /data.
 ENV MEDIA_DIR=/data/media
-# Chromium queda en la imagen final (no en el builder) para evitar descargarlo
-# durante cada arranque; Puppeteer usa el ejecutable del sistema.
 # su-exec: el entrypoint arranca como root SOLO para dejar /data escribible y
 # baja a `vocero` antes de correr la app (idea de #40).
-RUN apk add --no-cache su-exec chromium-headless-shell ca-certificates ttf-freefont \
-    && ln -sf /usr/bin/chromium-headless-shell /usr/bin/chromium-browser
+RUN apk add --no-cache su-exec ca-certificates ttf-freefont
 RUN addgroup -S vocero && adduser -S vocero -G vocero
 # El punto de montaje nace de `vocero`: un volumen nombrado nuevo hereda ese
 # dueño al montarse vacío. Los que llegan como root o un bind mount

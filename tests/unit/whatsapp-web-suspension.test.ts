@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resumeConfiguredWhatsappWebAccounts, sendWhatsappWebText, startWhatsappWeb, whatsappWebSnapshot } from "@/server/whatsapp-web/client";
+import { resumeConfiguredWhatsappWebAccounts, sendWhatsappWebText, startWhatsappWeb, whatsappWebEnabled, whatsappWebSnapshot } from "@/server/whatsapp-web/client";
 import { requiresWhatsappSessionReview, isWhatsappWebAccountSuspended, isWhatsappWebAutomationPaused } from "@/server/whatsapp-web/suspension";
 
 const state = vi.hoisted(() => ({
@@ -48,6 +48,14 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("suspensión operativa por línea QR", () => {
+  it("apaga Chromium después de migrar las cuentas al conector Rust", async () => {
+    vi.stubEnv("WHATSAPP_WEB_ENABLED", "off");
+    expect(whatsappWebEnabled()).toBe(false);
+    expect(whatsappWebSnapshot("wa2")).toMatchObject({ enabled: false, state: "disabled", qrDataUrl: null });
+    await resumeConfiguredWhatsappWebAccounts("org");
+    expect(state.clients).toBe(0);
+  });
+
   it("no inicia Chromium para una cuenta asignada al conector sin navegador", async () => {
     const anteriores = state.accounts;
     state.accounts = [{ id: "wa-rust", autoConnect: true, connector: "rust" }];

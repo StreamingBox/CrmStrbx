@@ -412,7 +412,8 @@ function queueInitialWhatsappSync(current: Runtime, client: Client, accountId: s
 }
 
 export function whatsappWebEnabled(): boolean {
-  return process.env.WHATSAPP_TRANSPORT === "web";
+  return process.env.WHATSAPP_TRANSPORT === "web" &&
+    process.env.WHATSAPP_WEB_ENABLED !== "off";
 }
 
 export function whatsappWebSnapshot(accountId: string, knownPhone?: string | null): WhatsappWebSnapshot {

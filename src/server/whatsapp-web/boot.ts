@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { usesWhatsappWeb } from "@/server/whatsapp/transport";
 import { resumeWhatsappForNavigation } from "./auto-resume";
+import { whatsappWebEnabled } from "./client";
 
 /** Enumera organizaciones; la reanudación consulta sus cuentas con aislamiento. */
 export async function restoreWhatsappAfterRestart(): Promise<void> {
-  if (!usesWhatsappWeb()) return;
+  if (!whatsappWebEnabled()) return;
   const organizations = await getDb().selectDistinct({ organizationId: schema.whatsappWebAccount.organizationId })
     .from(schema.whatsappWebAccount).where(eq(schema.whatsappWebAccount.autoConnect, true));
   const results = await Promise.allSettled(organizations.map(({ organizationId }) => resumeWhatsappForNavigation(organizationId)));
@@ -17,7 +17,7 @@ export async function restoreWhatsappAfterRestart(): Promise<void> {
 
 /** No bloquea el arranque HTTP ni necesita una pestaña autenticada abierta. */
 export function resumeWhatsappOnBoot(): void {
-  if (!usesWhatsappWeb()) return;
+  if (!whatsappWebEnabled()) return;
   void restoreWhatsappAfterRestart().catch(() => {
     console.error("[whatsapp-web] no se pudieron consultar las sesiones al arrancar; se reintentará");
     const retry = setTimeout(resumeWhatsappOnBoot, 15_000);

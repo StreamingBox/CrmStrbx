@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.20 — Retirada segura de Chromium
+
+- Permite apagar el runtime WhatsApp Web después de la migración, sin cambiar el transporte global ni las líneas Rust.
+- La imagen de la aplicación deja de instalar Chromium.
+- Añade una prueba de que las cuentas Rust no intentan reanudar las sesiones antiguas al arrancar.
+
 ## 1.11.19 — Recuperación de adjuntos históricos
 
 - Limita a un intento la recuperación masiva de adjuntos y conserva los reintentos normales bajo demanda.

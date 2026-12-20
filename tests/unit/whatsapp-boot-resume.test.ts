@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { restoreWhatsappAfterRestart, resumeWhatsappOnBoot } from "@/server/whatsapp-web/boot";
 
-const state = vi.hoisted(() => ({ web: true, organizations: [{ organizationId: "org_a" }, { organizationId: "org_b" }],
+const state = vi.hoisted(() => ({ webEnabled: true, organizations: [{ organizationId: "org_a" }, { organizationId: "org_b" }],
   query: vi.fn(), resume: vi.fn() }));
-vi.mock("@/server/whatsapp/transport", () => ({ usesWhatsappWeb: () => state.web }));
 vi.mock("@/server/whatsapp-web/auto-resume", () => ({ resumeWhatsappForNavigation: state.resume }));
+vi.mock("@/server/whatsapp-web/client", () => ({ whatsappWebEnabled: () => state.webEnabled }));
 vi.mock("@/lib/db", async (original) => {
   const actual = await original<typeof import("@/lib/db")>();
   return { ...actual, getDb: () => ({ selectDistinct: () => ({ from: () => ({ where: state.query }) }) }) };
 });
 beforeEach(() => {
-  state.web = true;
+  state.webEnabled = true;
   state.organizations = [{ organizationId: "org_a" }, { organizationId: "org_b" }];
   state.query.mockReset().mockImplementation(async () => state.organizations);
   state.resume.mockReset().mockResolvedValue(undefined);
@@ -31,8 +31,8 @@ describe("reanudación de WhatsApp sin navegador abierto", () => {
       expect(error).toHaveBeenCalledOnce();
     } finally { error.mockRestore(); }
   });
-  it("no consulta ni conecta sesiones cuando el transporte es Meta", async () => {
-    state.web = false;
+  it("no consulta ni conecta sesiones cuando Chromium está apagado", async () => {
+    state.webEnabled = false;
     resumeWhatsappOnBoot();
     await restoreWhatsappAfterRestart();
     expect(state.query).not.toHaveBeenCalled();

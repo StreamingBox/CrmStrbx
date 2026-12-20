@@ -1266,3 +1266,12 @@ docker compose -f compose.yml exec caddy caddy reload --config /etc/caddy/Caddyf
 
 Así cada sitio puede desplegarse por separado y compartir HTTPS sin compartir
 su configuración ni sus datos persistentes.
+
+## Migración de líneas WhatsApp a Rust
+
+La guía para verificar la recuperación histórica y retirar los perfiles
+Chromium una vez terminada está en
+[`docs/MIGRACION-WHATSAPP-RUST.md`](../../docs/MIGRACION-WHATSAPP-RUST.md).
+No elimines los perfiles mientras haya chats pendientes. Al limpiar, conserva
+la base del CRM, los adjuntos disponibles y el volumen cifrado de las sesiones
+Rust. Evita `docker system prune` y otras limpiezas globales.
