@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.24 — Fin correcto de historial WhatsApp
+
+- Trata una página repetida sin IDs nuevos como fin del historial disponible, conserva los mensajes importados y guarda el checkpoint del chat.
+- Añade una regresión que verifica el cierre completo tras importar la última página.
+
 ## 1.11.23 — Diagnóstico seguro de historiales WhatsApp
 
 - Añade detalle técnico saneado a los chats históricos que agotan los reintentos; oculta JID, teléfonos, correos y URL.
