@@ -603,6 +603,7 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
               if (intento < 2) await new Promise((resolve) => setTimeout(resolve, (intento + 1) * 1500));
               else console.warn("[whatsapp-web] chat pendiente de recuperación", {
                 accountId, etapa, tipo: error instanceof Error ? error.name : "Error",
+                detalle: detalleErrorHistorial(error, chat.id._serialized),
               });
             }
           }
@@ -2318,4 +2319,14 @@ export function singleReadyWhatsappWebAccount(organizationId: string): string | 
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function detalleErrorHistorial(error: unknown, chatId: string): string {
+  return errorMessage(error)
+    .replaceAll(chatId, "[chat]")
+    .replace(/\b\d{5,20}@(c\.us|s\.whatsapp\.net|g\.us|lid|broadcast)\b/gi, "[identidad]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[correo]")
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/\b\d{7,16}\b/g, "[número]")
+    .slice(0, 180) || "Error sin detalle";
 }

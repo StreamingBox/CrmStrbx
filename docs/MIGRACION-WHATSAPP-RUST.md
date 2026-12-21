@@ -50,3 +50,4 @@ El conector Rust conserva capacidades diferentes de WhatsApp Web. El envío de a
 - CRM 1.11.19 permite un intento acotado en la recuperación masiva; los reintentos normales bajo demanda se mantienen.
 - La recuperación de grupos puede tardar más que la de conversaciones individuales. Un perfil histórico no se elimina mientras queden chats pendientes.
 - CRM 1.11.22 trata los contadores de no leídos como datos auxiliares durante la importación histórica; los errores de historial y de checkpoint siguen dejando el chat pendiente.
+- CRM 1.11.23 registra la fase y un detalle técnico saneado tras agotar los reintentos; oculta JID, números, correos y enlaces.
