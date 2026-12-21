@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.22 — Recuperación histórica de WhatsApp
+
+- Evita que un fallo del contador auxiliar de no leídos deje sin checkpoint un historial ya importado.
+- Distingue en los logs si un chat pendiente falló durante lectura, sincronización auxiliar o guardado del checkpoint, sin registrar identidad ni contenido.
+
 ## 1.11.21 — Corrección de saludo de Irene y migración sin Chromium
 
 - Restaura el saludo inicial y la pregunta de plataforma que ya define el árbol, sin duplicarla cuando está configurada en el saludo.

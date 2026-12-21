@@ -573,6 +573,7 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
           if (current.client !== client || current.state !== "ready") throw new Error("Sesión desconectada");
           let completado = false;
           for (let intento = 0; intento < 3 && !completado; intento++) {
+            let etapa: "lectura_historial" | "contador_no_leidos" | "checkpoint" = "lectura_historial";
             try {
               const seen = new Set<string>();
               const compartido: { valor?: ContextoChatHistorico } = {};
@@ -584,14 +585,24 @@ export function sincronizarHistorialMigracion(organizationId: string, accountId:
                   for (const message of batch) seen.add(serializedWebMessageId(message));
                 }
               }
-              await syncWhatsappWebChatUnreadCount(current, client, chat);
+              // El contador es metadato auxiliar. Un error al sincronizarlo no
+              // debe invalidar el historial que ya quedó importado.
+              etapa = "contador_no_leidos";
+              try {
+                await syncWhatsappWebChatUnreadCount(current, client, chat);
+              } catch (error) {
+                console.warn("[whatsapp-web] historial importado; no se pudo actualizar el contador de no leídos", {
+                  accountId, tipo: error instanceof Error ? error.name : "Error",
+                });
+              }
+              etapa = "checkpoint";
               await appendFile(archivo, JSON.stringify(chat.id._serialized) + "\n", { mode: 0o600 });
               job.chatsProcessed++;
               completado = true;
             } catch (error) {
               if (intento < 2) await new Promise((resolve) => setTimeout(resolve, (intento + 1) * 1500));
               else console.warn("[whatsapp-web] chat pendiente de recuperación", {
-                accountId, tipo: error instanceof Error ? error.name : "Error",
+                accountId, etapa, tipo: error instanceof Error ? error.name : "Error",
               });
             }
           }

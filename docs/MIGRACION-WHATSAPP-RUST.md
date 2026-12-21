@@ -8,7 +8,7 @@ Atender las líneas QR con el conector Rust, conservar su identidad dentro del C
 
 Las versiones CRM 1.11.19 y posteriores configuran las cuentas migradas con `connector=rust` y reconexión automática. Las sesiones Rust se ejecutan en contenedores separados. La antigua sesión de WhatsApp Web solo se puede iniciar en modo histórico cuando `WHATSAPP_RUST_PREPARE=on`. No debe recibir mensajes ni hacer envíos al cliente durante esta etapa.
 
-La recuperación de chats guarda un checkpoint por cuenta bajo `/data/whatsapp-migration`. Cada chat se marca completo después de importar su historial. Los adjuntos históricos se recuperan en lotes con concurrencia acotada. Solo se considera terminada la lectura cuando `state=completed`, `errors=0` y `chatsProcessed=chatsFound` para cada cuenta.
+La recuperación de chats guarda un checkpoint por cuenta bajo `/data/whatsapp-migration`. Cada chat se marca completo después de importar su historial. Los adjuntos históricos se recuperan en lotes con concurrencia acotada. El contador de no leídos es metadato auxiliar: si falla su actualización, no invalida el historial importado ni bloquea el checkpoint. Solo se considera terminada la lectura cuando `state=completed`, `errors=0` y `chatsProcessed=chatsFound` para cada cuenta.
 
 Después de reconectar Chromium, WhatsApp Web puede exponer primero una lista
 parcial de chats. Guarda el mayor `chatsFound` observado por cuenta como línea
@@ -49,3 +49,4 @@ El conector Rust conserva capacidades diferentes de WhatsApp Web. El envío de a
 - CRM 1.11.18 limitó la cola de descargas históricas y añadió recuperación protegida de adjuntos pendientes.
 - CRM 1.11.19 permite un intento acotado en la recuperación masiva; los reintentos normales bajo demanda se mantienen.
 - La recuperación de grupos puede tardar más que la de conversaciones individuales. Un perfil histórico no se elimina mientras queden chats pendientes.
+- CRM 1.11.22 trata los contadores de no leídos como datos auxiliares durante la importación histórica; los errores de historial y de checkpoint siguen dejando el chat pendiente.
