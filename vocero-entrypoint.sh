@@ -25,6 +25,7 @@ APP_USER=vocero
 
 install_whatsapp_browser() {
   [ "${WHATSAPP_TRANSPORT:-}" = "web" ] || return 0
+  [ "${WHATSAPP_WEB_ENABLED:-on}" != "off" ] || return 0
   if command -v chromium-browser >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-headless-shell >/dev/null 2>&1; then
     return 0
   fi

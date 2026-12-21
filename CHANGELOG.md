@@ -3,6 +3,7 @@
 ## 1.11.24 — Fin correcto de historial WhatsApp
 
 - Trata una página repetida sin IDs nuevos como fin del historial disponible, conserva los mensajes importados y guarda el checkpoint del chat.
+- Evita instalar Chromium cuando WhatsApp Web está apagado, incluso si la recuperación de adjuntos Rust sigue habilitada.
 - Añade una regresión que verifica el cierre completo tras importar la última página.
 
 ## 1.11.23 — Diagnóstico seguro de historiales WhatsApp
