@@ -98,6 +98,41 @@ describe("sincronización incremental de WhatsApp", () => {
       await rm(temp, { recursive: true, force: true });
     }
   });
+  it("termina el historial cuando WhatsApp repite la última página sin mensajes nuevos", async () => {
+    vi.stubEnv("WHATSAPP_TRANSPORT", "web");
+    const temp = await mkdtemp(join(tmpdir(), "strbx-whatsapp-history-end-"));
+    vi.stubEnv("WHATSAPP_WEB_DATA_PATH", join(temp, "profiles", "session"));
+    const chat = { id: { _serialized: "fixture@g.us" }, isGroup: true, name: "Prueba", unreadCount: 0 };
+    const olderMessage = {
+      id: { _serialized: "fixture@g.us_older" }, from: "fixture@g.us", fromMe: false,
+      type: "chat", body: "Mensaje histórico", t: 1, hasQuotedMsg: false,
+    };
+    const client = {
+      getChats: vi.fn().mockResolvedValue([chat]),
+      pupPage: {
+        evaluate: vi.fn((_fn: unknown, input: { anteriores: boolean }) => Promise.resolve(
+          input.anteriores ? { total: 0, mensajes: [olderMessage] } : { total: 0, mensajes: [] }
+        )),
+      },
+    };
+    vi.stubGlobal("__strbxWhatsappWeb", new Map([["account", { accountId: "account", organizationId: "org_test",
+      state: "ready", client, webChatIdsByPhone: new Map() }]]));
+    vi.stubGlobal("__strbxWhatsappWebMigrationJobs", new Map());
+    try {
+      sincronizarHistorialMigracion("org_test", "account");
+      await vi.waitFor(() => expect(estadoHistorialMigracion("org_test", "account")?.state).toBe("completed"));
+      expect(estadoHistorialMigracion("org_test", "account")).toMatchObject({ chatsFound: 1, chatsProcessed: 1, errors: 0 });
+      expect(client.pupPage.evaluate).toHaveBeenCalledTimes(3);
+      expect(ingestInboundMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        waMessageId: "web:account:fixture@g.us_older", text: "Mensaje histórico", historicalSync: true,
+      }));
+      const [file] = await readdir(join(temp, "profiles", "whatsapp-migration"));
+      const checkpoints = await readFile(join(temp, "profiles", "whatsapp-migration", file!), "utf8");
+      expect(checkpoints).toContain('"fixture@g.us"');
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  });
   it("importa el caption interactivo y recupera un registro vacío sin reingestarlo", async () => {
     vi.stubEnv("WHATSAPP_TRANSPORT", "web");
     const chat = { id: { _serialized: "fixture@g.us" }, isGroup: true, name: "Prueba", unreadCount: 0,

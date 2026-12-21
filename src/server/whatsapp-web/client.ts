@@ -660,7 +660,10 @@ async function* paginasHistorialMigracion(client: Client, chatId: string): Async
     const mensajes = resultado.mensajes.map(m => new Constructor(client, m));
     const nuevos = mensajes.filter(m => !vistos.has(serializedWebMessageId(m)));
     for (const m of mensajes) vistos.add(serializedWebMessageId(m));
-    if (!nuevos.length) throw new Error("WhatsApp repitió la página histórica");
+    // Algunas versiones de WhatsApp Web repiten la última página al llegar
+    // al inicio disponible del chat, en vez de devolver una página vacía.
+    // Sin IDs nuevos no hay progreso adicional que importar.
+    if (!nuevos.length) return;
     yield nuevos;
   }
   throw new Error("El historial excede el límite de páginas");
