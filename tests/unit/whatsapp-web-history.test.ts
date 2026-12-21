@@ -72,6 +72,32 @@ describe("sincronización incremental de WhatsApp", () => {
       await rm(temp, { recursive: true, force: true });
     }
   });
+  it("registra la fase y un detalle saneado al fallar la lectura histórica", async () => {
+    vi.stubEnv("WHATSAPP_TRANSPORT", "web");
+    const temp = await mkdtemp(join(tmpdir(), "strbx-whatsapp-history-error-"));
+    vi.stubEnv("WHATSAPP_WEB_DATA_PATH", join(temp, "profiles", "session"));
+    const chat = { id: { _serialized: "573001234567-123456789@g.us" }, isGroup: true, name: "Prueba", unreadCount: 0 };
+    const client = {
+      getChats: vi.fn().mockResolvedValue([chat]),
+      pupPage: { evaluate: vi.fn().mockRejectedValue(new Error("Fallo 573001234567-123456789@g.us https://privado.invalid/recurso")) },
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("__strbxWhatsappWeb", new Map([["account", { accountId: "account", organizationId: "org_test",
+      state: "ready", client, webChatIdsByPhone: new Map() }]]));
+    vi.stubGlobal("__strbxWhatsappWebMigrationJobs", new Map());
+    try {
+      sincronizarHistorialMigracion("org_test", "account");
+      await vi.waitFor(() => expect(estadoHistorialMigracion("org_test", "account")?.state).toBe("failed"), { timeout: 8000 });
+      const entry = warn.mock.calls.find(([message]) => message === "[whatsapp-web] chat pendiente de recuperación");
+      expect(entry?.[1]).toMatchObject({ etapa: "lectura_historial", tipo: "Error" });
+      expect(String((entry?.[1] as { detalle?: string } | undefined)?.detalle)).toContain("[chat]");
+      expect(String((entry?.[1] as { detalle?: string } | undefined)?.detalle)).not.toContain("privado.invalid");
+      expect(String((entry?.[1] as { detalle?: string } | undefined)?.detalle)).not.toContain("573001234567");
+    } finally {
+      warn.mockRestore();
+      await rm(temp, { recursive: true, force: true });
+    }
+  });
   it("importa el caption interactivo y recupera un registro vacío sin reingestarlo", async () => {
     vi.stubEnv("WHATSAPP_TRANSPORT", "web");
     const chat = { id: { _serialized: "fixture@g.us" }, isGroup: true, name: "Prueba", unreadCount: 0,

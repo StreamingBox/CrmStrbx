@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.23 — Diagnóstico seguro de historiales WhatsApp
+
+- Añade detalle técnico saneado a los chats históricos que agotan los reintentos; oculta JID, teléfonos, correos y URL.
+- Verifica con una prueba que la causa se registre sin exponer identificadores ni enlaces.
+
 ## 1.11.22 — Recuperación histórica de WhatsApp
 
 - Evita que un fallo del contador auxiliar de no leídos deje sin checkpoint un historial ya importado.
