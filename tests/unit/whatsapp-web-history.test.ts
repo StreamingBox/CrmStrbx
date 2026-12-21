@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startWhatsappWebSync, whatsappWebSyncStatus, startWhatsappWebConversationSync,
-  whatsappWebConversationSyncStatus } from "@/server/whatsapp-web/client";
-import { ingestInboundMessage, restoreEmptyWhatsappWebMessageText } from "@/server/inbox/ingest";
+  whatsappWebConversationSyncStatus, sincronizarHistorialMigracion, estadoHistorialMigracion } from "@/server/whatsapp-web/client";
+import { ingestInboundMessage, restoreEmptyWhatsappWebMessageText, syncWhatsappWebUnreadCount } from "@/server/inbox/ingest";
 import { ensureAssetAvailable } from "@/server/whatsapp/media";
 import { knownWhatsappWebMessages, prioritizeWhatsappChats } from "@/server/whatsapp-web/history";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 vi.mock("@/server/inbox/ingest", () => ({
   ensureWhatsappWebGroupConversation: vi.fn().mockResolvedValue(null), ingestInboundMessage: vi.fn(),
@@ -45,6 +48,29 @@ describe("sincronización incremental de WhatsApp", () => {
     const rows = [{ unreadCount: 0, timestamp: 50 }, { unreadCount: 2, timestamp: 1 }, { unreadCount: 0, timestamp: 100 }];
     expect(prioritizeWhatsappChats(rows)).toEqual([rows[1], rows[2], rows[0]]);
     expect(rows[0]?.timestamp).toBe(50);
+  });
+  it("marca el historial completo aunque falle el contador auxiliar de no leídos", async () => {
+    vi.stubEnv("WHATSAPP_TRANSPORT", "web");
+    const temp = await mkdtemp(join(tmpdir(), "strbx-whatsapp-migration-"));
+    vi.stubEnv("WHATSAPP_WEB_DATA_PATH", join(temp, "profiles", "session"));
+    const chat = { id: { _serialized: "fixture@g.us" }, isGroup: true, name: "Prueba", unreadCount: 0 };
+    const client = {
+      getChats: vi.fn().mockResolvedValue([chat]),
+      pupPage: { evaluate: vi.fn().mockResolvedValue({ total: 0, mensajes: [] }) },
+    };
+    vi.mocked(syncWhatsappWebUnreadCount).mockRejectedValueOnce(new Error("fallo de prueba"));
+    vi.stubGlobal("__strbxWhatsappWeb", new Map([["account", { accountId: "account", organizationId: "org_test",
+      state: "ready", client, webChatIdsByPhone: new Map() }]]));
+    vi.stubGlobal("__strbxWhatsappWebMigrationJobs", new Map());
+    try {
+      expect(sincronizarHistorialMigracion("org_test", "account")).toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(estadoHistorialMigracion("org_test", "account")?.state).toBe("completed"));
+      const [file] = await readdir(join(temp, "profiles", "whatsapp-migration"));
+      const checkpoints = await readFile(join(temp, "profiles", "whatsapp-migration", file!), "utf8");
+      expect(checkpoints).toContain('"fixture@g.us"');
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
   });
   it("importa el caption interactivo y recupera un registro vacío sin reingestarlo", async () => {
     vi.stubEnv("WHATSAPP_TRANSPORT", "web");
