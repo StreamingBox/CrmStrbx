@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.25 — Envío de stickers por WhatsApp-Rust
+
+- Habilita el envío de stickers WebP estáticos y animados por las líneas sin Chromium, con límite de 100 KiB y 500 KiB respectivamente.
+- El conector Rust sube el sticker como media nativa de WhatsApp y confirma el mensaje antes de registrarlo como enviado en el CRM.
+- Actualiza la guía de operación y la documentación de migración.
+
 ## 1.11.24 — Fin correcto de historial WhatsApp
 
 - Trata una página repetida sin IDs nuevos como fin del historial disponible, conserva los mensajes importados y guarda el checkpoint del chat.
