@@ -1,6 +1,6 @@
 name: strbx-whatsapp-migracion
 x-conector: &conector
-  image: strbx-rust:migracion-11128
+  image: strbx-rust:migracion-11129
   build:
     context: ../qr-piloto
   command: ["servicio"]
