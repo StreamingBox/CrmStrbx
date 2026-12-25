@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.26 — Stickers en WhatsApp 2 y 4 sin Chromium
+
+- La publicación actualiza la app y reconstruye explícitamente los conectores Rust de WhatsApp 2 y 4, que usan un Compose separado del piloto.
+- Cada línea conserva su sesión en el volumen persistente al recrear el contenedor; no requiere migración de MariaDB ni volver a escanear el QR.
+- Versiona la imagen de los conectores migrados para poder desplegar y revertirlos de forma clara.
+
 ## 1.11.25 — Envío de stickers por WhatsApp-Rust
 
 - Habilita el envío de stickers WebP estáticos y animados por las líneas sin Chromium, con límite de 100 KiB y 500 KiB respectivamente.

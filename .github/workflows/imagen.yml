@@ -49,6 +49,12 @@ jobs:
       - name: Probar conector WhatsApp-Rust
         run: cargo test --locked --manifest-path deploy/vps/qr-piloto/Cargo.toml
 
+      - name: Validar Compose de WhatsApp 2 y 4 sin Chromium
+        env:
+          WHATSAPP_RUST_LINES_API_TOKEN: token-de-prueba
+          WHATSAPP_RUST_LINES_CRM_TOKEN: token-de-prueba
+        run: docker compose -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml config --quiet
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Entrar a GHCR (solo al publicar)
