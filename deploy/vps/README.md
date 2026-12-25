@@ -170,15 +170,16 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
-### Envío de stickers por WhatsApp-Rust — 1.11.25
+### Stickers en WhatsApp 2 y 4 sin Chromium — 1.11.26
 
 Permite enviar stickers WebP estáticos de hasta 100 KiB y animados de hasta
-500 KiB desde las líneas Rust. No requiere migración de MariaDB. Reconstruye
-`app` y `whatsapp-rust`; la sesión permanece en el volumen persistente y no se
-debe borrar ni reemplazar.
+500 KiB desde las líneas Rust. WhatsApp 2 y 4 usan un Compose de migración
+separado; por eso se reconstruyen explícitamente junto con la app y el servicio
+piloto. No requiere migración de MariaDB ni volver a escanear QR. Las sesiones
+persistentes de cada línea deben conservarse.
 
 ```bash
-cd /opt/strbx/releases/strbx-crm-v1.11.25
+cd /opt/strbx/releases/strbx-crm-v1.11.26
 docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
@@ -191,15 +192,25 @@ docker compose --env-file /opt/strbx/sites/crm/.env \
   --profile whatsapp-rust build \
   --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app whatsapp-rust
 docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  build whatsapp-2 whatsapp-4
+docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml \
   --profile whatsapp-rust up -d --no-deps app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  up -d --no-deps whatsapp-2 whatsapp-4
 curl -fsS https://crm.strbx.com.co/api/health
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml ps
 ```
 
-Comprueba también que `whatsapp-rust` quede sano y no elimines
-`/srv/strbx/data/crm/whatsapp-rust`.
+Comprueba que `app`, `whatsapp-rust`, `whatsapp-2` y `whatsapp-4` queden sanos.
+No elimines `/srv/strbx/data/crm/whatsapp-rust`,
+`/srv/strbx/data/crm/whatsapp-observacion/wa2` ni
+`/srv/strbx/data/crm/whatsapp-observacion/wa4`.
 
 ### Fallar cerrado cuando Irene no tiene árbol comercial — 1.11.8
 
