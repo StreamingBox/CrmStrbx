@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   getWhatsappRustSnapshot,
+  lineaWhatsappRustConfigurada,
   sendWhatsappRustMedia,
   sendWhatsappRustText,
+  whatsappRustAccountConfigured,
   whatsappRustConfigured,
 } from "@/server/whatsapp-rust/client";
 
@@ -33,6 +36,31 @@ describe("cliente interno del piloto WhatsApp-Rust", () => {
     expect(whatsappRustConfigured()).toBe(false);
     state.env.WHATSAPP_RUST_CRM_TOKEN = state.env.WHATSAPP_RUST_API_TOKEN;
     expect(whatsappRustConfigured()).toBe(false);
+  });
+
+  it("reconoce el piloto y valida la línea migrada por ID y teléfono", () => {
+    expect(whatsappRustAccountConfigured("waweb_rust_pilot", "573247760836")).toBe(true);
+    state.env.WHATSAPP_RUST_LINES = JSON.stringify({
+      waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573001234567" },
+    });
+    state.env.WHATSAPP_RUST_LINES_API_TOKEN = "c".repeat(64);
+    state.env.WHATSAPP_RUST_LINES_CRM_TOKEN = "d".repeat(64);
+    expect(lineaWhatsappRustConfigurada("waweb_linea2", "573001234567")).toBe(true);
+    expect(whatsappRustAccountConfigured("waweb_linea2", "+57 300 123 4567")).toBe(true);
+    expect(whatsappRustAccountConfigured("waweb_linea2", "573009999999")).toBe(false);
+  });
+
+  it("pasa al CRM el mapa y los secretos de las líneas migradas", () => {
+    const compose = readFileSync(new URL("../../deploy/vps/crm/docker-compose.whatsapp-migracion.yml", import.meta.url), "utf8");
+    const runbook = readFileSync(new URL("../../deploy/vps/README.md", import.meta.url), "utf8");
+    for (const variable of [
+      "WHATSAPP_RUST_LINES:",
+      "WHATSAPP_RUST_LINES_API_TOKEN:",
+      "WHATSAPP_RUST_LINES_CRM_TOKEN:",
+    ]) {
+      expect(compose).toContain(variable);
+    }
+    expect(runbook).toContain("-f deploy/vps/crm/docker-compose.whatsapp-migracion.yml");
   });
 
   it("consulta y valida el estado sin exponer la llave al navegador", async () => {

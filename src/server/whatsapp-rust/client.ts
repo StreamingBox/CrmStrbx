@@ -51,6 +51,13 @@ export function lineaWhatsappRustConfigurada(accountId: string, phone: string | 
   return Boolean(linea && phone?.replace(/\D/g, "") === linea.phone);
 }
 
+/** El panel comparte una lista para el piloto y las líneas migradas. */
+export function whatsappRustAccountConfigured(accountId: string, phone: string | null): boolean {
+  return accountId === "waweb_rust_pilot"
+    ? whatsappRustConfigured()
+    : lineaWhatsappRustConfigurada(accountId, phone);
+}
+
 function serviceConfig(accountId?: string) {
   const env = getEnv();
   const linea = accountId ? lineasWhatsappRust()[accountId] : undefined;
