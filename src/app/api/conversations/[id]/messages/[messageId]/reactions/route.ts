@@ -3,10 +3,12 @@ import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { getConversation } from "@/server/inbox/queries";
+import { getWhatsappWebAccount } from "@/server/whatsapp-web/accounts";
 import {
   getWhatsappWebMessageReactions,
   reactToWhatsappWebMessage,
 } from "@/server/whatsapp-web/client";
+import { reactWhatsappRustMessage } from "@/server/whatsapp-rust/client";
 import { WHATSAPP_REACTION_OPTIONS } from "@/lib/whatsapp-reactions";
 
 export const dynamic = "force-dynamic";
@@ -59,17 +61,25 @@ async function targetFor(
       response: apiError(409, "reactions_unavailable", "Este mensaje no se puede reaccionar desde WhatsApp Web"),
     };
   }
-  return { ok: true as const, accountId, waMessageId: message.waMessageId };
+  const account = await getWhatsappWebAccount(organizationId, accountId);
+  return {
+    ok: true as const,
+    accountId,
+    connector: account?.connector ?? "web",
+    waMessageId: message.waMessageId,
+  };
 }
 
 export const GET = withAuth(async (session, _req: Request, context: Params) => {
   const { id, messageId } = await context.params;
   const target = await targetFor(session.organizationId, id, messageId);
   if (!target.ok) return target.response;
+  if (target.connector === "rust") return Response.json({ reactions: [] });
   try {
     const reactions = await getWhatsappWebMessageReactions({
       organizationId: session.organizationId,
-      ...target,
+      accountId: target.accountId,
+      waMessageId: target.waMessageId,
     });
     return Response.json({ reactions });
   } catch (error) {
@@ -88,11 +98,20 @@ export const POST = withAuth(async (session, req: Request, context: Params) => {
   const target = await targetFor(session.organizationId, id, messageId);
   if (!target.ok) return target.response;
   try {
-    await reactToWhatsappWebMessage({
-      organizationId: session.organizationId,
-      ...target,
-      emoji: parsed.data.emoji,
-    });
+    if (target.connector === "rust") {
+      await reactWhatsappRustMessage({
+        accountId: target.accountId,
+        waMessageId: target.waMessageId,
+        emoji: parsed.data.emoji,
+      });
+    } else {
+      await reactToWhatsappWebMessage({
+        organizationId: session.organizationId,
+        accountId: target.accountId,
+        waMessageId: target.waMessageId,
+        emoji: parsed.data.emoji,
+      });
+    }
     return Response.json({ ok: true });
   } catch (error) {
     return apiError(

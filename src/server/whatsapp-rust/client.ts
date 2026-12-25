@@ -1,6 +1,6 @@
 import { getEnv } from "@/lib/env";
 import { randomBytes } from "node:crypto";
-import { idMensajeRust } from "@/server/whatsapp-rust/identidad";
+import { claveMensajeWhatsappRust, idMensajeRust } from "@/server/whatsapp-rust/identidad";
 import { z } from "zod";
 
 export type WhatsappRustState = "disconnected" | "starting" | "qr" | "ready" | "auth_failure";
@@ -69,7 +69,7 @@ function serviceConfig(accountId?: string) {
 }
 
 export async function callWhatsappRust<T>(
-  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media",
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react",
   method: "GET" | "POST",
   body?: unknown,
   accountId?: string
@@ -90,7 +90,7 @@ export async function callWhatsappRust<T>(
       cache: "no-store",
       // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
       // como fallido un mensaje que sí termina entregándose.
-      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" ? 30_000 : 5_000),
+      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" ? 30_000 : 5_000),
     });
   } catch {
     throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
@@ -103,6 +103,29 @@ export async function callWhatsappRust<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+/** Envía, reemplaza o quita una reacción por la misma sesión Rust del chat. */
+export async function reactWhatsappRustMessage(input: {
+  accountId: string;
+  waMessageId: string;
+  emoji: string;
+}): Promise<void> {
+  const key = claveMensajeWhatsappRust(input.waMessageId);
+  if (!key || key.accountId !== input.accountId) {
+    throw new WhatsappRustError("Este mensaje no pertenece a la línea de WhatsApp de esta conversación.");
+  }
+  const result = await callWhatsappRust<unknown>("/react", "POST", {
+    accountId: input.accountId,
+    remoteJid: key.jid.replace(/@c\.us$/, "@s.whatsapp.net"),
+    messageId: key.id,
+    fromMe: key.fromMe,
+    participant: key.participant?.replace(/@c\.us$/, "@s.whatsapp.net") ?? null,
+    emoji: input.emoji,
+  }, input.accountId);
+  if (!z.object({ ok: z.literal(true) }).safeParse(result).success) {
+    throw new WhatsappRustError("El servicio no confirmó la reacción.");
+  }
 }
 
 function prepararEnvio(accountId: string, recipient: string) {
