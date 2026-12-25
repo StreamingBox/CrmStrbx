@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getWhatsappRustSnapshot,
+  sendWhatsappRustMedia,
   sendWhatsappRustText,
   whatsappRustConfigured,
 } from "@/server/whatsapp-rust/client";
@@ -53,5 +54,33 @@ describe("cliente interno del piloto WhatsApp-Rust", () => {
     state.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     await expect(sendWhatsappRustText({ accountId: "waweb_rust_pilot", recipient: "573001234567", text: "Hola" }))
       .rejects.toThrow("no confirmó el envío");
+  });
+
+  it("envía stickers WebP por la línea Rust como media sticker", async () => {
+    state.env.WHATSAPP_RUST_LINES = JSON.stringify({
+      waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573001234567" },
+    });
+    state.env.WHATSAPP_RUST_LINES_API_TOKEN = "c".repeat(64);
+    state.fetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { messageId: string };
+      return new Response(JSON.stringify({ messageId: body.messageId }), { status: 200 });
+    });
+
+    await expect(sendWhatsappRustMedia({
+      accountId: "waweb_linea2",
+      recipient: "573001234567",
+      kind: "sticker",
+      mimeType: "image/webp",
+      dataBase64: "UklGRg==",
+    })).resolves.toMatch(/^web:waweb_linea2:true_/);
+
+    const [url, init] = state.fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://whatsapp-rust-linea2:8080/send-media");
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      accountId: "waweb_linea2",
+      kind: "sticker",
+      mimeType: "image/webp",
+      dataBase64: "UklGRg==",
+    });
   });
 });

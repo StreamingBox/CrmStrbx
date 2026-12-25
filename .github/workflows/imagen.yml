@@ -36,6 +36,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # La app y el conector Rust se despliegan juntos cuando cambia su
+      # contrato de medios. El build de la imagen principal no compila Rust.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: deploy/vps/qr-piloto
+
+      - name: Probar conector WhatsApp-Rust
+        run: cargo test --locked --manifest-path deploy/vps/qr-piloto/Cargo.toml
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Entrar a GHCR (solo al publicar)

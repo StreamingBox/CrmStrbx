@@ -27,6 +27,8 @@ use tokio::{
 use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::media::{self, AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
+use whatsapp_rust::upload::UploadResponse;
+use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{InboundDurabilityHook, MessageId, SendOptions, SendRequest, client::Client, prelude::*};
 use whatsapp_rust_sqlite_storage::{SqliteDatabase, SqliteDatabaseConfig};
 use zeroize::Zeroizing;
@@ -822,6 +824,37 @@ struct EnvioArchivo {
     message_id: Option<String>,
 }
 
+fn mensaje_sticker(upload: UploadResponse, mime_type: String, animated: bool) -> wa::Message {
+    let mut mensaje = wa::Message::default();
+    mensaje.sticker_message = whatsapp_rust::protobuf::MessageField::some({
+        let mut sticker = wa::message::StickerMessage::default();
+        sticker.url = Some(upload.url);
+        sticker.direct_path = Some(upload.direct_path);
+        sticker.media_key = Some(upload.media_key.to_vec());
+        sticker.file_sha256 = Some(upload.file_sha256.to_vec());
+        sticker.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
+        sticker.file_length = Some(upload.file_length);
+        sticker.media_key_timestamp = Some(upload.media_key_timestamp);
+        sticker.mimetype = Some(mime_type);
+        sticker.width = Some(512);
+        sticker.height = Some(512);
+        sticker.is_animated = Some(animated);
+        sticker
+    });
+    mensaje
+}
+
+fn validar_sticker(mime_type: &str, bytes: &[u8]) -> Option<bool> {
+    if mime_type != "image/webp" || bytes.len() < 12
+        || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP"
+    {
+        return None;
+    }
+    let animated = whatsapp_rust::webp::is_animated(bytes);
+    let maximo = if animated { 500 * 1024 } else { 100 * 1024 };
+    (bytes.len() <= maximo).then_some(animated)
+}
+
 async fn enviar_archivo(
     State(servicio): State<Servicio>, headers: HeaderMap, Json(envio): Json<EnvioArchivo>,
 ) -> impl IntoResponse {
@@ -840,9 +873,19 @@ async fn enviar_archivo(
     if bytes.is_empty() || bytes.len() as u64 > MAX_ARCHIVO_BYTES {
         return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response();
     }
+    let es_sticker = envio.kind == "sticker";
+    let sticker_animado = if es_sticker {
+        match validar_sticker(&envio.mime_type, &bytes) {
+            Some(animated) => animated,
+            None => {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response();
+        }
+        }
+    } else { false };
     let tipo = match envio.kind.as_str() {
         "image" => MediaType::Image, "audio" => MediaType::Audio,
         "video" => MediaType::Video, "document" => MediaType::Document,
+        "sticker" if envio.caption.is_none() && envio.mime_type == "image/webp" => MediaType::Sticker,
         _ => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_media"}))).into_response(),
     };
     let client = servicio.sesion.lock().await.client.clone();
@@ -862,6 +905,7 @@ async fn enviar_archivo(
             "image" => { let mut o = ImageOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; media::image_message(upload, o) },
             "audio" => media::audio_message(upload, AudioOptions::default().with_mimetype(envio.mime_type)),
             "video" => { let mut o = VideoOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; media::video_message(upload, o) },
+            "sticker" => mensaje_sticker(upload, envio.mime_type, sticker_animado),
             _ => { let mut o = DocumentOptions::default().with_mimetype(envio.mime_type); o.caption = envio.caption; o.file_name = envio.file_name; media::document_message(upload, o) },
         };
         client.send(SendRequest::new(&destino, mensaje).with_options(opciones)).await.map_err(anyhow::Error::from)
@@ -892,7 +936,7 @@ fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
 
 #[cfg(test)]
 mod pruebas {
-    use super::linea_autorizada;
+    use super::{linea_autorizada, validar_sticker};
 
     #[test]
     fn las_lineas_existentes_solo_se_permiten_en_observacion() {
@@ -900,6 +944,29 @@ mod pruebas {
         assert!(linea_autorizada("573247708187", "waweb_o65tfyde442l18exdup7", true));
         assert!(!linea_autorizada("573152485340", "waweb_0uglu2c231kfoem3gvgz", false));
         assert!(!linea_autorizada("573247708187", "waweb_0uglu2c231kfoem3gvgz", true));
+    }
+
+    #[test]
+    fn valida_webp_estatico_y_rechaza_tipo_o_cabecera_incorrectos() {
+        let mut webp = b"RIFF\x04\0\0\0WEBP".to_vec();
+        assert_eq!(validar_sticker("image/webp", &webp), Some(false));
+        assert_eq!(validar_sticker("image/png", &webp), None);
+        webp[8..12].copy_from_slice(b"PNG ");
+        assert_eq!(validar_sticker("image/webp", &webp), None);
+    }
+
+    #[test]
+    fn aplica_limites_de_sticker_estatico_y_animado() {
+        let mut webp = b"RIFF\x04\0\0\0WEBP".to_vec();
+        webp.resize(100 * 1024 + 1, 0);
+        assert_eq!(validar_sticker("image/webp", &webp), None);
+
+        webp.truncate(12);
+        webp.extend_from_slice(b"VP8X\x0a\0\0\0\x02\0\0\0\0\0\0\0\0\0");
+        webp.resize(500 * 1024, 0);
+        assert_eq!(validar_sticker("image/webp", &webp), Some(true));
+        webp.push(0);
+        assert_eq!(validar_sticker("image/webp", &webp), None);
     }
 
     #[test]

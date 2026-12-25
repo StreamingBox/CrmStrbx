@@ -796,8 +796,8 @@ export async function sendMediaMessage(input: {
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
-  if (target.whatsappConnector === "rust" && (input.sendAsSticker || input.file.data.byteLength > 16 * 1024 * 1024)) {
-    throw new SendError("meta_error", "Esta línea admite archivos de hasta 16 MB; los stickers aún no están disponibles");
+  if (target.whatsappConnector === "rust" && input.file.data.byteLength > 16 * 1024 * 1024) {
+    throw new SendError("meta_error", "Esta línea admite archivos de hasta 16 MB");
   }
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
@@ -925,7 +925,7 @@ export async function sendMediaMessage(input: {
       waMessageId,
       type: kind,
       text: null,
-      status: usesWhatsappWeb() ? "sent" : "pending",
+      status: (usesWhatsappWeb() || target.whatsappConnector === "rust") ? "sent" : "pending",
       origin: "operator",
       mediaAssetId: assetId,
       media: asset,
@@ -936,7 +936,7 @@ export async function sendMediaMessage(input: {
     let sendErr: SendError;
     if (err instanceof SendError) {
       sendErr = err;
-    } else if (usesWhatsappWeb() && err instanceof Error) {
+    } else if ((usesWhatsappWeb() || target.whatsappConnector === "rust") && err instanceof Error) {
       sendErr = new SendError("whatsapp_web_error", err.message);
     } else if (err instanceof MetaApiError && err.isAuthError) {
       // Mismo criterio que el texto: SOLO 401/código 190 (fix 2026-08-04).

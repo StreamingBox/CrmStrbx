@@ -42,9 +42,11 @@ Los mensajes y medios vinculados que el CRM ya importó se conservan en su base 
 
 ## Límites conocidos del conector
 
-El conector Rust conserva capacidades diferentes de WhatsApp Web. El envío de archivos está limitado a 16 MiB y el envío de stickers no está disponible. La API de acciones del Chromium anterior tampoco se debe dar por soportada por Rust sin una implementación y prueba explícitas. La limpieza debe ocurrir después de validar los flujos reales que necesita el negocio.
+El conector Rust admite recibir y enviar stickers WebP individuales. Los estáticos tienen un límite de 100 KiB y los animados de 500 KiB; los demás adjuntos salientes están limitados a 16 MiB. La API de acciones del Chromium anterior tampoco se debe dar por soportada por Rust sin una implementación y prueba explícitas. La limpieza debe ocurrir después de validar los flujos reales que necesita el negocio.
 
 ## Registro de cambios
+
+- CRM 1.11.25 habilita el envío de stickers WebP (estáticos y animados) por Rust, con límites validados en CRM y conector, y registra el acuse confirmado como enviado.
 
 - CRM 1.11.17 añadió lectura histórica por páginas y checkpoint por chat.
 - CRM 1.11.18 limitó la cola de descargas históricas y añadió recuperación protegida de adjuntos pendientes.
