@@ -170,6 +170,54 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Reacciones en líneas sin Chromium — 1.11.28
+
+Las reacciones de WhatsApp 2 y 4 salen por el servicio Rust de la línea del
+chat. Al publicar esta versión, reconstruye la app y ambos conectores; los
+volúmenes de sesión se conservan y no hay que volver a escanear los QR.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.28
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  build whatsapp-2 whatsapp-4
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust up -d --no-deps app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  up -d --no-deps whatsapp-2 whatsapp-4
+curl -fsS https://crm.strbx.com.co/api/health
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml ps
+```
+
+Comprueba que `app`, `whatsapp-rust`, `whatsapp-2` y `whatsapp-4` estén sanos.
+No borres ni recrees los directorios persistentes de sesión.
+
+### Estado correcto de las líneas sin Chromium — 1.11.27
+
+El panel consulta tanto el piloto como las líneas migradas. Al actualizar el
+CRM, el overlay `docker-compose.whatsapp-migracion.yml` es obligatorio para
+pasar a la app el mapa y los tokens de WhatsApp 2 y 4; si se omite, aparecen
+errores de estado aunque los conectores estén saludables.
+
 ### Stickers en WhatsApp 2 y 4 sin Chromium — 1.11.26
 
 Permite enviar stickers WebP estáticos de hasta 100 KiB y animados de hasta
@@ -179,11 +227,12 @@ piloto. No requiere migración de MariaDB ni volver a escanear QR. Las sesiones
 persistentes de cada línea deben conservarse.
 
 ```bash
-cd /opt/strbx/releases/strbx-crm-v1.11.26
+cd /opt/strbx/releases/strbx-crm-v1.11.27
 docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
   --profile whatsapp-rust config --quiet
 docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
@@ -198,6 +247,7 @@ docker compose --env-file /opt/strbx/sites/crm/.env \
   -f docker-compose.yml \
   -f deploy/vps/crm/docker-compose.server.yml \
   -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
   --profile whatsapp-rust up -d --no-deps app whatsapp-rust
 docker compose --env-file /opt/strbx/sites/crm/.env \
   -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \

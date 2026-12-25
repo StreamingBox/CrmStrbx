@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { getConversation } from "@/server/inbox/queries";
+import { getWhatsappWebAccount } from "@/server/whatsapp-web/accounts";
 import { getWhatsappWebMessageReactionsBatch } from "@/server/whatsapp-web/client";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,12 @@ export const GET = withAuth(async (session, request: Request, context: Params) =
   );
   if (validMessages.length === 0) {
     return Response.json({ reactionsByMessage: {} });
+  }
+  const account = await getWhatsappWebAccount(session.organizationId, accountId);
+  if (account?.connector === "rust") {
+    return Response.json({
+      reactionsByMessage: Object.fromEntries(validMessages.map((message) => [message.id, []])),
+    });
   }
 
   try {

@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   getWhatsappRustSnapshot,
+  lineaWhatsappRustConfigurada,
+  reactWhatsappRustMessage,
   sendWhatsappRustMedia,
   sendWhatsappRustText,
+  whatsappRustAccountConfigured,
   whatsappRustConfigured,
 } from "@/server/whatsapp-rust/client";
+import { claveMensajeWhatsappRust, idMensajeRust } from "@/server/whatsapp-rust/identidad";
 
 const state = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
@@ -33,6 +38,31 @@ describe("cliente interno del piloto WhatsApp-Rust", () => {
     expect(whatsappRustConfigured()).toBe(false);
     state.env.WHATSAPP_RUST_CRM_TOKEN = state.env.WHATSAPP_RUST_API_TOKEN;
     expect(whatsappRustConfigured()).toBe(false);
+  });
+
+  it("reconoce el piloto y valida la línea migrada por ID y teléfono", () => {
+    expect(whatsappRustAccountConfigured("waweb_rust_pilot", "573247760836")).toBe(true);
+    state.env.WHATSAPP_RUST_LINES = JSON.stringify({
+      waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573001234567" },
+    });
+    state.env.WHATSAPP_RUST_LINES_API_TOKEN = "c".repeat(64);
+    state.env.WHATSAPP_RUST_LINES_CRM_TOKEN = "d".repeat(64);
+    expect(lineaWhatsappRustConfigurada("waweb_linea2", "573001234567")).toBe(true);
+    expect(whatsappRustAccountConfigured("waweb_linea2", "+57 300 123 4567")).toBe(true);
+    expect(whatsappRustAccountConfigured("waweb_linea2", "573009999999")).toBe(false);
+  });
+
+  it("pasa al CRM el mapa y los secretos de las líneas migradas", () => {
+    const compose = readFileSync(new URL("../../deploy/vps/crm/docker-compose.whatsapp-migracion.yml", import.meta.url), "utf8");
+    const runbook = readFileSync(new URL("../../deploy/vps/README.md", import.meta.url), "utf8");
+    for (const variable of [
+      "WHATSAPP_RUST_LINES:",
+      "WHATSAPP_RUST_LINES_API_TOKEN:",
+      "WHATSAPP_RUST_LINES_CRM_TOKEN:",
+    ]) {
+      expect(compose).toContain(variable);
+    }
+    expect(runbook).toContain("-f deploy/vps/crm/docker-compose.whatsapp-migracion.yml");
   });
 
   it("consulta y valida el estado sin exponer la llave al navegador", async () => {
@@ -82,5 +112,58 @@ describe("cliente interno del piloto WhatsApp-Rust", () => {
       mimeType: "image/webp",
       dataBase64: "UklGRg==",
     });
+  });
+
+  it("envía una reacción por la misma línea Rust y conserva la clave original del mensaje", async () => {
+    state.env.WHATSAPP_RUST_LINES = JSON.stringify({
+      waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573001234567" },
+    });
+    state.env.WHATSAPP_RUST_LINES_API_TOKEN = "c".repeat(64);
+    state.fetch.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const waMessageId = idMensajeRust({
+      accountId: "waweb_linea2",
+      jid: "120363012345@g.us",
+      id: "ABC123",
+      fromMe: false,
+      participant: "573009876543@s.whatsapp.net",
+    });
+
+    await expect(reactWhatsappRustMessage({
+      accountId: "waweb_linea2",
+      waMessageId,
+      emoji: "❤️",
+    })).resolves.toBeUndefined();
+
+    const [url, init] = state.fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://whatsapp-rust-linea2:8080/react");
+    expect(JSON.parse(String(init.body))).toEqual({
+      accountId: "waweb_linea2",
+      remoteJid: "120363012345@g.us",
+      messageId: "ABC123",
+      fromMe: false,
+      participant: "573009876543@s.whatsapp.net",
+      emoji: "❤️",
+    });
+  });
+
+  it("no envía reacciones con una referencia de otra línea o mal formada", async () => {
+    await expect(reactWhatsappRustMessage({
+      accountId: "waweb_linea2",
+      waMessageId: "web:waweb_otra:true_573001234567@c.us_ABC123",
+      emoji: "👍",
+    })).rejects.toThrow("no pertenece a la línea");
+    expect(state.fetch).not.toHaveBeenCalled();
+  });
+
+  it("descompone referencias de grupo y rechaza referencias incompletas", () => {
+    expect(claveMensajeWhatsappRust("web:waweb_linea2:false_120363012345@g.us_ABC123_573009876543@c.us"))
+      .toEqual({
+        accountId: "waweb_linea2",
+        jid: "120363012345@g.us",
+        id: "ABC123",
+        fromMe: false,
+        participant: "573009876543@c.us",
+      });
+    expect(claveMensajeWhatsappRust("web:waweb_linea2:broken")).toBeNull();
   });
 });

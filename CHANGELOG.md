@@ -1,5 +1,17 @@
 # Cambios de Strbx CRM
 
+## 1.11.28 — Reacciones en líneas sin Chromium
+
+- El envío de reacciones de WhatsApp 2 y 4 usa el servicio Rust vinculado a la conversación, con validación de línea, mensaje original y participante de grupo.
+- El selector deja de consultar el runtime Chromium en las líneas Rust; la lectura de reacciones sigue disponible en líneas Chromium.
+- La guía de producción indica reconstruir la app y los conectores Rust conservando sus sesiones QR.
+
+## 1.11.27 — Estado correcto de las líneas sin Chromium
+
+- El panel consulta el servicio del piloto y los servicios migrados con la configuración de cada línea.
+- La guía de producción incluye el overlay obligatorio que inyecta el mapa y los tokens de WhatsApp 2 y 4 al CRM.
+- Añade regresiones para reconocer el piloto, validar las líneas y revisar el mapeo del Compose.
+
 ## 1.11.26 — Stickers en WhatsApp 2 y 4 sin Chromium
 
 - La publicación actualiza la app y reconstruye explícitamente los conectores Rust de WhatsApp 2 y 4, que usan un Compose separado del piloto.

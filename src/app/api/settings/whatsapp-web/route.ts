@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getWhatsappRustSnapshot, lineaWhatsappRustConfigurada } from "@/server/whatsapp-rust/client";
+import { getWhatsappRustSnapshot, whatsappRustAccountConfigured } from "@/server/whatsapp-rust/client";
 import { isWhatsappWebAccountSuspended, isWhatsappWebManualOnly, whatsappSuspensionMessage } from "@/server/whatsapp-web/suspension";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import {
@@ -25,7 +25,7 @@ export const GET = withAuth(async (session) => {
   for (const record of records) {
 
     if (record.connector === "rust") {
-      const config = lineaWhatsappRustConfigurada(record.id, record.phone);
+      const config = whatsappRustAccountConfigured(record.id, record.phone);
       const status = config ? await getWhatsappRustSnapshot(record.id).catch(() => null) : null;
       accounts.push({
         id: record.id, label: record.label, autoConnect: record.autoConnect, connector: "rust",

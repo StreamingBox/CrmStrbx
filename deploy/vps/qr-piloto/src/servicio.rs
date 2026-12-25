@@ -824,6 +824,129 @@ struct EnvioArchivo {
     message_id: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Reaccion {
+    account_id: String,
+    remote_jid: String,
+    message_id: String,
+    from_me: bool,
+    participant: Option<String>,
+    emoji: String,
+}
+
+fn id_reaccion_valido(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn clave_reaccion(
+    chat: &whatsapp_rust::Jid,
+    message_id: &str,
+    from_me: bool,
+    participant: Option<&whatsapp_rust::Jid>,
+) -> Option<wa::MessageKey> {
+    if !id_reaccion_valido(message_id) || (chat.is_group() && participant.is_none()) {
+        return None;
+    }
+    let mut key = wa::MessageKey::default();
+    key.remote_jid = Some(chat.to_string());
+    key.from_me = Some(from_me);
+    key.id = Some(message_id.to_owned());
+    key.participant = if chat.is_group() {
+        Some(participant?.to_string())
+    } else {
+        None
+    };
+    Some(key)
+}
+
+async fn reaccionar(
+    State(servicio): State<Servicio>,
+    headers: HeaderMap,
+    Json(reaccion): Json<Reaccion>,
+) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({"error":"unauthorized"})),
+        )
+            .into_response();
+    }
+    if servicio.observacion || reaccion.account_id != *servicio.cuenta
+        || reaccion.emoji.chars().count() > 16 || !id_reaccion_valido(&reaccion.message_id)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({"error":"invalid_reaction"})),
+        )
+            .into_response();
+    }
+    let Some(chat) = jid_destino(&reaccion.remote_jid) else {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({"error":"invalid_target"})),
+        )
+            .into_response();
+    };
+    if chat.is_group() && !servicio.extendido {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({"error":"unsupported_chat"})),
+        )
+            .into_response();
+    }
+    let client = servicio.sesion.lock().await.client.clone();
+    let Some(client) = client
+        .filter(|client| client.is_session_ready() && numero_conectado(client, &servicio.linea))
+    else {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"line_not_ready"})),
+        )
+            .into_response();
+    };
+    let participant = if chat.is_group() {
+        if let Some(participant) = reaccion.participant.as_deref() {
+            let Some(participant) = jid_destino(participant) else {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(serde_json::json!({"error":"invalid_target"})),
+                )
+                    .into_response();
+            };
+            Some(participant)
+        } else if reaccion.from_me {
+            client.pn()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let Some(key) = clave_reaccion(&chat, &reaccion.message_id, reaccion.from_me, participant.as_ref()) else {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({"error":"invalid_target"})),
+        )
+            .into_response();
+    };
+    match tokio::time::timeout(
+        Duration::from_secs(25),
+        client.send_reaction_raw(chat, key, &reaccion.emoji),
+    )
+    .await
+    {
+        Ok(Ok(_)) => (StatusCode::OK, Json(serde_json::json!({"ok":true}))).into_response(),
+        _ => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error":"reaction_unconfirmed"})),
+        )
+            .into_response(),
+    }
+}
+
 fn mensaje_sticker(upload: UploadResponse, mime_type: String, animated: bool) -> wa::Message {
     let mut mensaje = wa::Message::default();
     mensaje.sticker_message = whatsapp_rust::protobuf::MessageField::some({
@@ -936,7 +1059,7 @@ fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
 
 #[cfg(test)]
 mod pruebas {
-    use super::{linea_autorizada, validar_sticker};
+    use super::{clave_reaccion, id_reaccion_valido, linea_autorizada, validar_sticker};
 
     #[test]
     fn las_lineas_existentes_solo_se_permiten_en_observacion() {
@@ -972,6 +1095,27 @@ mod pruebas {
     #[test]
     fn el_piloto_conserva_su_configuracion() {
         assert!(linea_autorizada("573247760836", "waweb_rust_pilot", false));
+    }
+
+    #[test]
+    fn valida_la_clave_de_reaccion_y_exige_autor_en_grupos() {
+        let grupo = "120363012345@g.us".parse::<whatsapp_rust::Jid>().unwrap();
+        let participante = "573009876543@s.whatsapp.net".parse::<whatsapp_rust::Jid>().unwrap();
+        assert!(!id_reaccion_valido(""));
+        assert!(id_reaccion_valido("ABC123-1"));
+        assert!(clave_reaccion(&grupo, "ABC123", false, None).is_none());
+        let clave = clave_reaccion(&grupo, "ABC123", false, Some(&participante)).unwrap();
+        assert_eq!(clave.remote_jid.as_deref(), Some("120363012345@g.us"));
+        assert_eq!(clave.participant.as_deref(), Some("573009876543@s.whatsapp.net"));
+        assert_eq!(clave.from_me, Some(false));
+    }
+
+    #[test]
+    fn omite_participante_para_reacciones_en_chat_individual() {
+        let chat = "573001234567@s.whatsapp.net".parse::<whatsapp_rust::Jid>().unwrap();
+        let clave = clave_reaccion(&chat, "ABC123", true, None).unwrap();
+        assert_eq!(clave.from_me, Some(true));
+        assert!(clave.participant.is_none());
     }
 }
 
@@ -1018,6 +1162,7 @@ pub async fn servir() -> Result<()> {
         .route("/stop", post(desconectar))
         .route("/send", post(enviar))
         .route("/send-media", post(enviar_archivo))
+        .route("/react", post(reaccionar))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(servicio.clone());
     let listener = TcpListener::bind("0.0.0.0:8080").await?;

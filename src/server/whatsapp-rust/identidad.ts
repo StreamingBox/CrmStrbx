@@ -17,6 +17,27 @@ export function idNativoWhatsapp(id: string): string | null {
   return /^web:[^:]+:(?:true|false)_[^_]+_([a-zA-Z0-9-]+)(?:_.*)?$/.exec(id)?.[1] ?? null;
 }
 
+export type ClaveMensajeWhatsappRust = {
+  accountId: string;
+  jid: string;
+  id: string;
+  fromMe: boolean;
+  participant: string | null;
+};
+
+/** Descompone la referencia CRM sin perder autor ni participante de grupo. */
+export function claveMensajeWhatsappRust(waMessageId: string): ClaveMensajeWhatsappRust | null {
+  const match = /^web:([^:]+):(true|false)_([^_]+)_([a-zA-Z0-9-]+)(?:_(.+))?$/.exec(waMessageId);
+  if (!match?.[1] || !match[2] || !match[3] || !match[4]) return null;
+  return {
+    accountId: match[1],
+    jid: match[3],
+    id: match[4],
+    fromMe: match[2] === "true",
+    participant: match[5] ?? null,
+  };
+}
+
 export function citaParaRust(id: string, text: string | null) {
   const match = /^web:[^:]+:(true|false)_[^_]+_([a-zA-Z0-9-]+)(?:_(.+))?$/.exec(id);
   if (!match?.[2]) return null;
