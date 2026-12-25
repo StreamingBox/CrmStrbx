@@ -99,6 +99,27 @@ struct EntregarAlCrm {
     auditoria: Arc<Mutex<VecDeque<RegistroObservacion>>>,
 }
 
+/// Devuelve solo las rutas rechazadas por el esquema del CRM. No registra el
+/// texto, teléfono, identificador ni contenido multimedia del cliente.
+fn campos_rechazados_crm(body: &serde_json::Value) -> Option<String> {
+    let error = body.get("error")?;
+    if error.get("code")?.as_str()? != "invalid_body" {
+        return None;
+    }
+    let detalle = error.get("message")?.as_str()?;
+    let campos = detalle
+        .split("; ")
+        .filter_map(|issue| issue.split_once(':').map(|(campo, _)| campo.trim()))
+        .filter(|campo| !campo.is_empty())
+        .take(12)
+        .collect::<Vec<_>>();
+    Some(if campos.is_empty() {
+        "sin campo identificado".into()
+    } else {
+        campos.join(", ")
+    })
+}
+
 // Solo metadatos para comparar la entrega con el CRM, sin texto ni teléfonos.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,7 +409,20 @@ impl InboundDurabilityHook for EntregarAlCrm {
                     std::io::Error::other("No se pudo contactar al CRM")
                 })?;
             if !respuesta.status().is_success() {
-                eprintln!("[whatsapp-rust] CRM rechazó entrante: HTTP {}", respuesta.status());
+                let status = respuesta.status();
+                if status == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
+                    let campos = respuesta
+                        .json::<serde_json::Value>()
+                        .await
+                        .ok()
+                        .and_then(|body| campos_rechazados_crm(&body))
+                        .unwrap_or_else(|| "respuesta no identificada".into());
+                    eprintln!(
+                        "[whatsapp-rust] CRM rechazó entrante: HTTP {status}; campos inválidos={campos}"
+                    );
+                } else {
+                    eprintln!("[whatsapp-rust] CRM rechazó entrante: HTTP {status}");
+                }
                 return Err(std::io::Error::other("El CRM no confirmó el mensaje entrante").into());
             }
             eprintln!("[whatsapp-rust] entrante guardado por el CRM");
@@ -1059,7 +1093,27 @@ fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
 
 #[cfg(test)]
 mod pruebas {
-    use super::{clave_reaccion, id_reaccion_valido, linea_autorizada, validar_sticker};
+    use super::{
+        campos_rechazados_crm, clave_reaccion, id_reaccion_valido, linea_autorizada,
+        validar_sticker,
+    };
+
+    #[test]
+    fn diagnostico_de_ingesta_solo_muestra_rutas_y_no_valores() {
+        let body = serde_json::json!({
+            "error": {
+                "code": "invalid_body",
+                "message": "remoteJid: inválido; reply.id: dato privado"
+            }
+        });
+        assert_eq!(
+            campos_rechazados_crm(&body).as_deref(),
+            Some("remoteJid, reply.id")
+        );
+        assert!(campos_rechazados_crm(&serde_json::json!({
+            "error": { "code": "inbound_unavailable", "message": "detalle" }
+        })).is_none());
+    }
 
     #[test]
     fn las_lineas_existentes_solo_se_permiten_en_observacion() {

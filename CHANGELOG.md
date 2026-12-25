@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.29 — Diagnóstico seguro de mensajes Rust rechazados
+
+- Cuando el CRM rechaza una entrega por validación, el conector informa solo las rutas de campos inválidos; nunca registra el contenido del mensaje, teléfonos ni identificadores.
+- Conserva el rechazo como error de durabilidad para que WhatsApp-Rust no descarte el mensaje mientras se corrige la validación.
+- Actualiza la etiqueta de los conectores migrados para desplegar WhatsApp 2 y 4 de forma conjunta.
+
 ## 1.11.28 — Reacciones en líneas sin Chromium
 
 - El envío de reacciones de WhatsApp 2 y 4 usa el servicio Rust vinculado a la conversación, con validación de línea, mensaje original y participante de grupo.
