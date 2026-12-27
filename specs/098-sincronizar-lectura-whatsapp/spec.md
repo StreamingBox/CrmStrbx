@@ -13,6 +13,8 @@ recibían el recibo nativo. WhatsApp seguía mostrando los chats como no leídos
 
 - Abrir un chat no leído o usar «Marcar como leídas» sincroniza la lectura con
   la sesión WhatsApp asociada a la conversación.
+- Para enrutar una cuenta migrada, se valida el teléfono configurado de la línea
+  por su ID; el teléfono del contacto solo se utiliza como destinatario.
 - Abrir un chat también sincroniza WhatsApp cuando el contador del CRM ya está
   en cero, para corregir estados nativos que quedaron atrasados.
 - Se emiten recibos para los mensajes entrantes guardados que siguen pendientes
@@ -27,11 +29,13 @@ recibían el recibo nativo. WhatsApp seguía mostrando los chats como no leídos
 
 1. Al abrir o marcar leído un chat de una línea Rust lista, la solicitud interna usa la
    cuenta, el chat y los IDs de mensajes de esa conversación y línea.
-2. El servicio rechaza referencias de mensajes que pertenezcan a otro chat o
+2. Una línea Rust configurada sigue usando ese conector aunque el teléfono del
+   contacto sea distinto del teléfono propio de la línea.
+3. El servicio rechaza referencias de mensajes que pertenezcan a otro chat o
    IDs con formato inválido.
-3. Con la línea desconectada o sin confirmación, la respuesta informa el fallo
+4. Con la línea desconectada o sin confirmación, la respuesta informa el fallo
    y el CRM conserva el pendiente.
-4. Con Chromium, `sendSeen()` sigue marcando el chat como leído.
+5. Con Chromium, `sendSeen()` sigue marcando el chat como leído.
 
 ## Fuera de alcance
 

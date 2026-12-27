@@ -770,7 +770,13 @@ export async function performWhatsappWebChatAction(input: {
   isGroup: boolean;
   action: WhatsappWebChatAction;
 }): Promise<WhatsappWebChatState> {
-  if (input.action === "markRead" && whatsappRustAccountConfigured(input.accountId, input.phone)) {
+  // `input.phone` es el número del cliente, no el de la línea de WhatsApp.
+  // Resolver el teléfono configurado por ID evita caer al runtime Chromium retirado.
+  const configuredRustPhone = lineasWhatsappRust()[input.accountId]?.phone ?? null;
+  if (
+    input.action === "markRead" &&
+    whatsappRustAccountConfigured(input.accountId, configuredRustPhone)
+  ) {
     const waMessageIds = input.conversationId
       ? await getLatestInboundWhatsappMessageIds(input.organizationId, input.conversationId, Math.max(1, input.unreadCount ?? 1))
       : [];
