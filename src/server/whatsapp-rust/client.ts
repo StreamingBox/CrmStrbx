@@ -69,7 +69,7 @@ function serviceConfig(accountId?: string) {
 }
 
 export async function callWhatsappRust<T>(
-  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react",
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react" | "/mark-read",
   method: "GET" | "POST",
   body?: unknown,
   accountId?: string
@@ -90,7 +90,7 @@ export async function callWhatsappRust<T>(
       cache: "no-store",
       // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
       // como fallido un mensaje que sí termina entregándose.
-      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" ? 30_000 : 5_000),
+      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" || path === "/mark-read" ? 30_000 : 5_000),
     });
   } catch {
     throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
@@ -103,6 +103,18 @@ export async function callWhatsappRust<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+/** Sincroniza el leído en WhatsApp y emite los recibos de los mensajes pendientes. */
+export async function markWhatsappRustChatRead(input: {
+  accountId: string;
+  remoteJid: string;
+  messages: Array<{ remoteJid: string; id: string; participant: string | null }>;
+}): Promise<void> {
+  const result = await callWhatsappRust<unknown>("/mark-read", "POST", input, input.accountId);
+  if (!z.object({ ok: z.literal(true) }).safeParse(result).success) {
+    throw new WhatsappRustError("El servicio no confirmó que el chat quedó leído.");
+  }
 }
 
 /** Envía, reemplaza o quita una reacción por la misma sesión Rust del chat. */

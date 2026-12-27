@@ -490,7 +490,7 @@ export function ConversationList({
       const response = await fetch("/api/conversations/mark-read", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ conversationIds }),
+        body: JSON.stringify({ conversationIds, syncWhatsappRead: true }),
       });
       const data = await response.json().catch(() => null) as {
         marked?: number;
@@ -504,7 +504,7 @@ export function ConversationList({
       const marked = typeof data?.marked === "number" ? data.marked : 0;
       const failures = typeof data?.whatsappFailures === "number" ? data.whatsappFailures : 0;
       setMarkReadNotice(failures > 0
-        ? `${marked} marcadas en el CRM; ${failures} no se pudieron marcar en WhatsApp.`
+        ? `${marked} marcadas; ${failures} chats siguen pendientes porque WhatsApp no confirmó la lectura.`
         : `${marked} conversaciones marcadas como leídas.`);
       onRetry();
     } catch {

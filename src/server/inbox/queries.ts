@@ -583,7 +583,7 @@ export async function updateConversation(
   return updated[0] ?? null;
 }
 
-export type UnreadConversationReadTarget = {
+export type ConversationReadTarget = {
   id: string;
   unreadCount: number;
   channel: Channel;
@@ -594,12 +594,19 @@ export type UnreadConversationReadTarget = {
   isGroup: boolean;
 };
 
-/** Obtiene solo conversaciones no leídas que pertenecen a esta organización. */
-export async function getUnreadConversationReadTargets(
+/** Obtiene chats de la organización; opcionalmente incluye los que ya están leídos en el CRM. */
+export async function getConversationReadTargets(
   organizationId: string,
-  conversationIds: string[]
-): Promise<UnreadConversationReadTarget[]> {
+  conversationIds: string[],
+  includeAlreadyRead = false
+): Promise<ConversationReadTarget[]> {
   if (conversationIds.length === 0) return [];
+  const conditions = [
+    eq(schema.conversation.organizationId, organizationId),
+    eq(schema.conversation.isTest, false),
+    inArray(schema.conversation.id, conversationIds),
+  ];
+  if (!includeAlreadyRead) conditions.push(gt(schema.conversation.unreadCount, 0));
   return getDb()
     .select({
       id: schema.conversation.id,
@@ -613,18 +620,13 @@ export async function getUnreadConversationReadTargets(
     })
     .from(schema.conversation)
     .innerJoin(schema.contact, eq(schema.conversation.contactId, schema.contact.id))
-    .where(and(
-      eq(schema.conversation.organizationId, organizationId),
-      eq(schema.conversation.isTest, false),
-      inArray(schema.conversation.id, conversationIds),
-      gt(schema.conversation.unreadCount, 0)
-    ));
+    .where(and(...conditions));
 }
 
 /** Marca en bloque como leídos solo los contadores que no cambiaron mientras se procesaba WhatsApp. */
 export async function markConversationsRead(
   organizationId: string,
-  targets: UnreadConversationReadTarget[]
+  targets: ConversationReadTarget[]
 ): Promise<string[]> {
   if (targets.length === 0) return [];
   const db = getDb();

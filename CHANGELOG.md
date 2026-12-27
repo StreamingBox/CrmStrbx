@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.30 — Sincronización de lectura con WhatsApp
+
+- Al abrir un chat o marcarlo como leído en la Bandeja, el CRM también envía los recibos de lectura a la sesión WhatsApp correspondiente, incluidas WhatsApp 2 y 4 sin Chromium.
+- Si WhatsApp no confirma la lectura, el CRM conserva la conversación como pendiente para permitir reintentar.
+- El servicio Rust valida que las referencias de mensajes pertenezcan al chat solicitado antes de sincronizar la lectura.
+
 ## 1.11.29 — Diagnóstico seguro de mensajes Rust rechazados
 
 - Cuando el CRM rechaza una entrega por validación, el conector informa solo las rutas de campos inválidos; nunca registra el contenido del mensaje, teléfonos ni identificadores.

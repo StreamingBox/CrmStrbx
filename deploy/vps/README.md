@@ -170,6 +170,45 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Sincronización de lectura con WhatsApp — 1.11.30
+
+La Bandeja envía los recibos de lectura a la línea que recibió los mensajes.
+Si la línea no confirma, el chat queda pendiente en el CRM y puede reintentarse.
+El despliegue actualiza la app y los conectores Rust de WhatsApp 2 y 4; conserva
+las sesiones persistentes y no requiere volver a escanear los QR.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.30
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  build whatsapp-2 whatsapp-4
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust up -d --no-deps app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  up -d --no-deps whatsapp-2 whatsapp-4
+curl -fsS https://crm.strbx.com.co/api/health
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml ps
+```
+
 ### Diagnóstico seguro de mensajes rechazados en líneas sin Chromium — 1.11.29
 
 El conector registra únicamente los nombres de los campos que el CRM rechazó

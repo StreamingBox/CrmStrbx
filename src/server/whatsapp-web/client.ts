@@ -52,7 +52,13 @@ function isWhatsappSystemNotice(message: Parameters<typeof systemNotice>[0]) {
 import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 import { applyStatusUpdate } from "@/server/inbox/status";
-import { lineasWhatsappRust } from "@/server/whatsapp-rust/client";
+import { getUnreadWhatsappMessageIds } from "@/server/inbox/read-receipts";
+import {
+  lineasWhatsappRust,
+  markWhatsappRustChatRead,
+  whatsappRustAccountConfigured,
+} from "@/server/whatsapp-rust/client";
+import { claveMensajeWhatsappRust } from "@/server/whatsapp-rust/identidad";
 
 export type WhatsappWebState =
   | "disabled"
@@ -756,12 +762,37 @@ export async function whatsappWebChatState(input: {
 export async function performWhatsappWebChatAction(input: {
   organizationId: string;
   accountId: string;
+  conversationId?: string;
+  unreadCount?: number;
   identity: string;
   phone: string | null;
   name: string;
   isGroup: boolean;
   action: WhatsappWebChatAction;
 }): Promise<WhatsappWebChatState> {
+  if (input.action === "markRead" && whatsappRustAccountConfigured(input.accountId, input.phone)) {
+    const waMessageIds = input.conversationId && input.unreadCount
+      ? await getUnreadWhatsappMessageIds(input.organizationId, input.conversationId, input.unreadCount)
+      : [];
+    const messages = waMessageIds.flatMap((waMessageId) => {
+      const ref = claveMensajeWhatsappRust(waMessageId);
+      if (!ref || ref.accountId !== input.accountId || ref.fromMe) return [];
+      return [{
+        // El servicio Rust normaliza @c.us; conservarlo evita confundir una
+        // identidad de WhatsApp con un número sin sufijo.
+        remoteJid: ref.jid,
+        id: ref.id,
+        participant: ref.participant,
+      }];
+    });
+    await markWhatsappRustChatRead({
+      accountId: input.accountId,
+      remoteJid: whatsappWebRecipient(input.identity, input.phone, input.isGroup),
+      messages,
+    });
+    return { available: true };
+  }
+
   const current = runtimes().get(input.accountId);
   if (
     !current ||
