@@ -16,7 +16,7 @@ vi.mock("@/server/whatsapp-rust/identidad", () => ({
   claveMensajeWhatsappRust: state.decode,
 }));
 vi.mock("@/server/inbox/read-receipts", () => ({
-  getUnreadWhatsappMessageIds: state.getUnreadIds,
+  getLatestInboundWhatsappMessageIds: state.getUnreadIds,
 }));
 vi.mock("@/server/inbox/ingest", () => ({
   ensureWhatsappWebGroupConversation: vi.fn(),
@@ -31,10 +31,10 @@ const { performWhatsappWebChatAction } = await import("@/server/whatsapp-web/cli
 beforeEach(() => {
   vi.clearAllMocks();
   state.configured.mockReturnValue(true);
-  state.getUnreadIds.mockResolvedValue(["web:waweb_linea2:false_573001234567@c.us_MSG1"]);
+  state.getUnreadIds.mockResolvedValue(["web:waweb_linea2:false_27947973005491@lid_MSG1"]);
   state.decode.mockReturnValue({
     accountId: "waweb_linea2",
-    jid: "573001234567@c.us",
+    jid: "27947973005491@lid",
     id: "MSG1",
     fromMe: false,
     participant: null,
@@ -59,9 +59,29 @@ describe("lectura en WhatsApp-Rust desde la Bandeja", () => {
     expect(state.getUnreadIds).toHaveBeenCalledWith("org_1", "conv_1", 1);
     expect(state.markRead).toHaveBeenCalledWith({
       accountId: "waweb_linea2",
-      remoteJid: "573001234567",
-      messages: [{ remoteJid: "573001234567@c.us", id: "MSG1", participant: null }],
+      remoteJid: "27947973005491@lid",
+      messages: [{ remoteJid: "27947973005491@lid", id: "MSG1", participant: null }],
     });
+  });
+
+  it("usa el último mensaje para encontrar el JID exacto cuando el CRM ya mostraba el chat leído", async () => {
+    await performWhatsappWebChatAction({
+      organizationId: "org_1",
+      accountId: "waweb_linea2",
+      conversationId: "conv_1",
+      unreadCount: 0,
+      identity: "573001234567",
+      phone: "573001234567",
+      name: "Cliente",
+      isGroup: false,
+      action: "markRead",
+    });
+
+    expect(state.getUnreadIds).toHaveBeenCalledWith("org_1", "conv_1", 1);
+    expect(state.markRead).toHaveBeenCalledWith(expect.objectContaining({
+      remoteJid: "27947973005491@lid",
+      messages: [{ remoteJid: "27947973005491@lid", id: "MSG1", participant: null }],
+    }));
   });
 
   it("no pasa a otra línea mensajes de otro conector ni salientes", async () => {

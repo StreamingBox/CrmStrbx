@@ -1,8 +1,8 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 
-/** IDs nativos de los últimos entrantes pendientes, para emitir recibos de lectura por QR. */
-export async function getUnreadWhatsappMessageIds(
+/** IDs nativos de los últimos entrantes; con contador cero, devuelve uno para identificar el chat exacto. */
+export async function getLatestInboundWhatsappMessageIds(
   organizationId: string,
   conversationId: string,
   unreadCount: number

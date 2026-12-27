@@ -52,7 +52,7 @@ function isWhatsappSystemNotice(message: Parameters<typeof systemNotice>[0]) {
 import { WHATSAPP_MESSAGE_DELETE_WINDOW_MS } from "@/lib/whatsapp-message-actions";
 import { readWhatsappHistorySnapshot, recoverConversationHistory } from "./conversation-history";
 import { applyStatusUpdate } from "@/server/inbox/status";
-import { getUnreadWhatsappMessageIds } from "@/server/inbox/read-receipts";
+import { getLatestInboundWhatsappMessageIds } from "@/server/inbox/read-receipts";
 import {
   lineasWhatsappRust,
   markWhatsappRustChatRead,
@@ -771,8 +771,8 @@ export async function performWhatsappWebChatAction(input: {
   action: WhatsappWebChatAction;
 }): Promise<WhatsappWebChatState> {
   if (input.action === "markRead" && whatsappRustAccountConfigured(input.accountId, input.phone)) {
-    const waMessageIds = input.conversationId && input.unreadCount
-      ? await getUnreadWhatsappMessageIds(input.organizationId, input.conversationId, input.unreadCount)
+    const waMessageIds = input.conversationId
+      ? await getLatestInboundWhatsappMessageIds(input.organizationId, input.conversationId, Math.max(1, input.unreadCount ?? 1))
       : [];
     const messages = waMessageIds.flatMap((waMessageId) => {
       const ref = claveMensajeWhatsappRust(waMessageId);
@@ -787,7 +787,7 @@ export async function performWhatsappWebChatAction(input: {
     });
     await markWhatsappRustChatRead({
       accountId: input.accountId,
-      remoteJid: whatsappWebRecipient(input.identity, input.phone, input.isGroup),
+      remoteJid: messages[0]?.remoteJid ?? whatsappWebRecipient(input.identity, input.phone, input.isGroup),
       messages,
     });
     return { available: true };
