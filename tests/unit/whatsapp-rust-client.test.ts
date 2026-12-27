@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   getWhatsappRustSnapshot,
   lineaWhatsappRustConfigurada,
+  markWhatsappRustChatRead,
   reactWhatsappRustMessage,
   sendWhatsappRustMedia,
   sendWhatsappRustText,
@@ -144,6 +145,38 @@ describe("cliente interno del piloto WhatsApp-Rust", () => {
       participant: "573009876543@s.whatsapp.net",
       emoji: "❤️",
     });
+  });
+
+  it("confirma que el servicio Rust marcó el chat leído en WhatsApp", async () => {
+    state.env.WHATSAPP_RUST_LINES = JSON.stringify({
+      waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573001234567" },
+    });
+    state.env.WHATSAPP_RUST_LINES_API_TOKEN = "c".repeat(64);
+    state.fetch.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const messages = [{ remoteJid: "573001234567@c.us", id: "ABC123", participant: null }];
+    await expect(markWhatsappRustChatRead({
+      accountId: "waweb_linea2",
+      remoteJid: "573001234567",
+      messages,
+    })).resolves.toBeUndefined();
+
+    const [url, init] = state.fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://whatsapp-rust-linea2:8080/mark-read");
+    expect(JSON.parse(String(init.body))).toEqual({
+      accountId: "waweb_linea2",
+      remoteJid: "573001234567",
+      messages,
+    });
+  });
+
+  it("no da por leída una conversación sin confirmación del servicio", async () => {
+    state.fetch.mockResolvedValue(new Response(JSON.stringify({ state: "ready" }), { status: 200 }));
+    await expect(markWhatsappRustChatRead({
+      accountId: "waweb_rust_pilot",
+      remoteJid: "573001234567",
+      messages: [],
+    })).rejects.toThrow("no confirmó que el chat quedó leído");
   });
 
   it("no envía reacciones con una referencia de otra línea o mal formada", async () => {

@@ -17,7 +17,7 @@ vi.mock("@/lib/auth/session", () => ({
   }),
 }));
 vi.mock("@/server/inbox/queries", () => ({
-  getUnreadConversationReadTargets: state.findTargets,
+  getConversationReadTargets: state.findTargets,
   markConversationsRead: state.markInDatabase,
 }));
 vi.mock("@/server/whatsapp-web/client", () => ({
@@ -44,11 +44,11 @@ const target = (id: string) => ({
   isGroup: false,
 });
 
-function request(conversationIds: string[]) {
+function request(conversationIds: string[], syncWhatsappRead = false) {
   return new Request("http://localhost/api/conversations/mark-read", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ conversationIds }),
+    body: JSON.stringify({ conversationIds, syncWhatsappRead }),
   });
 }
 
@@ -63,7 +63,7 @@ describe("POST /api/conversations/mark-read", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ marked: 1, whatsappFailures: 0 });
-    expect(state.findTargets).toHaveBeenCalledWith("org_1", ["conv_1", "inexistente"]);
+    expect(state.findTargets).toHaveBeenCalledWith("org_1", ["conv_1", "inexistente"], false);
     expect(state.markWhatsapp).toHaveBeenCalledWith({
       organizationId: "org_1",
       accountId: "linea_1",
@@ -71,23 +71,42 @@ describe("POST /api/conversations/mark-read", () => {
       phone: "573001234567",
       name: "Cliente",
       isGroup: false,
+      conversationId: "conv_1",
+      unreadCount: 2,
       action: "markRead",
     });
     expect(state.markInDatabase).toHaveBeenCalledWith("org_1", state.targets);
   });
 
-  it("mantiene el marcado en CRM aunque WhatsApp Web no esté disponible y reporta el fallo", async () => {
+  it("conserva el pendiente del CRM cuando WhatsApp no confirma la lectura", async () => {
     state.targets = [target("conv_1")];
-    state.markedIds = ["conv_1"];
     state.findTargets.mockResolvedValue(state.targets);
-    state.markInDatabase.mockResolvedValue(state.markedIds);
+    state.markInDatabase.mockResolvedValue([]);
     state.markWhatsapp.mockRejectedValue(new Error("sesión desconectada"));
 
     const response = await POST(request(["conv_1"]));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ marked: 1, whatsappFailures: 1 });
-    expect(state.markInDatabase).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toEqual({ marked: 0, whatsappFailures: 1 });
+    expect(state.markInDatabase).toHaveBeenCalledWith("org_1", []);
+  });
+
+  it("sincroniza WhatsApp al abrir un chat aunque el contador del CRM ya esté en cero", async () => {
+    state.targets = [{ ...target("conv_1"), unreadCount: 0 }];
+    state.findTargets.mockResolvedValue(state.targets);
+    state.markInDatabase.mockResolvedValue([]);
+
+    const response = await POST(request(["conv_1"], true));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ marked: 0, whatsappFailures: 0 });
+    expect(state.findTargets).toHaveBeenCalledWith("org_1", ["conv_1"], true);
+    expect(state.markWhatsapp).toHaveBeenCalledWith(expect.objectContaining({
+      conversationId: "conv_1",
+      unreadCount: 0,
+      action: "markRead",
+    }));
+    expect(state.markInDatabase).toHaveBeenCalledWith("org_1", []);
   });
 
   it("rechaza una lista vacía", async () => {

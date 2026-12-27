@@ -496,10 +496,10 @@ export function InboxClient({
       setEditingMessage(null);
       setHilo({ conversationId: id, messages: [], loading: true, error: false });
       void refetchMessages(id, false, false, messageId);
-      void fetch(`/api/conversations/${id}`, {
-        method: "PATCH",
+      void fetch("/api/conversations/mark-read", {
+        method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ markRead: true }),
+        body: JSON.stringify({ conversationIds: [id], syncWhatsappRead: true }),
       });
     },
     [refetchMessages]
@@ -589,10 +589,10 @@ export function InboxClient({
         setHilo((current) => current.conversationId === conversationId
           ? { ...current, messages: combinarMensajes(current.messages, [m]) }
           : current);
-        void fetch(`/api/conversations/${conversationId}`, {
-          method: "PATCH",
+        void fetch("/api/conversations/mark-read", {
+          method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ markRead: true }),
+          body: JSON.stringify({ conversationIds: [conversationId], syncWhatsappRead: true }),
         });
         scheduleDetailRefresh();
       }

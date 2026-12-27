@@ -16,6 +16,11 @@ vi.mock("@/server/inbox/ingest", () => ({
   ingestWhatsappWebMessageEdit: vi.fn(),
   syncWhatsappWebUnreadCount: vi.fn(),
 }));
+vi.mock("@/server/whatsapp-rust/client", () => ({
+  lineasWhatsappRust: vi.fn(() => ({})),
+  markWhatsappRustChatRead: vi.fn(),
+  whatsappRustAccountConfigured: vi.fn(() => false),
+}));
 
 const sendMessage = vi.fn();
 const evaluate = vi.fn();

@@ -12,7 +12,7 @@ use diesel::RunQueryDsl;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     env, fs,
     io::{Read, Write},
     net::TcpStream,
@@ -719,6 +719,83 @@ enum Estructurado {
     Contact { name: String, phone: String },
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MensajeLeido {
+    remote_jid: String,
+    id: String,
+    participant: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MarcarLeido {
+    account_id: String,
+    remote_jid: String,
+    messages: Vec<MensajeLeido>,
+}
+
+fn id_lectura_valido(id: &str) -> bool {
+    (1..=128).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+async fn marcar_leido(
+    State(servicio): State<Servicio>,
+    headers: HeaderMap,
+    Json(lectura): Json<MarcarLeido>,
+) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) {
+        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"unauthorized"}))).into_response();
+    }
+    if servicio.observacion || lectura.account_id != *servicio.cuenta || lectura.messages.len() > 500
+        || lectura.messages.iter().any(|mensaje| !id_lectura_valido(&mensaje.id))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_read"}))).into_response();
+    }
+    let Some(chat) = jid_destino(&lectura.remote_jid) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_target"}))).into_response();
+    };
+    let mut recibos: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
+    for mensaje in lectura.messages {
+        let Some(jid) = jid_destino(&mensaje.remote_jid) else {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_target"}))).into_response();
+        };
+        if jid.to_string() != chat.to_string() {
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_target"}))).into_response();
+        }
+        let participante = match mensaje.participant {
+            Some(participante) => match jid_destino(&participante) {
+                Some(participante) if jid.is_group() => Some(participante.to_string()),
+                _ => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"invalid_target"}))).into_response(),
+            },
+            None => None,
+        };
+        recibos.entry((jid.to_string(), participante)).or_default().push(mensaje.id);
+    }
+    let client = servicio.sesion.lock().await.client.clone();
+    let Some(client) = client.filter(|client| client.is_session_ready() && numero_conectado(client, &servicio.linea)) else {
+        return (StatusCode::CONFLICT, Json(serde_json::json!({"error":"line_not_ready"}))).into_response();
+    };
+    let resultado = tokio::time::timeout(Duration::from_secs(30), async {
+        for ((chat_id, participante_id), ids) in recibos {
+            let jid = jid_destino(&chat_id).context("JID de lectura inválido")?;
+            let participante = match participante_id.as_deref() {
+                Some(value) => Some(jid_destino(value).context("Participante de lectura inválido")?),
+                None => None,
+            };
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            client.mark_as_read(&jid, participante.as_ref(), &ids).await?;
+        }
+        client.chat_actions().mark_chat_as_read(&chat, true, None).await?;
+        Ok::<(), anyhow::Error>(())
+    }).await;
+    match resultado {
+        Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({"ok":true}))).into_response(),
+        _ => (StatusCode::BAD_GATEWAY, Json(serde_json::json!({"error":"read_unconfirmed"}))).into_response(),
+    }
+}
+
 fn mensaje_estructurado(dato: Estructurado) -> Option<wa::Message> {
     use whatsapp_rust::protobuf::MessageField;
     let mut mensaje = wa::Message::default();
@@ -1094,8 +1171,8 @@ fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
 #[cfg(test)]
 mod pruebas {
     use super::{
-        campos_rechazados_crm, clave_reaccion, id_reaccion_valido, linea_autorizada,
-        validar_sticker,
+        campos_rechazados_crm, clave_reaccion, id_lectura_valido, id_reaccion_valido,
+        jid_destino, linea_autorizada, validar_sticker,
     };
 
     #[test]
@@ -1171,6 +1248,18 @@ mod pruebas {
         assert_eq!(clave.from_me, Some(true));
         assert!(clave.participant.is_none());
     }
+
+    #[test]
+    fn valida_ids_y_chat_para_recibos_de_lectura() {
+        let chat = jid_destino("573001234567").unwrap();
+        let mismo_chat = jid_destino("573001234567@c.us").unwrap();
+        let otro_chat = jid_destino("573009876543").unwrap();
+        assert!(id_lectura_valido("ABC123-1"));
+        assert!(!id_lectura_valido(""));
+        assert!(!id_lectura_valido("id_con_guion_bajo"));
+        assert_eq!(chat.to_string(), mismo_chat.to_string());
+        assert_ne!(chat.to_string(), otro_chat.to_string());
+    }
 }
 
 pub async fn servir() -> Result<()> {
@@ -1217,6 +1306,7 @@ pub async fn servir() -> Result<()> {
         .route("/send", post(enviar))
         .route("/send-media", post(enviar_archivo))
         .route("/react", post(reaccionar))
+        .route("/mark-read", post(marcar_leido))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(servicio.clone());
     let listener = TcpListener::bind("0.0.0.0:8080").await?;
