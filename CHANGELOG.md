@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.31 — Enrutamiento de lectura en líneas migradas
+
+- Corrige la validación de WhatsApp-Rust al marcar conversaciones: compara el teléfono configurado de la línea, no el teléfono del cliente.
+- Las lecturas de WhatsApp 2 y 4 ya no caen al runtime Chromium retirado; los chats pendientes pueden reintentarse desde la Bandeja.
+
 ## 1.11.30 — Sincronización de lectura con WhatsApp
 
 - Al abrir un chat o marcarlo como leído en la Bandeja, el CRM también envía los recibos de lectura a la sesión WhatsApp correspondiente, incluidas WhatsApp 2 y 4 sin Chromium.

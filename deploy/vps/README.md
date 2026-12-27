@@ -170,6 +170,45 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Enrutamiento de recibos de lectura — 1.11.31
+
+Al marcar conversaciones leídas, la app identifica el conector migrado por el
+ID de la línea y su número configurado. El teléfono del cliente no se usa para
+validar la línea. Después de publicar este arreglo, vuelve a ejecutar «Marcar
+como leídas» para reintentar los chats que quedaron pendientes.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.31
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  build whatsapp-2 whatsapp-4
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust up -d --no-deps app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml \
+  up -d --no-deps whatsapp-2 whatsapp-4
+curl -fsS https://crm.strbx.com.co/api/health
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml ps
+```
+
 ### Sincronización de lectura con WhatsApp — 1.11.30
 
 La Bandeja envía los recibos de lectura a la línea que recibió los mensajes.

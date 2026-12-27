@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  configured: vi.fn(),
+  configured: vi.fn((accountId: string, phone: string | null) =>
+    accountId === "waweb_linea2" && phone === "573152485340"),
+  lines: vi.fn(() => ({
+    waweb_linea2: { url: "http://whatsapp-rust-linea2:8080", phone: "573152485340" },
+  })),
   getUnreadIds: vi.fn(),
   decode: vi.fn(),
   markRead: vi.fn(),
 }));
 
 vi.mock("@/server/whatsapp-rust/client", () => ({
-  lineasWhatsappRust: vi.fn(() => ({})),
+  lineasWhatsappRust: state.lines,
   markWhatsappRustChatRead: state.markRead,
   whatsappRustAccountConfigured: state.configured,
 }));
@@ -30,7 +34,6 @@ const { performWhatsappWebChatAction } = await import("@/server/whatsapp-web/cli
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.configured.mockReturnValue(true);
   state.getUnreadIds.mockResolvedValue(["web:waweb_linea2:false_27947973005491@lid_MSG1"]);
   state.decode.mockReturnValue({
     accountId: "waweb_linea2",
@@ -57,6 +60,7 @@ describe("lectura en WhatsApp-Rust desde la Bandeja", () => {
     })).resolves.toEqual({ available: true });
 
     expect(state.getUnreadIds).toHaveBeenCalledWith("org_1", "conv_1", 1);
+    expect(state.configured).toHaveBeenCalledWith("waweb_linea2", "573152485340");
     expect(state.markRead).toHaveBeenCalledWith({
       accountId: "waweb_linea2",
       remoteJid: "27947973005491@lid",
@@ -78,6 +82,7 @@ describe("lectura en WhatsApp-Rust desde la Bandeja", () => {
     });
 
     expect(state.getUnreadIds).toHaveBeenCalledWith("org_1", "conv_1", 1);
+    expect(state.configured).toHaveBeenCalledWith("waweb_linea2", "573152485340");
     expect(state.markRead).toHaveBeenCalledWith(expect.objectContaining({
       remoteJid: "27947973005491@lid",
       messages: [{ remoteJid: "27947973005491@lid", id: "MSG1", participant: null }],
