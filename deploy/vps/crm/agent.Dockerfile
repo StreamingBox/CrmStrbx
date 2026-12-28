@@ -1,4 +1,4 @@
-FROM ghcr.io/kevinrivm/nea-agent:2.0.2@sha256:afff9ca086c6acd01e7689f46137bfbc89035ecd71baf1e1c264f1715908716e
+FROM ghcr.io/kevinrivm/nea-agent:2.1.0@sha256:99fbea16a2f7d3cb79d837df29b1e2adf46993ef3bf2ca4a85f776bb28ccc2b4
 USER root
 COPY commercial_chassis.py /app/app/commercial_chassis.py
 COPY commercial_guard.py /app/app/commercial_guard.py
