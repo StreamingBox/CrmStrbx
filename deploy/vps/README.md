@@ -3,6 +3,24 @@
 Guía de instalación y operación para Ubuntu con Docker Compose, MariaDB externa
 y Caddy compartido. No pongas credenciales en este archivo ni en Git.
 
+## Seguridad — 1.11.32
+
+La app se construye con Node 22.24.0 y el proxy compartido usa Caddy 2.11.9.
+Actualiza ambos componentes desde sus archivos Compose versionados; el CRM
+añade `Content-Security-Policy` mínima (`object-src 'none'`, `base-uri 'self'`
+y `frame-ancestors 'none'`), `X-Frame-Options`, `X-Content-Type-Options`,
+`Referrer-Policy` y HSTS. HSTS se limita al host actual, sin `includeSubDomains`.
+
+Dependabot revisa semanalmente npm, Cargo, GitHub Actions y las imágenes Docker.
+El CI falla ante vulnerabilidades críticas de runtime, y audita Cargo en cada
+PR. `pnpm audit --prod` reporta tres advisories altos: dos de `extract-zip`,
+cuya función se reemplazó por un parche local que rechaza extraer archivos, y
+uno de Zod 3 bajo `chromium-bidi`. Este último no tiene una corrección upstream
+compatible; no se oculta ni se cuenta como corregido. `PUPPETEER_SKIP_DOWNLOAD=true`
+impide bajar Chromium durante la instalación, pero el código/dependencias
+heredadas siguen en el repositorio y requieren una retirada separada después
+de confirmar que ninguna línea usa ese transporte.
+
 ## Estructura del servidor
 
 ```text
