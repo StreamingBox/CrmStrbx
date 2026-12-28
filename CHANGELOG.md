@@ -1,5 +1,15 @@
 # Cambios de Strbx CRM
 
+## 1.11.32 — Actualización de seguridad
+
+- Actualiza Next.js, React, Better Auth, MySQL y el resto de dependencias directas compatibles; corrige dependencias transitivas vulnerables con overrides compatibles.
+- Actualiza el runtime Node a 22.24.0 y Caddy a 2.11.9.
+- Añade encabezados HTTP contra MIME sniffing, framing externo, filtración de referrer y objetos embebidos; fuerza HTTPS en visitas posteriores.
+- Fija las GitHub Actions por SHA, limita el permiso de publicación GHCR al job que publica tags y agrega auditorías de npm y Rust al CI.
+- Actualiza serde_json y dependencias del conector Rust; agrega actualizaciones semanales de Dependabot.
+- Aplica siete días de enfriamiento a las actualizaciones de versión de Dependabot; las alertas de seguridad no se retrasan.
+- Mantiene bloqueada por parche local la extracción ZIP vulnerable de Puppeteer; npm sigue reportando dos avisos de `extract-zip` aunque esa operación se rechaza antes de escribir archivos.
+
 ## 1.11.31 — Enrutamiento de lectura en líneas migradas
 
 - Corrige la validación de WhatsApp-Rust al marcar conversaciones: compara el teléfono configurado de la línea, no el teléfono del cliente.

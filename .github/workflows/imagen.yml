@@ -25,16 +25,13 @@ concurrency:
 
 permissions:
   contents: read
-  # Solo se usa al publicar (tags). En un PR desde un fork GitHub lo baja a
-  # lectura por su cuenta.
-  packages: write
 
 jobs:
   imagen:
-    name: docker build${{ startsWith(github.ref, 'refs/tags/v') && ' · publicar' || '' }}
+    name: docker build de imagen
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # La app y el conector Rust se despliegan juntos cuando cambia su
       # contrato de medios. El build de la imagen principal no compila Rust.
@@ -55,16 +52,6 @@ jobs:
           WHATSAPP_RUST_LINES_CRM_TOKEN: token-de-prueba
         run: docker compose -f deploy/vps/crm/docker-compose.whatsapp-sin-chromium.yml config --quiet
 
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Entrar a GHCR (solo al publicar)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Etiquetas
         id: meta
         uses: docker/metadata-action@v6
@@ -79,11 +66,49 @@ jobs:
       # Solo amd64 por ahora: es lo que corren los VPS de la guía. arm64
       # (Oracle, Ampere) emulado con QEMU multiplica el tiempo del build; se
       # agrega cuando haya quien lo instale.
-      - uses: docker/build-push-action@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64
-          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publicar:
+    name: publicar imagen etiquetada
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: imagen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Etiquetas
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
