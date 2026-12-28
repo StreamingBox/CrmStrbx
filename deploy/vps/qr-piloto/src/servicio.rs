@@ -1083,6 +1083,7 @@ fn destinatarios_estado(
             (seleccionados, StatusPrivacySetting::AllowList)
         }
         Mode::CLOSE_FRIENDS => return Err("status_audience_unsupported"),
+        _ => return Err("status_audience_unsupported"),
     };
 
     let mut unicos = HashSet::new();
