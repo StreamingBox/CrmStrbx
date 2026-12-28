@@ -12,7 +12,7 @@ use diesel::RunQueryDsl;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashSet, VecDeque},
     env, fs,
     io::{Read, Write},
     net::TcpStream,
@@ -32,6 +32,7 @@ use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
     InboundDurabilityHook, MessageId, ProfilePictureLookup, ProfilePictureRequest,
     ProfilePictureTarget, ProfilePictureType, SendOptions, SendRequest, client::Client, prelude::*,
+    StatusPrivacySetting, StatusSendOptions,
 };
 use whatsapp_rust_sqlite_storage::{SqliteDatabase, SqliteDatabaseConfig};
 use zeroize::Zeroizing;
@@ -1016,6 +1017,255 @@ struct EnvioArchivo {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvioEstado {
+    account_id: String,
+    kind: String,
+    text: Option<String>,
+    background_argb: Option<u32>,
+    mime_type: Option<String>,
+    caption: Option<String>,
+    data_base64: Option<String>,
+    thumbnail_base64: Option<String>,
+    duration_seconds: Option<u32>,
+    candidate_recipients: Vec<String>,
+}
+
+fn jid_estado(valor: &str) -> Option<whatsapp_rust::Jid> {
+    let jid = valor.parse::<whatsapp_rust::Jid>().ok()?;
+    (jid.is_pn() || jid.is_lid()).then(|| jid.to_non_ad())
+}
+
+fn destinatarios_estado(
+    audiencia: &wa::sync_action_value::StatusPrivacyAction,
+    candidatos: &[String],
+) -> Result<(Vec<whatsapp_rust::Jid>, StatusPrivacySetting), &'static str> {
+    use wa::sync_action_value::status_privacy_action::StatusDistributionMode as Mode;
+
+    let modo = audiencia
+        .mode
+        .ok_or("status_audience_unknown")?
+        .as_known()
+        .ok_or("status_audience_unsupported")?;
+    let candidatos: HashSet<String> = candidatos
+        .iter()
+        .filter_map(|valor| jid_destino(valor).map(|jid| jid.to_non_ad().to_string()))
+        .collect();
+    let (lista, privacidad): (Vec<String>, StatusPrivacySetting) = match modo {
+        Mode::CONTACTS => (
+            candidatos.into_iter().collect(),
+            StatusPrivacySetting::Contacts,
+        ),
+        Mode::ALLOW_LIST => (
+            audiencia.user_jid.clone(),
+            StatusPrivacySetting::AllowList,
+        ),
+        Mode::DENY_LIST => {
+            let excluidos: HashSet<String> = audiencia
+                .user_jid
+                .iter()
+                .filter_map(|valor| jid_estado(valor).map(|jid| jid.to_string()))
+                .collect();
+            (
+                candidatos.into_iter().filter(|jid| !excluidos.contains(jid)).collect(),
+                StatusPrivacySetting::DenyList,
+            )
+        }
+        Mode::CUSTOM_LIST => {
+            let seleccionados: Vec<String> = audiencia
+                .custom_lists
+                .iter()
+                .filter(|lista| lista.is_selected == Some(true))
+                .flat_map(|lista| lista.user_jid.iter().cloned())
+                .collect();
+            if seleccionados.is_empty() {
+                return Err("status_audience_empty");
+            }
+            (seleccionados, StatusPrivacySetting::AllowList)
+        }
+        Mode::CLOSE_FRIENDS => return Err("status_audience_unsupported"),
+        _ => return Err("status_audience_unsupported"),
+    };
+
+    let mut unicos = HashSet::new();
+    let destinatarios: Vec<_> = lista
+        .iter()
+        .filter_map(|valor| jid_estado(valor))
+        .filter(|jid| unicos.insert(jid.to_string()))
+        .collect();
+    if destinatarios.is_empty() {
+        return Err("status_audience_empty");
+    }
+    if destinatarios.len() > 10_000 {
+        return Err("status_audience_too_large");
+    }
+    Ok((destinatarios, privacidad))
+}
+
+async fn publicar_estado(
+    State(servicio): State<Servicio>,
+    headers: HeaderMap,
+    Json(envio): Json<EnvioEstado>,
+) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({"error":"unauthorized"})),
+        )
+            .into_response();
+    }
+    if servicio.observacion || envio.account_id != *servicio.cuenta
+        || envio.candidate_recipients.len() > 10_000
+        || envio.caption.as_ref().is_some_and(|texto| texto.chars().count() > 700)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({"error":"invalid_status"})),
+        )
+            .into_response();
+    }
+    let client = servicio.sesion.lock().await.client.clone();
+    let Some(client) = client.filter(|client| {
+        client.is_session_ready() && numero_conectado(client, &servicio.linea)
+    }) else {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"line_not_ready"})),
+        )
+            .into_response();
+    };
+    let Some(audiencia) = client.status().audience() else {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"status_audience_unknown"})),
+        )
+            .into_response();
+    };
+    let (destinatarios, privacidad) =
+        match destinatarios_estado(&audiencia, &envio.candidate_recipients) {
+            Ok(valor) => valor,
+            Err(error) => {
+                let status = if error == "status_audience_too_large" {
+                    StatusCode::PAYLOAD_TOO_LARGE
+                } else {
+                    StatusCode::CONFLICT
+                };
+                return (status, Json(serde_json::json!({"error":error}))).into_response();
+            }
+        };
+    let opciones = StatusSendOptions::default().with_privacy(privacidad);
+    let fondo = envio.background_argb.unwrap_or(0xFF1E6E4F);
+    let resultado = tokio::time::timeout(Duration::from_secs(90), async {
+        match envio.kind.as_str() {
+            "text" => {
+                let texto = envio.text.as_deref().map(str::trim).unwrap_or("");
+                if texto.is_empty() || texto.chars().count() > 700 {
+                    anyhow::bail!("invalid_status_text");
+                }
+                client.status().send_text(
+                    texto,
+                    fondo,
+                    wa::message::extended_text_message::FontType::SYSTEM,
+                    &destinatarios,
+                    opciones,
+                )
+                .await
+                .map_err(anyhow::Error::from)
+            }
+            "image" | "video" => {
+                let Some(tipo) = envio.mime_type.as_deref() else {
+                    anyhow::bail!("invalid_status_media")
+                };
+                let Some(data) = envio.data_base64.as_deref() else {
+                    anyhow::bail!("invalid_status_media")
+                };
+                let Some(thumbnail) = envio.thumbnail_base64.as_deref() else {
+                    anyhow::bail!("invalid_status_media")
+                };
+                let bytes = BASE64
+                    .decode(data)
+                    .map_err(|_| anyhow::anyhow!("invalid_status_media"))?;
+                let miniatura = BASE64
+                    .decode(thumbnail)
+                    .map_err(|_| anyhow::anyhow!("invalid_status_media"))?;
+                if bytes.is_empty()
+                    || bytes.len() as u64 > MAX_ARCHIVO_BYTES
+                    || miniatura.is_empty()
+                    || miniatura.len() > 256 * 1024
+                {
+                    anyhow::bail!("invalid_status_media");
+                }
+                match envio.kind.as_str() {
+                    "image" if tipo == "image/jpeg" => {
+                        let upload = client
+                            .upload(bytes, MediaType::Image, Default::default())
+                            .await?;
+                        client
+                            .status()
+                            .send_image(
+                                upload,
+                                miniatura,
+                                envio.caption.as_deref(),
+                                &destinatarios,
+                                opciones,
+                            )
+                            .await
+                            .map_err(anyhow::Error::from)
+                    }
+                    "video"
+                        if (tipo == "video/mp4" || tipo == "video/3gpp")
+                            && envio
+                                .duration_seconds
+                                .is_some_and(|segundos| (1..=90).contains(&segundos)) =>
+                    {
+                        let upload = client
+                            .upload(bytes, MediaType::Video, Default::default())
+                            .await?;
+                        client
+                            .status()
+                            .send_video(
+                                upload,
+                                miniatura,
+                                envio.duration_seconds.unwrap_or_default(),
+                                envio.caption.as_deref(),
+                                &destinatarios,
+                                opciones,
+                            )
+                            .await
+                            .map_err(anyhow::Error::from)
+                    }
+                    _ => anyhow::bail!("invalid_status_media"),
+                }
+            }
+            _ => anyhow::bail!("invalid_status_kind"),
+        }
+    })
+    .await;
+    match resultado {
+        Ok(Ok(enviado)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "messageId": enviado.message_id.as_str(),
+                "recipientsCount": destinatarios.len()
+            })),
+        )
+            .into_response(),
+        Ok(Err(error)) if error.to_string().starts_with("invalid_status") => {
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(serde_json::json!({"error":"invalid_status"})),
+            )
+                .into_response()
+        }
+        _ => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error":"status_send_unconfirmed"})),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Reaccion {
     account_id: String,
     remote_jid: String,
@@ -1384,6 +1634,7 @@ pub async fn servir() -> Result<()> {
         .route("/stop", post(desconectar))
         .route("/send", post(enviar))
         .route("/send-media", post(enviar_archivo))
+        .route("/send-status", post(publicar_estado))
         .route("/react", post(reaccionar))
         .route("/mark-read", post(marcar_leido))
         .route("/profile-picture", post(foto_perfil))

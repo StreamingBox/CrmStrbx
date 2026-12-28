@@ -69,7 +69,7 @@ function serviceConfig(accountId?: string) {
 }
 
 export async function callWhatsappRust<T>(
-  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react" | "/mark-read" | "/profile-picture",
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/send-status" | "/react" | "/mark-read" | "/profile-picture",
   method: "GET" | "POST",
   body?: unknown,
   accountId?: string
@@ -90,12 +90,26 @@ export async function callWhatsappRust<T>(
       cache: "no-store",
       // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
       // como fallido un mensaje que sí termina entregándose.
-      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" || path === "/mark-read" ? 30_000 : path === "/profile-picture" ? 12_000 : 5_000),
+      signal: AbortSignal.timeout(path === "/send-media" || path === "/send-status" ? 100_000 : path === "/send" || path === "/react" || path === "/mark-read" ? 30_000 : path === "/profile-picture" ? 12_000 : 5_000),
     });
   } catch {
     throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
   }
   if (!response.ok) {
+    if (path === "/send-status") {
+      const payload = await response.json().catch(() => null) as { error?: unknown } | null;
+      const code = typeof payload?.error === "string" ? payload.error : "";
+      const message = code === "status_audience_unknown"
+        ? "WhatsApp todavía no sincroniza la privacidad de estados de esta línea. Abre WhatsApp en el teléfono y vuelve a intentar."
+        : code === "status_audience_empty"
+          ? "No hay destinatarios disponibles dentro de la privacidad actual de estados."
+          : code === "status_audience_unsupported"
+            ? "La privacidad de estados está en «Mejores amigos», que esta línea aún no permite publicar desde el CRM."
+            : code === "line_not_ready"
+              ? "La línea de WhatsApp ya no está conectada. Actualiza la página e intenta de nuevo."
+              : "WhatsApp no pudo publicar el estado. Revisa la conexión de la línea e intenta de nuevo.";
+      throw new WhatsappRustError(message);
+    }
     throw new WhatsappRustError(
       response.status === 401
         ? "No se pudo autenticar el servicio de la línea."
@@ -178,6 +192,27 @@ export async function sendWhatsappRustMedia(input: {
   const parsed = z.object({ messageId: z.string().min(1) }).safeParse(result);
   if (!parsed.success) throw new WhatsappRustError("El servicio no confirmó el envío del archivo.");
   return confirmarEnvio(input.accountId, envio, parsed.data.messageId);
+}
+
+export async function publishWhatsappRustStatus(input: {
+  accountId: string;
+  kind: "text" | "image" | "video";
+  candidateRecipients: string[];
+  text?: string;
+  backgroundArgb?: number;
+  mimeType?: string;
+  caption?: string;
+  dataBase64?: string;
+  thumbnailBase64?: string;
+  durationSeconds?: number;
+}): Promise<{ messageId: string; recipientsCount: number }> {
+  const result = await callWhatsappRust<unknown>("/send-status", "POST", input, input.accountId);
+  const parsed = z.object({
+    messageId: z.string().min(1),
+    recipientsCount: z.number().int().positive().max(10_000),
+  }).safeParse(result);
+  if (!parsed.success) throw new WhatsappRustError("WhatsApp no confirmó la publicación del estado.");
+  return parsed.data;
 }
 
 const snapshotSchema = z.object({

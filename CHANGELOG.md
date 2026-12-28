@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.35 — Publicar estados desde WhatsApp
+
+- Agrega en Ajustes → WhatsApp un compositor para publicar estados de texto, foto y video desde líneas conectadas con WhatsApp-Rust.
+- Usa conversaciones individuales existentes en la línea y respeta la privacidad de estados sincronizada desde el teléfono; si la privacidad no está disponible o no es compatible, detiene la publicación.
+- Procesa fotos en el navegador y limita los archivos a 16 MB; acepta videos de hasta 90 segundos.
+
 ## 1.11.34 — Fotos de perfil en líneas sin Chromium
 
 - Recupera desde la sesión WhatsApp-Rust las fotos de perfil que faltan o cuyo archivo local ya no está disponible.
