@@ -38,7 +38,7 @@
     "libphonenumber-js": "^1.13.19",
     "lucide-react": "^0.469.0",
     "mysql2": "^3.27.0",
-    "nanoid": "^5.1.16",
+    "nanoid": "^6.0.2",
     "next": "^15.5.31",
     "qrcode": "1.5.4",
     "react": "^19.3.1",
