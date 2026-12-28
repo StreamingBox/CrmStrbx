@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.33 — Compatibilidad del esquema de autenticación
+
+- Agrega `invitation.createdAt`, requerido por la validación del adaptador Drizzle de Better Auth 1.7.32.
+- La migración es aditiva y asigna una fecha predeterminada a invitaciones existentes; no modifica usuarios ni sesiones.
+
 ## 1.11.32 — Actualización de seguridad
 
 - Actualiza Next.js, React, Better Auth, MySQL y el resto de dependencias directas compatibles; corrige dependencias transitivas vulnerables con overrides compatibles.

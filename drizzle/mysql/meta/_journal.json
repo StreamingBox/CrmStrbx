@@ -211,6 +211,13 @@
       "when": 1797084373165,
       "tag": "0029_irene_agent_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1798488132782,
+      "tag": "0030_auth_invitation_created_at",
+      "breakpoints": true
     }
   ]
 }
