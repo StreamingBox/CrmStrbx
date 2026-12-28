@@ -59,7 +59,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.31",
-    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "playwright": "^1.66.1",
     "postcss": "^8.5.35",
     "postgres": "^3.4.12",
