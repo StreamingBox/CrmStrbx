@@ -29,7 +29,10 @@ use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::media::{self, AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
 use whatsapp_rust::upload::UploadResponse;
 use whatsapp_rust::waproto::whatsapp as wa;
-use whatsapp_rust::{InboundDurabilityHook, MessageId, SendOptions, SendRequest, client::Client, prelude::*};
+use whatsapp_rust::{
+    InboundDurabilityHook, MessageId, ProfilePictureLookup, ProfilePictureRequest,
+    ProfilePictureTarget, ProfilePictureType, SendOptions, SendRequest, client::Client, prelude::*,
+};
 use whatsapp_rust_sqlite_storage::{SqliteDatabase, SqliteDatabaseConfig};
 use zeroize::Zeroizing;
 
@@ -524,6 +527,82 @@ async fn observacion_auditoria(State(servicio): State<Servicio>, headers: Header
     }
     let registros: Vec<_> = servicio.auditoria.lock().await.iter().cloned().collect();
     (StatusCode::OK, Json(registros)).into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConsultaFotoPerfil {
+    #[serde(rename = "remoteJid")]
+    remote_jid: String,
+}
+
+#[derive(Serialize)]
+struct ResultadoFotoPerfil {
+    url: Option<String>,
+}
+
+fn jid_para_foto(value: &str) -> Option<Jid> {
+    let valido = value
+        .strip_suffix("@s.whatsapp.net")
+        .is_some_and(|id| (7..=15).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()))
+        || value
+            .strip_suffix("@lid")
+            .is_some_and(|id| (1..=30).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()));
+    valido.then(|| value.parse::<Jid>().ok()).flatten()
+}
+
+async fn foto_perfil(
+    State(servicio): State<Servicio>,
+    headers: HeaderMap,
+    Json(consulta): Json<ConsultaFotoPerfil>,
+) -> impl IntoResponse {
+    if !autorizar(&headers, &servicio.token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ResultadoFotoPerfil { url: None }),
+        )
+            .into_response();
+    }
+    let Some(jid) = jid_para_foto(&consulta.remote_jid) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ResultadoFotoPerfil { url: None }),
+        )
+            .into_response();
+    };
+    let client = servicio.sesion.lock().await.client.clone();
+    let Some(client) = client.filter(|client| client.is_session_ready()) else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(ResultadoFotoPerfil { url: None }),
+        )
+            .into_response();
+    };
+    let resultado = client
+        .pictures()
+        .lookup(
+            ProfilePictureRequest::new(
+                ProfilePictureTarget::Contact(&jid),
+                ProfilePictureType::Preview,
+            )
+            .timeout(Some(Duration::from_secs(8))),
+        )
+        .await;
+    match resultado {
+        Ok(ProfilePictureLookup::Found(picture)) => (
+            StatusCode::OK,
+            Json(ResultadoFotoPerfil {
+                url: Some(picture.url),
+            }),
+        )
+            .into_response(),
+        Ok(_) => (StatusCode::OK, Json(ResultadoFotoPerfil { url: None })).into_response(),
+        Err(_) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ResultadoFotoPerfil { url: None }),
+        )
+            .into_response(),
+    }
 }
 
 async fn conectar(State(servicio): State<Servicio>, headers: HeaderMap) -> impl IntoResponse {
@@ -1307,6 +1386,7 @@ pub async fn servir() -> Result<()> {
         .route("/send-media", post(enviar_archivo))
         .route("/react", post(reaccionar))
         .route("/mark-read", post(marcar_leido))
+        .route("/profile-picture", post(foto_perfil))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(servicio.clone());
     let listener = TcpListener::bind("0.0.0.0:8080").await?;

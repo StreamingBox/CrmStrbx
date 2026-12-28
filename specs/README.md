@@ -60,6 +60,7 @@ completo del producto.**
 | `095-idempotencia-ventas-streaming-box` | Ciclo completo | Venta y renovación reanudables entre API externa, entrega WhatsApp y seguimiento CRM |
 | `098-sincronizar-lectura-whatsapp` | Ligero | Marcar leído en la Bandeja sincroniza los recibos con la sesión WhatsApp de origen y deja pendiente el CRM si WhatsApp no confirma |
 | `099-auth-esquema-invitaciones` | Ciclo completo | Declara `invitation.createdAt` para Better Auth 1.7.32 y agrega la columna con migración aditiva, conservando usuarios y sesiones |
+| `100-fotos-perfil-whatsapp-rust` | Ligero | Recuperación bajo demanda de fotos ausentes en chats Rust; caché privada CRM y fallback a iniciales, sin migración |
 
 Los tres carriles —ciclo completo, ligero y exento— están definidos en el
 [Principio VI de la constitución](../.specify/memory/constitution.md). El

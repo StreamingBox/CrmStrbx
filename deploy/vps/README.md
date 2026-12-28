@@ -190,6 +190,10 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Fotos de perfil en líneas sin Chromium — 1.11.34
+
+Al desplegar `1.11.34`, reconstruye la app y la imagen `strbx-rust` desde el mismo release, y recrea solo la app y los conectores `whatsapp-2` y `whatsapp-4` (más el piloto si está activo). Los servicios consultan las fotos a petición y el CRM las guarda en su volumen privado. **Conserva los volúmenes `/datos` de los conectores:** ahí viven las sesiones QR cifradas. No se necesita migración de MariaDB.
+
 ### Enrutamiento de recibos de lectura — 1.11.31
 
 Al marcar conversaciones leídas, la app identifica el conector migrado por el
