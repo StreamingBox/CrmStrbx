@@ -11,7 +11,9 @@ añade `Content-Security-Policy` mínima (`object-src 'none'`, `base-uri 'self'`
 y `frame-ancestors 'none'`), `X-Frame-Options`, `X-Content-Type-Options`,
 `Referrer-Policy` y HSTS. HSTS se limita al host actual, sin `includeSubDomains`.
 
-Dependabot revisa semanalmente npm, Cargo, GitHub Actions y las imágenes Docker.
+Dependabot revisa semanalmente npm, Cargo, GitHub Actions y las imágenes Docker,
+con siete días de enfriamiento para actualizaciones de versión (las actualizaciones
+de seguridad no se retrasan).
 El CI falla ante vulnerabilidades críticas de runtime, y audita Cargo en cada
 PR. `pnpm audit --prod` reporta tres advisories altos: dos de `extract-zip`,
 cuya función se reemplazó por un parche local que rechaza extraer archivos, y

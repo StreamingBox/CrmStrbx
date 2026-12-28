@@ -7,6 +7,7 @@
 - Añade encabezados HTTP contra MIME sniffing, framing externo, filtración de referrer y objetos embebidos; fuerza HTTPS en visitas posteriores.
 - Fija las GitHub Actions por SHA, limita el permiso de publicación GHCR al job que publica tags y agrega auditorías de npm y Rust al CI.
 - Actualiza serde_json y dependencias del conector Rust; agrega actualizaciones semanales de Dependabot.
+- Aplica siete días de enfriamiento a las actualizaciones de versión de Dependabot; las alertas de seguridad no se retrasan.
 - Mantiene bloqueada por parche local la extracción ZIP vulnerable de Puppeteer; npm sigue reportando dos avisos de `extract-zip` aunque esa operación se rechaza antes de escribir archivos.
 
 ## 1.11.31 — Enrutamiento de lectura en líneas migradas
