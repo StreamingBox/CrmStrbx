@@ -1587,6 +1587,7 @@ mod pruebas {
         assert!(!id_lectura_valido("id_con_guion_bajo"));
         assert_eq!(chat.to_string(), mismo_chat.to_string());
         assert_ne!(chat.to_string(), otro_chat.to_string());
+    }
 }
 
 pub async fn servir() -> Result<()> {
