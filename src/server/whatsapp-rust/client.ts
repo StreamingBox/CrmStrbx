@@ -69,7 +69,7 @@ function serviceConfig(accountId?: string) {
 }
 
 export async function callWhatsappRust<T>(
-  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react" | "/mark-read",
+  path: "/status" | "/connect" | "/stop" | "/send" | "/send-media" | "/react" | "/mark-read" | "/profile-picture",
   method: "GET" | "POST",
   body?: unknown,
   accountId?: string
@@ -90,7 +90,7 @@ export async function callWhatsappRust<T>(
       cache: "no-store",
       // El servicio espera hasta 25 s a WhatsApp; cortar antes puede marcar
       // como fallido un mensaje que sí termina entregándose.
-      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" || path === "/mark-read" ? 30_000 : 5_000),
+      signal: AbortSignal.timeout(path === "/send-media" ? 100_000 : path === "/send" || path === "/react" || path === "/mark-read" ? 30_000 : path === "/profile-picture" ? 12_000 : 5_000),
     });
   } catch {
     throw new WhatsappRustError("El servicio de la línea sin Chromium no responde.");
@@ -103,6 +103,21 @@ export async function callWhatsappRust<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+/** Consulta una foto desde la sesión Rust; la URL se cachea en el CRM antes de mostrarse. */
+export async function getWhatsappRustProfilePictureUrl(input: {
+  accountId: string;
+  remoteJid: string;
+}): Promise<string | null> {
+  const result = await callWhatsappRust<unknown>("/profile-picture", "POST", {
+    remoteJid: input.remoteJid,
+  }, input.accountId);
+  const parsed = z.object({ url: z.string().url().nullable() }).safeParse(result);
+  if (!parsed.success) {
+    throw new WhatsappRustError("El servicio devolvió una foto de perfil inválida.");
+  }
+  return parsed.data.url;
 }
 
 /** Sincroniza el leído en WhatsApp y emite los recibos de los mensajes pendientes. */

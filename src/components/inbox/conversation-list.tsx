@@ -1004,6 +1004,7 @@ export function ConversationList({
                       <ContactAvatar
                         name={c.contact.name}
                         seed={c.contact.id}
+                        contactId={c.contact.id}
                         photoUrl={c.contact.profilePhotoUrl}
                         size="lg"
                       />

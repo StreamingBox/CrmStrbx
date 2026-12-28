@@ -174,11 +174,13 @@ export async function cacheWhatsappProfilePicture(input: {
   identity: string;
   phone: string | null;
   url: string | undefined;
+  /** Repara un asset local perdido aunque WhatsApp conserve la misma URL. */
+  force?: boolean;
 }): Promise<boolean> {
   if (!input.url || !input.identity) return false;
   const hash = createHash("sha256").update(input.url).digest("hex");
   const contact = await findContact(input);
-  if (!contact || contact.profilePhotoHash === hash) return false;
+  if (!contact || (!input.force && contact.profilePhotoHash === hash)) return false;
 
   const picture = await downloadWhatsappProfilePicture(input.url);
   if (!picture) return false;

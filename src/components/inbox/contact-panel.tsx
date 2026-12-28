@@ -254,6 +254,7 @@ export function ContactPanel({
             <ContactAvatar
               name={conversation.contact.name}
               seed={conversation.contact.id}
+              contactId={conversation.contact.id}
               photoUrl={conversation.contact.profilePhotoUrl}
               size="md"
             />

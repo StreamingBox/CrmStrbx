@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.34 — Fotos de perfil en líneas sin Chromium
+
+- Recupera desde la sesión WhatsApp-Rust las fotos de perfil que faltan o cuyo archivo local ya no está disponible.
+- Conserva las fotos en el almacenamiento privado del CRM y muestra iniciales si WhatsApp no permite consultar una foto.
+- La recuperación ocurre al mostrarse el contacto y no escanea ni descarga fotos de todos los chats al conectar.
+
 ## 1.11.33 — Compatibilidad del esquema de autenticación
 
 - Agrega `invitation.createdAt`, requerido por la validación del adaptador Drizzle de Better Auth 1.7.32.

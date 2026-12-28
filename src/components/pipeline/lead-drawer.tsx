@@ -140,6 +140,7 @@ export function LeadDrawer({
               <ContactAvatar
                 name={lead.contact.name}
                 seed={lead.contact.id}
+                contactId={lead.contact.id}
                 photoUrl={lead.contact.profilePhotoUrl}
                 size="md"
               />

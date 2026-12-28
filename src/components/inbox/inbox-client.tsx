@@ -1013,6 +1013,7 @@ export function InboxClient({
                 <ContactAvatar
                   name={selected.contact.name}
                   seed={selected.contact.id}
+                  contactId={selected.contact.id}
                   photoUrl={selected.contact.profilePhotoUrl}
                   size="md"
                 />
