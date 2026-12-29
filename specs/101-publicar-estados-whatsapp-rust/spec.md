@@ -1,6 +1,6 @@
 # Publicar estados de WhatsApp desde el CRM
 
-**Carril:** ligero. **Versión:** 1.11.35. **Fecha:** 2026-12-28.
+**Carril:** ligero. **Versión:** 1.11.36. **Fecha:** 2026-12-28.
 
 ## Necesidad
 
@@ -11,9 +11,16 @@ en WhatsApp.
 
 ## Comportamiento
 
-- En Ajustes → WhatsApp, el administrador selecciona una línea QR conectada y
-  publica texto, foto o video. El CRM no envía el contenido como mensajes
-  individuales.
+- En Ajustes → WhatsApp, el administrador selecciona una o varias líneas QR
+  conectadas y publica texto, foto o video desde todas en una sola acción. Las
+  líneas conectadas aparecen seleccionadas por defecto; se pueden desmarcar.
+  El CRM no envía el contenido como mensajes individuales.
+- Se admiten las sesiones WhatsApp Web y WhatsApp-Rust. Web delega la audiencia
+  en la privacidad configurada dentro de esa sesión. Rust deriva candidatos de
+  chats individuales del CRM y aplica la privacidad sincronizada con WhatsApp.
+- Cada línea devuelve su propio resultado. Si un lote publica solo en algunas,
+  quedan seleccionadas únicamente las que no confirmaron, para reducir el
+  riesgo de volver a publicar donde sí funcionó.
 - Para la audiencia «Mis contactos», el CRM usa como candidatos los contactos
   individuales con conversación real en esa línea. Excluye grupos, contactos
   personales del sistema y chats de prueba.
@@ -26,7 +33,8 @@ en WhatsApp.
 - Las fotos se convierten a JPEG en el navegador. Los archivos pesan hasta
   16 MB; los videos aceptados duran hasta 90 segundos. No se guardan en el
   historial de mensajes del CRM.
-- Solo owner/admin puede publicar. Las líneas desconectadas no permiten enviar.
+- Solo owner/admin puede publicar. Las líneas desconectadas y las líneas Rust
+  sin un servicio configurado no permiten enviar.
 
 ## Fuera de alcance
 

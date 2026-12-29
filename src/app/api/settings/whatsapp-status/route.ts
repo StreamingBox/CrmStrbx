@@ -10,26 +10,46 @@ import {
   whatsappRustAccountConfigured,
   WhatsappRustError,
 } from "@/server/whatsapp-rust/client";
-import { listWhatsappWebAccounts, getWhatsappWebAccount } from "@/server/whatsapp-web/accounts";
+import {
+  listWhatsappWebAccounts,
+  getWhatsappWebAccount,
+} from "@/server/whatsapp-web/accounts";
+import {
+  publishWhatsappWebStatus,
+  whatsappWebEnabled,
+  whatsappWebSnapshot,
+} from "@/server/whatsapp-web/client";
 
 export const dynamic = "force-dynamic";
 
+const accountIdSchema = z.string().regex(/^waweb_[a-z0-9]+$/);
 const estadoSchema = z.object({
-  accountId: z.string().regex(/^waweb_[a-z0-9]+$/),
+  accountIds: z.array(accountIdSchema).min(1).max(10).refine(
+    (ids) => new Set(ids).size === ids.length,
+    "No repitas líneas de WhatsApp."
+  ),
   kind: z.enum(["text", "image", "video"]),
   text: z.string().trim().max(700).optional(),
   backgroundArgb: z.number().int().min(0).max(0xffff_ffff).optional(),
   mimeType: z.string().max(120).optional(),
   caption: z.string().max(700).optional(),
-  dataBase64: z.string().max(24 * 1024 * 1024).optional(),
+  dataBase64: z.string().max(23_000_000).optional(),
   thumbnailBase64: z.string().max(350_000).optional(),
   durationSeconds: z.number().int().min(1).max(90).optional(),
 }).strict().superRefine((body, ctx) => {
   if (body.kind === "text" && !body.text?.trim()) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "Escribe el estado." });
   }
-  if (body.kind !== "text" && (!body.mimeType || !body.dataBase64 || !body.thumbnailBase64)) {
-    ctx.addIssue({ code: "custom", path: ["dataBase64"], message: "Adjunta el archivo y su vista previa." });
+  if (body.kind !== "text") {
+    if (!body.dataBase64 || !body.thumbnailBase64) {
+      ctx.addIssue({ code: "custom", path: ["dataBase64"], message: "Adjunta el archivo y su vista previa." });
+    }
+    const mimeValido = body.kind === "image"
+      ? body.mimeType === "image/jpeg"
+      : body.mimeType === "video/mp4" || body.mimeType === "video/3gpp";
+    if (!mimeValido) {
+      ctx.addIssue({ code: "custom", path: ["mimeType"], message: "El formato del estado no es compatible." });
+    }
   }
   if (body.kind === "video" && !body.durationSeconds) {
     ctx.addIssue({ code: "custom", path: ["durationSeconds"], message: "No se pudo leer la duración del video." });
@@ -66,19 +86,36 @@ async function candidatosDeLaLinea(organizationId: string, accountId: string): P
 
 export const GET = withAuth(async (session) => {
   const records = await listWhatsappWebAccounts(session.organizationId);
-  const lines = await Promise.all(records.filter((record) =>
-    record.connector === "rust" && whatsappRustAccountConfigured(record.id, record.phone)
-  ).map(async (record) => {
-    const [snapshot, candidates] = await Promise.all([
-      getWhatsappRustSnapshot(record.id).catch(() => null),
-      candidatosDeLaLinea(session.organizationId, record.id),
-    ]);
+  const lines = await Promise.all(records.map(async (record) => {
+    if (record.connector === "rust") {
+      if (!whatsappRustAccountConfigured(record.id, record.phone)) {
+        return {
+          id: record.id,
+          label: record.label,
+          phone: record.phone,
+          connector: record.connector,
+          state: "not_configured",
+          error: "El servicio sin Chromium de esta línea aún no está configurado.",
+        };
+      }
+      const snapshot = await getWhatsappRustSnapshot(record.id).catch(() => null);
+      return {
+        id: record.id,
+        label: record.label,
+        phone: record.phone,
+        connector: record.connector,
+        state: snapshot?.state ?? "disconnected",
+      };
+    }
+
+    const snapshot = whatsappWebSnapshot(record.id, record.phone);
     return {
       id: record.id,
       label: record.label,
       phone: record.phone,
-      state: snapshot?.state ?? "disconnected",
-      candidates: candidates.length,
+      connector: record.connector,
+      state: snapshot.state,
+      ...(snapshot.error ? { error: snapshot.error } : {}),
     };
   }));
   return Response.json({ lines });
@@ -90,23 +127,42 @@ export const POST = withAuth(async (session, req: Request) => {
   }
   const body = await parseBody(req, estadoSchema);
   if (!body.ok) return body.response;
-  const account = await getWhatsappWebAccount(session.organizationId, body.data.accountId);
-  if (!account || account.connector !== "rust" || !whatsappRustAccountConfigured(account.id, account.phone)) {
-    return apiError(404, "line_not_found", "No se encontró una línea WhatsApp sin Chromium configurada.");
-  }
-  const snapshot = await getWhatsappRustSnapshot(account.id).catch(() => null);
-  if (snapshot?.state !== "ready") {
-    return apiError(409, "line_not_ready", "La línea debe estar conectada para publicar un estado.");
-  }
-  const candidateRecipients = await candidatosDeLaLinea(session.organizationId, account.id);
-  try {
-    const result = await publishWhatsappRustStatus({ ...body.data, candidateRecipients });
-    return Response.json({ ok: true, ...result });
-  } catch (error) {
-    return apiError(
-      502,
-      "status_publish_failed",
-      error instanceof WhatsappRustError ? error.message : "No se pudo publicar el estado en WhatsApp."
-    );
-  }
+  const { accountIds, ...contenido } = body.data;
+  const results = await Promise.all(accountIds.map(async (accountId) => {
+    try {
+      const account = await getWhatsappWebAccount(session.organizationId, accountId);
+      if (!account) throw new Error("No se encontró esta línea en la organización.");
+      if (account.connector === "rust") {
+        if (!whatsappRustAccountConfigured(account.id, account.phone)) {
+          throw new Error("El servicio sin Chromium de esta línea no está configurado.");
+        }
+        const snapshot = await getWhatsappRustSnapshot(account.id).catch(() => null);
+        if (snapshot?.state !== "ready") throw new Error("Esta línea ya no está conectada. Actualiza la lista.");
+        const candidateRecipients = await candidatosDeLaLinea(session.organizationId, account.id);
+        const result = await publishWhatsappRustStatus({ ...contenido, accountId, candidateRecipients });
+        return { accountId, label: account.label, ok: true, recipientsCount: result.recipientsCount };
+      }
+
+      if (!whatsappWebEnabled()) throw new Error("El transporte WhatsApp Web no está habilitado en el servidor.");
+      if (whatsappWebSnapshot(account.id, account.phone).state !== "ready") {
+        throw new Error("Esta línea ya no está conectada. Actualiza la lista.");
+      }
+      await publishWhatsappWebStatus({ ...contenido, organizationId: session.organizationId, accountId });
+      return { accountId, label: account.label, ok: true };
+    } catch (error) {
+      return {
+        accountId,
+        ok: false,
+        error: error instanceof WhatsappRustError || error instanceof Error
+          ? error.message
+          : "WhatsApp no confirmó la publicación en esta línea.",
+      };
+    }
+  }));
+
+  return Response.json({
+    results,
+    successCount: results.filter((result) => result.ok).length,
+    failureCount: results.filter((result) => !result.ok).length,
+  });
 });

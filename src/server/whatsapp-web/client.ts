@@ -1545,6 +1545,58 @@ export async function sendWhatsappWebContact(input: {
   });
 }
 
+/** Publica un estado desde una sesión Chromium conectada. WhatsApp aplica la
+ * audiencia que el propietario configuró para esa línea en su teléfono. */
+export async function publishWhatsappWebStatus(input: {
+  organizationId: string;
+  accountId: string;
+  kind: "text" | "image" | "video";
+  text?: string;
+  backgroundArgb?: number;
+  mimeType?: string;
+  caption?: string;
+  dataBase64?: string;
+}): Promise<string> {
+  const current = runtime(input.accountId);
+  if (current.organizationId !== input.organizationId) {
+    throw new Error("La sesión de WhatsApp no pertenece a esta organización");
+  }
+  const account = await getWhatsappWebAccount(input.organizationId, input.accountId);
+  if (!account || account.connector !== "web") {
+    throw new Error("Esta línea no usa una sesión WhatsApp Web compatible");
+  }
+  const client = readyClient(input.accountId);
+  if (input.kind === "text") {
+    const argb = input.backgroundArgb ?? 0xff174b85;
+    const backgroundColor = `#${(argb & 0x00ff_ffff).toString(16).padStart(6, "0")}`;
+    return sendWebMessage(current, client, "status@broadcast", input.text ?? "", {
+      sendSeen: false,
+      waitUntilMsgSent: true,
+      extra: { backgroundColor, fontStyle: 0 },
+    });
+  }
+
+  const mimeType = input.mimeType ?? "";
+  const allowedMimeTypes = input.kind === "image"
+    ? new Set(["image/jpeg"])
+    : new Set(["video/mp4", "video/3gpp"]);
+  const encoded = input.dataBase64 ?? "";
+  if (!allowedMimeTypes.has(mimeType) || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    throw new Error("El archivo del estado no tiene un formato válido");
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.length === 0 || bytes.length > 16 * 1024 * 1024) {
+    throw new Error("El archivo del estado debe pesar hasta 16 MB");
+  }
+  const extension = input.kind === "image" ? "jpg" : mimeType === "video/3gpp" ? "3gp" : "mp4";
+  const media = new MessageMedia(mimeType, encoded, `estado.${extension}`, bytes.length);
+  return sendWebMessage(current, client, "status@broadcast", media, {
+    caption: input.caption?.trim() || undefined,
+    sendSeen: false,
+    waitUntilMsgSent: true,
+  });
+}
+
 type WebSendContent = Parameters<Client["sendMessage"]>[1];
 type WebSendOptions = Parameters<Client["sendMessage"]>[2];
 
