@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 export default function WhatsappSettingsPage() {
   return <>
-    {whatsappRustEnabled() ? <><WhatsappStatusPublisher /><WhatsappRustPilot /></> : null}
+    <WhatsappStatusPublisher />
+    {whatsappRustEnabled() ? <WhatsappRustPilot /> : null}
     <WhatsappWebWizard />
   </>;
 }

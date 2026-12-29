@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { ImagePlus, LoaderCircle, Send, Smartphone, Type, Video } from "lucide-react";
+import { Check, ImagePlus, LoaderCircle, RefreshCw, Send, Smartphone, Type, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-type Line = { id: string; label: string; phone: string | null; state: string; candidates: number };
+type Line = { id: string; label: string; phone: string | null; connector: "web" | "rust"; state: string; error?: string };
 type FilePayload = { dataBase64: string; thumbnailBase64: string; durationSeconds?: number };
+type PublishResult = { accountId: string; label?: string; ok: boolean; recipientsCount?: number; error?: string };
 
 const BACKGROUNDS = [
   { label: "Azul", value: 0xff174b85 },
@@ -92,7 +93,7 @@ async function miniaturaVideo(file: File): Promise<{ thumbnailBase64: string; du
 
 export function WhatsappStatusPublisher() {
   const [lines, setLines] = useState<Line[]>([]);
-  const [accountId, setAccountId] = useState("");
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
   const [kind, setKind] = useState<"text" | "image" | "video">("text");
   const [text, setText] = useState("");
   const [caption, setCaption] = useState("");
@@ -100,35 +101,54 @@ export function WhatsappStatusPublisher() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const selectedLine = useMemo(() => lines.find((line) => line.id === accountId) ?? null, [lines, accountId]);
+  const [results, setResults] = useState<PublishResult[]>([]);
+  const knownReadyLines = useRef(new Set<string>());
+  const selectedLines = useMemo(() => lines.filter((line) => selectedAccountIds.includes(line.id) && line.state === "ready"), [lines, selectedAccountIds]);
+  const readyLines = useMemo(() => lines.filter((line) => line.state === "ready"), [lines]);
   const previewUrl = useMemo(() => file ? URL.createObjectURL(file) : null, [file]);
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
-  useEffect(() => {
-    let active = true;
-    void fetch("/api/settings/whatsapp-status", { cache: "no-store" })
-      .then(async (response) => {
-        const payload = await response.json() as { lines?: Line[] };
-        if (!response.ok) throw new Error(mensajeError(payload));
-        if (!active) return;
-        const nextLines = payload.lines ?? [];
-        setLines(nextLines);
-        setAccountId(nextLines.find((line) => line.state === "ready")?.id ?? nextLines[0]?.id ?? "");
-      })
-      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "No se pudieron cargar las líneas."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+  const refreshLines = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const response = await fetch("/api/settings/whatsapp-status", { cache: "no-store" });
+      const payload = await response.json() as { lines?: Line[] };
+      if (!response.ok) throw new Error(mensajeError(payload));
+      const nextLines = payload.lines ?? [];
+      const newlyReady = nextLines.filter((line) => line.state === "ready" && !knownReadyLines.current.has(line.id)).map((line) => line.id);
+      const readyIds = new Set(nextLines.filter((line) => line.state === "ready").map((line) => line.id));
+      setLines(nextLines);
+      setSelectedAccountIds((current) => [
+        ...new Set([...current.filter((id) => readyIds.has(id)), ...newlyReady]),
+      ]);
+      knownReadyLines.current = readyIds;
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudieron cargar las líneas.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshLines();
+    const timer = window.setInterval(() => void refreshLines(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [refreshLines]);
 
   async function publish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedLine || selectedLine.state !== "ready") return;
+    if (selectedLines.length === 0) return;
     setBusy(true);
     setError(null);
     setSuccess(null);
+    setResults([]);
+    let requestStarted = false;
     try {
       let media: FilePayload | undefined;
       if (kind !== "text") {
@@ -144,11 +164,12 @@ export function WhatsappStatusPublisher() {
           media = { dataBase64, ...thumbnail };
         }
       }
+      requestStarted = true;
       const response = await fetch("/api/settings/whatsapp-status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accountId,
+          accountIds: selectedLines.map((line) => line.id),
           kind,
           ...(kind === "text" ? { text, backgroundArgb } : {
             mimeType: kind === "image" ? "image/jpeg" : file?.type,
@@ -157,40 +178,86 @@ export function WhatsappStatusPublisher() {
           }),
         }),
       });
-      const payload = await response.json() as { recipientsCount?: number };
+      const payload = await response.json() as { results?: PublishResult[]; successCount?: number; failureCount?: number };
       if (!response.ok) throw new Error(mensajeError(payload));
-      setSuccess(`Estado publicado en WhatsApp. Se incluyeron ${payload.recipientsCount ?? 0} destinatarios; la visibilidad final depende de la privacidad y contactos de esa línea.`);
+      const nextResults = payload.results ?? [];
+      const succeeded = nextResults.filter((result) => result.ok);
+      const failed = nextResults.filter((result) => !result.ok);
+      setResults(nextResults);
+      setSelectedAccountIds(failed.map((result) => result.accountId));
+      if (failed.length === 0) {
+        setSuccess(`Estado publicado desde ${succeeded.length} línea${succeeded.length === 1 ? "" : "s"}.`);
+      } else if (succeeded.length > 0) {
+        setError(`Se publicó desde ${succeeded.length} línea${succeeded.length === 1 ? "" : "s"}; ${failed.length} no confirmaron. Quedaron seleccionadas solo las que fallaron para evitar duplicados.`);
+      } else {
+        setError("Ninguna línea confirmó la publicación. Revisa los resultados por línea antes de volver a intentarlo.");
+      }
       setText("");
       setCaption("");
       setFile(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo publicar el estado.");
+      if (requestStarted) setSelectedAccountIds([]);
+      const message = reason instanceof Error ? reason.message : "No se pudo publicar el estado.";
+      setError(requestStarted
+        ? `${message} Revisa los estados de WhatsApp antes de intentar de nuevo para evitar duplicados.`
+        : message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function toggleLine(accountId: string) {
+    setSelectedAccountIds((current) => current.includes(accountId)
+      ? current.filter((id) => id !== accountId)
+      : [...current, accountId]);
   }
 
   return (
     <Card className="mb-6 max-w-3xl">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5" /> Publicar estado de WhatsApp</CardTitle>
-        <CardDescription>Publica texto, foto o video desde una línea conectada sin Chromium.</CardDescription>
+        <CardDescription>Publica el mismo texto, foto o video desde varias líneas conectadas en una sola acción.</CardDescription>
       </CardHeader>
       <CardContent>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">Seleccionadas {selectedLines.length} de {readyLines.length} líneas conectadas</p>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={refreshing} onClick={() => void refreshLines()}>
+              <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Actualizar líneas
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={readyLines.length === 0} onClick={() => setSelectedAccountIds(readyLines.map((line) => line.id))}>
+              <Check className="mr-2 h-4 w-4" /> Seleccionar todas
+            </Button>
+          </div>
+        </div>
         {loading ? <p className="text-sm text-muted-foreground">Consultando líneas…</p> : null}
-        {!loading && lines.length === 0 ? <p className="text-sm text-muted-foreground">No hay líneas WhatsApp sin Chromium configuradas.</p> : null}
+        {!loading && lines.length === 0 ? <p className="text-sm text-muted-foreground">No hay líneas WhatsApp vinculadas en esta organización.</p> : null}
         {lines.length > 0 ? (
           <form className="space-y-4" onSubmit={(event) => void publish(event)}>
-            <label className="block space-y-1.5 text-sm font-medium">
-              Línea de WhatsApp
-              <select className="h-10 w-full rounded-md border border-input bg-background px-3" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                {lines.map((line) => <option key={line.id} value={line.id} disabled={line.state !== "ready"}>{line.label} · +{line.phone ?? "sin número"} · {line.state === "ready" ? "Conectada" : "Desconectada"}</option>)}
-              </select>
-            </label>
+            <div className="space-y-2" aria-label="Líneas donde publicar el estado">
+              {lines.map((line) => {
+                const ready = line.state === "ready";
+                const checked = selectedAccountIds.includes(line.id) && ready;
+                return (
+                  <label key={line.id} className={`flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 ${ready ? "hover:bg-muted/60" : "cursor-not-allowed opacity-65"}`}>
+                    <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={checked} disabled={!ready || busy} onChange={() => toggleLine(line.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        <Smartphone className="h-4 w-4 shrink-0" /> {line.label}
+                        <span className="text-xs text-muted-foreground">+{line.phone ?? "sin número"}</span>
+                        <span className="text-xs text-muted-foreground">· {line.connector === "rust" ? "Sin Chromium" : "WhatsApp Web"}</span>
+                      </span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {ready ? "Conectada · recibirá el estado" : line.error ?? (line.state === "not_configured" ? "Servicio sin Chromium no configurado" : "No conectada")}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
 
             <div className="rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
-              El CRM toma como candidatos los contactos con conversación en esta línea. WhatsApp aplica la privacidad de estados que ya tienes configurada en el teléfono.
-              {selectedLine ? <span className="mt-1 block">Contactos disponibles en el CRM: {selectedLine.candidates}.</span> : null}
+              Una sola publicación envía el mismo estado desde todas las líneas seleccionadas. La privacidad configurada en cada WhatsApp determina quién puede verlo.
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -223,11 +290,21 @@ export function WhatsappStatusPublisher() {
               </div>
             )}
 
-            <Button type="submit" disabled={busy || !selectedLine || selectedLine.state !== "ready" || (kind === "text" ? !text.trim() : !file)}>
+            <Button type="submit" disabled={busy || selectedLines.length === 0 || (kind === "text" ? !text.trim() : !file)}>
               {busy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              {busy ? "Publicando…" : "Publicar estado"}
+              {busy ? `Publicando en ${selectedLines.length} líneas…` : `Publicar en ${selectedLines.length} línea${selectedLines.length === 1 ? "" : "s"}`}
             </Button>
           </form>
+        ) : null}
+        {results.length > 0 ? (
+          <ul className="mt-4 space-y-2" aria-label="Resultado por línea">
+            {results.map((result) => (
+              <li key={result.accountId} className={`rounded-md border p-3 text-sm ${result.ok ? "border-success/40" : "border-destructive/40"}`}>
+                <span className="font-medium">{result.label ?? lines.find((line) => line.id === result.accountId)?.label ?? "Línea WhatsApp"}</span>
+                {result.ok ? <span className="ml-2 text-success">Publicado{typeof result.recipientsCount === "number" ? ` · ${result.recipientsCount} destinatarios` : ""}</span> : <span className="ml-2 text-destructive">{result.error ?? "No confirmado"}</span>}
+              </li>
+            ))}
+          </ul>
         ) : null}
         {error ? <p className="mt-3 text-sm text-destructive" role="alert">{error}</p> : null}
         {success ? <p className="mt-3 text-sm text-success-text" role="status">{success}</p> : null}

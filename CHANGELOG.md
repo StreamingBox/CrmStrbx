@@ -1,5 +1,11 @@
 # Cambios de Strbx CRM
 
+## 1.11.36 — Publicar estados desde varias líneas
+
+- Permite seleccionar y publicar el mismo estado desde todas las líneas WhatsApp conectadas, incluidas sesiones WhatsApp Web y sin Chromium.
+- Preselecciona las líneas conectadas, actualiza su estado periódicamente y muestra el resultado de cada publicación por separado.
+- Conserva en cada línea la privacidad de estados configurada en WhatsApp; si el lote queda parcial, selecciona solo las líneas que no confirmaron.
+
 ## 1.11.35 — Publicar estados desde WhatsApp
 
 - Agrega en Ajustes → WhatsApp un compositor para publicar estados de texto, foto y video desde líneas conectadas con WhatsApp-Rust.
