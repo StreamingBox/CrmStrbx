@@ -30,8 +30,15 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
   const organizationId = await resolveInstanceOrg();
   if (!organizationId) return apiError(503, "organization_unavailable", "El CRM no está listo.");
+  let accountId = "desconocida";
+  let etapa = "cuenta";
+  let grupo = false;
+  let conAdjunto = false;
   try {
     const data = body.data;
+    accountId = data.accountId;
+    grupo = data.remoteJid.endsWith("@g.us");
+    conAdjunto = Boolean(data.media);
     if (data.accountId === "waweb_rust_pilot" ? !piloto : !migradas) return apiError(401, "unauthorized", "No autorizado");
     const account = data.accountId === "waweb_rust_pilot"
       ? await getOrCreateWhatsappRustPilotAccount(organizationId)
@@ -40,7 +47,8 @@ export async function POST(req: Request) {
       (data.accountId !== "waweb_rust_pilot" && !lineaWhatsappRustConfigurada(account.id, account.phone))) {
       return apiError(403, "line_not_enabled", "La línea no está habilitada.");
     }
-    const group = data.remoteJid.endsWith("@g.us");
+    etapa = "identidad";
+    const group = grupo;
     const digits = data.remoteJid.endsWith("@s.whatsapp.net")
       ? data.remoteJid.slice(0, -"@s.whatsapp.net".length) : data.phone ?? null;
     const phone = !group && digits ? normalizeMx(digits) : null;
@@ -71,12 +79,19 @@ export async function POST(req: Request) {
     const common = { organizationId, whatsappWebAccountId: account.id, identity, waMessageId,
       type: data.media?.kind ?? "text", text: data.text, media, replyTo,
       timestamp: String(data.timestamp), historicalSync: data.historical ?? false };
+    etapa = "persistencia";
     if (data.fromMe) await ingestManualOutboundMessage(common);
     else await ingestInboundMessage({ ...common, senderName: data.senderName.trim() || null,
       requireAvailableMedia: Boolean(media) });
     return Response.json({ ok: true });
-  } catch {
-    console.error("[whatsapp-rust] no se pudo guardar un mensaje");
+  } catch (error) {
+    console.error("[whatsapp-rust] no se pudo guardar un mensaje", {
+      accountId,
+      etapa,
+      grupo,
+      conAdjunto,
+      errorType: error instanceof Error ? error.name : "desconocido",
+    });
     return apiError(503, "inbound_unavailable", "El CRM no pudo guardar el mensaje.");
   }
 }

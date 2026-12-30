@@ -1,5 +1,12 @@
 # Cambios de Strbx CRM
 
+## 1.11.37 — Línea sin Chromium en operación normal
+
+- La línea +57 324 776 0836 conserva sus chats y ventas y usa el flujo normal del CRM, sin las restricciones de texto individual de la prueba inicial.
+- Recibe grupos y archivos compatibles; habilita respuestas citadas, mensajes estructurados, reacciones y las automatizaciones configuradas para cada conversación.
+- El servicio Rust inicia la sesión persistente automáticamente al levantar el contenedor, evitando que la línea quede desconectada después de un reinicio.
+- Configuración deja de presentar la línea como piloto y describe sus capacidades actuales.
+
 ## 1.11.36 — Publicar estados desde varias líneas
 
 - Permite seleccionar y publicar el mismo estado desde todas las líneas WhatsApp conectadas, incluidas sesiones WhatsApp Web y sin Chromium.

@@ -28,7 +28,7 @@ async function responseFor(organizationId: string, canControl: boolean) {
     return Response.json({
       enabled: true,
       canControl,
-      account: { id: WHATSAPP_RUST_PILOT_ACCOUNT_ID, label: "WhatsApp sin Chromium · Piloto", phone: WHATSAPP_RUST_PILOT_PHONE },
+      account: { id: WHATSAPP_RUST_PILOT_ACCOUNT_ID, label: "WhatsApp sin Chromium", phone: WHATSAPP_RUST_PILOT_PHONE },
       state: status.state,
       qrDataUrl,
       error: status.error,
@@ -37,7 +37,7 @@ async function responseFor(organizationId: string, canControl: boolean) {
     return Response.json({
       enabled: false,
       canControl,
-      account: { id: WHATSAPP_RUST_PILOT_ACCOUNT_ID, label: "WhatsApp sin Chromium · Piloto", phone: WHATSAPP_RUST_PILOT_PHONE },
+      account: { id: WHATSAPP_RUST_PILOT_ACCOUNT_ID, label: "WhatsApp sin Chromium", phone: WHATSAPP_RUST_PILOT_PHONE },
       state: "disconnected",
       qrDataUrl: null,
       error: error instanceof WhatsappRustError

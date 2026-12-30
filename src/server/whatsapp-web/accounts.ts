@@ -14,13 +14,13 @@ export async function listWhatsappWebAccounts(organizationId: string) {
     .orderBy(schema.whatsappWebAccount.createdAt, schema.whatsappWebAccount.id);
 }
 
-/** Crea una sola fila estable para la línea experimental, sin arrancar sesión. */
+/** Conserva la fila estable de la línea Rust y sus conversaciones históricas. */
 export async function getOrCreateWhatsappRustPilotAccount(organizationId: string) {
   const db = getDb();
   await db.insert(schema.whatsappWebAccount).ignore().values({
     id: WHATSAPP_RUST_PILOT_ACCOUNT_ID,
     organizationId,
-    label: "WhatsApp sin Chromium · Piloto",
+    label: "WhatsApp sin Chromium",
     phone: WHATSAPP_RUST_PILOT_PHONE,
     connector: "rust",
     autoConnect: false,
@@ -33,7 +33,7 @@ export async function getOrCreateWhatsappRustPilotAccount(organizationId: string
   )).limit(1);
   const account = rows[0];
   if (!account || account.phone !== WHATSAPP_RUST_PILOT_PHONE) {
-    throw new Error("La cuenta del piloto WhatsApp no coincide con la línea autorizada");
+    throw new Error("La cuenta WhatsApp sin Chromium no coincide con la línea autorizada");
   }
   return account;
 }

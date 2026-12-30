@@ -10,11 +10,11 @@ describe("migración de líneas QR", () => {
     expect(citaParaRust(id, "Hola")).toEqual({ id: "ABC123", fromMe: false, participant: "573001234567@c.us", text: "Hola" });
     expect(jidParaWeb("573001234567@s.whatsapp.net")).toBe("573001234567@c.us");
   });
-  it("acepta grupos y ecos solo en líneas migradas", () => {
+  it("acepta grupos en líneas Rust de operación normal", () => {
     const input = { accountId: "waweb_abc", remoteJid: "123456@g.us", waMessageId: "ABC123",
       senderName: "Participante", timestamp: 1800000000, text: "Hola", fromMe: false };
     expect(whatsappRustInboundSchema.safeParse(input).success).toBe(true);
-    expect(whatsappRustInboundSchema.safeParse({ ...input, accountId: "waweb_rust_pilot" }).success).toBe(false);
+    expect(whatsappRustInboundSchema.safeParse({ ...input, accountId: "waweb_rust_pilot" }).success).toBe(true);
   });
   it("admite ubicaciones estructuradas y exige sus datos", () => {
     const input = { accountId: "waweb_abc", remoteJid: "573001234567@s.whatsapp.net", waMessageId: "ABC123",

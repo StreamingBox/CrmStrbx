@@ -10,7 +10,7 @@ const base = {
   text: null,
 };
 
-describe("ingesta de archivos del piloto WhatsApp Rust", () => {
+describe("ingesta de mensajes WhatsApp Rust", () => {
   it("acepta una identidad LID sin confundirla con un teléfono", () => {
     expect(whatsappRustInboundSchema.parse({
       ...base, remoteJid: "123456789012345@lid", text: "Hola",
@@ -20,7 +20,7 @@ describe("ingesta de archivos del piloto WhatsApp Rust", () => {
     }).success).toBe(true);
     expect(whatsappRustInboundSchema.safeParse({
       ...base, remoteJid: "123456789@g.us", text: "Hola",
-    }).success).toBe(false);
+    }).success).toBe(true);
   });
   it("acepta el mensaje de texto del conector anterior durante la actualización", () => {
     expect(whatsappRustInboundSchema.parse({ ...base, text: "Hola" }).media).toBeNull();

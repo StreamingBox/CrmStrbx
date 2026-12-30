@@ -37,6 +37,7 @@ services:
       WHATSAPP_RUST_CRM_TOKEN: ${WHATSAPP_RUST_CRM_TOKEN:-}
       WHATSAPP_RUST_CRM_URL: http://app:3000/api/internal/whatsapp-rust/inbound
       WHATSAPP_RUST_PHONE: "573247760836"
+      WHATSAPP_RUST_AUTOSTART: "on"
     volumes:
       - /srv/strbx/data/crm/whatsapp-rust:/datos
       - /srv/strbx/sites/crm/whatsapp-rust/sesion.key:/datos/sesion.key:ro

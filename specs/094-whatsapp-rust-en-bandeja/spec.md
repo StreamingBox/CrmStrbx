@@ -1,5 +1,11 @@
 # 094 — Línea WhatsApp Rust desde la Bandeja
 
+## Estado vigente — línea de operación normal (CRM 1.11.37)
+
+La línea +57 324 776 0836 dejó de operar con las restricciones de la prueba inicial. Conserva su ID interno para mantener el historial existente y usa el flujo normal de la Bandeja: automatizaciones configuradas, mensajes entrantes y salientes, grupos, archivos de hasta 16 MiB, ubicaciones, contactos, reacciones, lectura y respuestas citadas. El servicio inicia la sesión persistente al arrancar; si WhatsApp pide una nueva vinculación, Configuración muestra el QR.
+
+Las secciones iniciales de este documento registran el alcance histórico de la primera prueba. Sus límites de texto individual, atención manual y conexión a demanda ya no describen el comportamiento vigente.
+
 ## Ampliación 1.10.140
 
 El piloto recibe y presenta imágenes, audios, videos, documentos y stickers

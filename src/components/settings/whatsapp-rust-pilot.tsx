@@ -28,7 +28,7 @@ function apiErrorMessage(payload: unknown): string {
   return "No se pudo cambiar el estado.";
 }
 
-export function WhatsappRustPilot() {
+export function WhatsappRustLine() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export function WhatsappRustPilot() {
       setSnapshot(data);
       setError(data.error);
     } else {
-      setError("No se pudo consultar la línea piloto.");
+      setError("No se pudo consultar la línea WhatsApp.");
     }
     setLoading(false);
   }, []);
@@ -95,7 +95,7 @@ export function WhatsappRustPilot() {
         <div className="rounded-md border border-success-soft bg-success-tint p-3 text-sm text-success-text">
           <div className="flex gap-2">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>Esta línea usa las automatizaciones activas del CRM: agente, saludo, aviso de ausencia, códigos y recordatorios. Procesa mensajes individuales de texto; grupos y archivos siguen fuera del piloto.</p>
+            <p>Esta línea usa el flujo habitual del CRM: agente, saludos, avisos, códigos y recordatorios. Recibe y envía mensajes, grupos, archivos de hasta 16 MB, stickers, ubicaciones, contactos, reacciones y respuestas citadas.</p>
           </div>
         </div>
         {loading ? <p className="text-sm text-muted-foreground">Consultando el estado de la línea…</p> : null}
