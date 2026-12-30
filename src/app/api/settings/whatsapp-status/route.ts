@@ -4,6 +4,7 @@ import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
+import { whatsappStatusAccountIdsSchema } from "@/server/whatsapp-status-validation";
 import {
   getWhatsappRustSnapshot,
   publishWhatsappRustStatus,
@@ -13,6 +14,7 @@ import {
 import {
   listWhatsappWebAccounts,
   getWhatsappWebAccount,
+  WHATSAPP_RUST_PILOT_ACCOUNT_ID,
 } from "@/server/whatsapp-web/accounts";
 import {
   publishWhatsappWebStatus,
@@ -22,12 +24,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const accountIdSchema = z.string().regex(/^waweb_[a-z0-9]+$/);
 const estadoSchema = z.object({
-  accountIds: z.array(accountIdSchema).min(1).max(10).refine(
-    (ids) => new Set(ids).size === ids.length,
-    "No repitas líneas de WhatsApp."
-  ),
+  accountIds: whatsappStatusAccountIdsSchema,
   kind: z.enum(["text", "image", "video"]),
   text: z.string().trim().max(700).optional(),
   backgroundArgb: z.number().int().min(0).max(0xffff_ffff).optional(),
@@ -84,6 +82,10 @@ async function candidatosDeLaLinea(organizationId: string, accountId: string): P
   return [...new Set(rows.map((row) => destinatario(row.identity, row.phone)).filter((value): value is string => Boolean(value)))];
 }
 
+function etiquetaDeLinea(accountId: string, stored: string): string {
+  return accountId === WHATSAPP_RUST_PILOT_ACCOUNT_ID ? "WhatsApp sin Chromium" : stored;
+}
+
 export const GET = withAuth(async (session) => {
   const records = await listWhatsappWebAccounts(session.organizationId);
   const lines = await Promise.all(records.map(async (record) => {
@@ -91,7 +93,7 @@ export const GET = withAuth(async (session) => {
       if (!whatsappRustAccountConfigured(record.id, record.phone)) {
         return {
           id: record.id,
-          label: record.label,
+          label: etiquetaDeLinea(record.id, record.label),
           phone: record.phone,
           connector: record.connector,
           state: "not_configured",
@@ -101,7 +103,7 @@ export const GET = withAuth(async (session) => {
       const snapshot = await getWhatsappRustSnapshot(record.id).catch(() => null);
       return {
         id: record.id,
-        label: record.label,
+        label: etiquetaDeLinea(record.id, record.label),
         phone: record.phone,
         connector: record.connector,
         state: snapshot?.state ?? "disconnected",
@@ -111,7 +113,7 @@ export const GET = withAuth(async (session) => {
     const snapshot = whatsappWebSnapshot(record.id, record.phone);
     return {
       id: record.id,
-      label: record.label,
+      label: etiquetaDeLinea(record.id, record.label),
       phone: record.phone,
       connector: record.connector,
       state: snapshot.state,
@@ -140,7 +142,7 @@ export const POST = withAuth(async (session, req: Request) => {
         if (snapshot?.state !== "ready") throw new Error("Esta línea ya no está conectada. Actualiza la lista.");
         const candidateRecipients = await candidatosDeLaLinea(session.organizationId, account.id);
         const result = await publishWhatsappRustStatus({ ...contenido, accountId, candidateRecipients });
-        return { accountId, label: account.label, ok: true, recipientsCount: result.recipientsCount };
+        return { accountId, label: etiquetaDeLinea(account.id, account.label), ok: true, recipientsCount: result.recipientsCount };
       }
 
       if (!whatsappWebEnabled()) throw new Error("El transporte WhatsApp Web no está habilitado en el servidor.");
@@ -148,7 +150,7 @@ export const POST = withAuth(async (session, req: Request) => {
         throw new Error("Esta línea ya no está conectada. Actualiza la lista.");
       }
       await publishWhatsappWebStatus({ ...contenido, organizationId: session.organizationId, accountId });
-      return { accountId, label: account.label, ok: true };
+      return { accountId, label: etiquetaDeLinea(account.id, account.label), ok: true };
     } catch (error) {
       return {
         accountId,

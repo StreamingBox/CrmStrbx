@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.38 — Publicación de estados desde la línea sin Chromium
+
+- Acepta el identificador histórico de la línea +57 324 776 0836 al publicar estados con varias líneas seleccionadas.
+- Muestra esa línea como «WhatsApp sin Chromium», sin el rótulo histórico «Piloto».
+
 ## 1.11.37 — Línea sin Chromium en operación normal
 
 - La línea +57 324 776 0836 conserva sus chats y ventas y usa el flujo normal del CRM, sin las restricciones de texto individual de la prueba inicial.
