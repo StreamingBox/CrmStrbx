@@ -1497,11 +1497,15 @@ fn linea_autorizada(linea: &str, cuenta: &str, observacion: bool) -> bool {
         ))
 }
 
+fn servicio_completo(observacion: bool) -> bool {
+    !observacion
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::{
         campos_rechazados_crm, clave_reaccion, id_lectura_valido, id_reaccion_valido,
-        jid_destino, linea_autorizada, validar_sticker,
+        jid_destino, linea_autorizada, servicio_completo, validar_sticker,
     };
 
     #[test]
@@ -1553,8 +1557,14 @@ mod pruebas {
     }
 
     #[test]
-    fn el_piloto_conserva_su_configuracion() {
+    fn la_linea_asignada_conserva_su_identidad_estable() {
         assert!(linea_autorizada("573247760836", "waweb_rust_pilot", false));
+    }
+
+    #[test]
+    fn la_linea_conectada_al_crm_usa_el_flujo_completo() {
+        assert!(servicio_completo(false));
+        assert!(!servicio_completo(true));
     }
 
     #[test]
@@ -1619,7 +1629,7 @@ pub async fn servir() -> Result<()> {
         linea: Arc::new(linea),
         cuenta: Arc::new(cuenta.clone()),
         observacion,
-        extendido: !observacion && cuenta != CUENTA_CRM,
+        extendido: servicio_completo(observacion),
         envios: Arc::new(Mutex::new(VecDeque::new())),
         inicio: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
         recibidos: Arc::new(AtomicU64::new(0)),

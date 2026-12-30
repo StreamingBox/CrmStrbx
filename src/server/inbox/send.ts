@@ -320,7 +320,7 @@ async function prepareSend(
   // El nucleo no decide la politica: la consulta. WhatsApp exige plantilla
   // fuera de ventana; Instagram etiqueta y sigue; otro canal podria no tener
   // ventana en absoluto.
-  // 094: la línea piloto se resuelve por la cuenta ligada al hilo, aunque el
+  // La línea Rust se resuelve por la cuenta ligada al hilo, aunque el
   // transporte global de la instancia use Meta o Chromium para otras líneas.
   let linkedWhatsappAccount: Pick<typeof schema.whatsappWebAccount.$inferSelect, "id" | "phone" | "connector"> | null = null;
   if (row.conversation.channel === "whatsapp" && row.conversation.whatsappWebAccountId) {
@@ -344,7 +344,7 @@ async function prepareSend(
       const recipient = row.contact.isGroup
         ? whatsappWebGroupRecipient(true, row.contact.waIdentity)
         : whatsappWebIndividualRecipient(row.contact);
-      if (!recipient || (row.contact.isGroup && account.id === "waweb_rust_pilot")) {
+      if (!recipient) {
         throw new SendError("meta_error", "Este chat no tiene un destino compatible con la línea.");
       }
       if (isWhatsappWebManualOnly(account.id, account.phone) && !canSendOnManualWhatsappLine({
@@ -632,11 +632,8 @@ export async function sendText(input: {
 
   let replyTo: NonNullable<Parameters<typeof persistOutbound>[0]["replyTo"]> | null = null;
   if (input.replyToMessageId) {
-    if (target.whatsappWebAccountId === "waweb_rust_pilot") {
-      throw new SendError("reply_unavailable", "Las respuestas citadas no están disponibles en el piloto.");
-    }
     if (
-      !usesWhatsappWeb() ||
+      (!usesWhatsappWeb() && target.whatsappConnector !== "rust") ||
       target.conversation.channel !== "whatsapp" ||
       !target.whatsappWebAccountId
     ) {
@@ -992,19 +989,16 @@ export async function sendStructured(
     input.conversationId,
     input.organizationId
   );
-  if (target.whatsappConnector === "rust" && target.whatsappWebAccountId === "waweb_rust_pilot") {
-    throw new SendError("meta_error", "La línea piloto no admite mensajes estructurados.");
-  }
   // Ubicaciones y contactos son mensajes de WhatsApp: en los demás canales no
   // hay credenciales de WhatsApp que usar y Graph los rechazaría.
-  if (!target.credentials && !usesWhatsappWeb()) {
+  if (!target.credentials && !usesWhatsappWeb() && target.whatsappConnector !== "rust") {
     throw new SendError(
       "meta_error",
       "Este canal no admite ubicaciones ni contactos; manda el texto"
     );
   }
 
-  if (input.kind === "contacts" && usesWhatsappWeb() && input.contacts.length > 1) {
+  if (input.kind === "contacts" && (usesWhatsappWeb() || target.whatsappConnector === "rust") && input.contacts.length > 1) {
     throw new SendError(
       "meta_error",
       "En WhatsApp Web comparte una tarjeta de contacto por envío"

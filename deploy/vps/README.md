@@ -190,6 +190,44 @@ una entrega incierta queda para revisión, sin reenvío automático.
 
 ## Actualizar el CRM
 
+### Línea sin Chromium en operación normal — 1.11.37
+
+La línea **+57 324 776 0836** ya no se opera como piloto. El conector procesa
+el flujo normal del CRM y arranca su sesión persistente automáticamente. Para
+actualizar la app y el conector, conserva `/srv/strbx/data/crm/whatsapp-rust`
+y `/srv/strbx/sites/crm/whatsapp-rust/sesion.key`; no elimines ni recrees esos
+datos. No se requiere migración de MariaDB ni un nuevo QR si el estado tras el
+despliegue queda `ready`.
+
+```bash
+cd /opt/strbx/releases/strbx-crm-v1.11.37
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust config --quiet
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust build \
+  --build-arg SOURCE_COMMIT=COMMIT_DEL_RELEASE app whatsapp-rust
+docker compose --env-file /opt/strbx/sites/crm/.env \
+  -f docker-compose.yml \
+  -f deploy/vps/crm/docker-compose.server.yml \
+  -f deploy/vps/crm/docker-compose.agent.yml \
+  -f deploy/vps/crm/docker-compose.whatsapp-migracion.yml \
+  --profile whatsapp-rust up -d --no-deps app whatsapp-rust
+curl -fsS https://crm.strbx.com.co/api/health
+```
+
+Verifica `/api/health` y el estado de `whatsapp-rust` (`ready`, teléfono
+esperado y sin QR). Si WhatsApp solicita vincular de nuevo, usa el QR de
+Configuración → WhatsApp; nunca borres el volumen de sesión para intentar
+recuperarla.
+
 ### Fotos de perfil en líneas sin Chromium — 1.11.34
 
 Al desplegar `1.11.34`, reconstruye la app y la imagen `strbx-rust` desde el mismo release, y recrea solo la app y los conectores `whatsapp-2` y `whatsapp-4` (más el piloto si está activo). Los servicios consultan las fotos a petición y el CRM las guarda en su volumen privado. **Conserva los volúmenes `/datos` de los conectores:** ahí viven las sesiones QR cifradas. No se necesita migración de MariaDB.

@@ -113,6 +113,12 @@ describe("puerta real de envío en atención manual", () => {
     await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Hola" })).rejects.toMatchObject({ code: "message_limit" });
     expect(state.send).not.toHaveBeenCalled();
   });
+  it("permite responder a grupos recibidos por la línea sin Chromium", async () => {
+    target({ accountId: "waweb_rust_pilot", accountPhone: "573247760836", accountConnector: "rust", isGroup: true });
+    await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Hola" })).resolves.toEqual({ messageId: "msg_sent" });
+    expect(state.rustSend).toHaveBeenCalledOnce();
+    expect(state.send).not.toHaveBeenCalled();
+  });
   it("la guarda también reconoce la línea por su teléfono si cambia el ID", async () => {
     target({ accountId: "otro_id" });
     await expect(sendText({ organizationId: "org", conversationId: "cv", text: "Bot", aiGenerated: true })).rejects.toMatchObject({ code: "message_limit" });

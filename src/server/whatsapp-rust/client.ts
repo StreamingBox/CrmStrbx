@@ -51,7 +51,7 @@ export function lineaWhatsappRustConfigurada(accountId: string, phone: string | 
   return Boolean(linea && phone?.replace(/\D/g, "") === linea.phone);
 }
 
-/** El panel comparte una lista para el piloto y las líneas migradas. */
+/** Valida las líneas Rust de producción sin exponer credenciales al navegador. */
 export function whatsappRustAccountConfigured(accountId: string, phone: string | null): boolean {
   return accountId === "waweb_rust_pilot"
     ? whatsappRustConfigured()

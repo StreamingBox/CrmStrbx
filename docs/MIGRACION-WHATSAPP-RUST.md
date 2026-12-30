@@ -6,6 +6,20 @@ Atender las líneas QR con el conector Rust, conservar su identidad dentro del C
 
 ## Producción
 
+### Estado vigente — línea sin Chromium en operación normal (CRM 1.11.37)
+
+La línea **+57 324 776 0836** ya no es un piloto. Usa el flujo normal del CRM
+para mensajes, automatizaciones y funciones compatibles del conector Rust. El
+servicio se inicia automáticamente con Compose (`WHATSAPP_RUST_AUTOSTART=on`)
+y conserva su sesión cifrada persistente en `/srv/strbx/data/crm/whatsapp-rust`.
+Al desplegar una versión que cambie el conector, reconstruye y recrea `app` y
+`whatsapp-rust` con el perfil `whatsapp-rust`; conserva el directorio `/datos`
+y `/srv/strbx/sites/crm/whatsapp-rust/sesion.key`. No hace falta volver a
+vincular mientras el estado de la sesión siga `ready`.
+
+Los apartados siguientes sobre piloto y límites de la prueba inicial son
+históricos; no describen el funcionamiento actual de la línea.
+
 Las versiones CRM 1.11.19 y posteriores configuran las cuentas migradas con `connector=rust` y reconexión automática. Las sesiones Rust se ejecutan en contenedores separados. La antigua sesión de WhatsApp Web solo se puede iniciar en modo histórico cuando `WHATSAPP_RUST_PREPARE=on`. No debe recibir mensajes ni hacer envíos al cliente durante esta etapa.
 
 La recuperación de chats guarda un checkpoint por cuenta bajo `/data/whatsapp-migration`. Cada chat se marca completo después de importar su historial. Si WhatsApp Web devuelve una página sin mensajes nuevos, incluso al repetir la última página en vez de devolverla vacía, la lectura llegó al límite disponible y se guarda el checkpoint. Los adjuntos históricos se recuperan en lotes con concurrencia acotada. El contador de no leídos es metadato auxiliar: si falla su actualización, no invalida el historial importado ni bloquea el checkpoint. Solo se considera terminada la lectura cuando `state=completed`, `errors=0` y `chatsProcessed=chatsFound` para cada cuenta.

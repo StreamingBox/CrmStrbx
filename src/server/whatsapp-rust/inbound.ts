@@ -54,9 +54,6 @@ export const whatsappRustInboundSchema = z.object({
     fromMe: z.boolean().optional(),
   }).strict().nullable().optional(),
 }).strict().superRefine((body, ctx) => {
-  if (body.accountId === "waweb_rust_pilot" && body.remoteJid.endsWith("@g.us")) {
-    ctx.addIssue({ code: "custom", path: ["remoteJid"], message: "El piloto no admite grupos" });
-  }
   if (body.accountId !== "waweb_rust_pilot" && !/^[a-zA-Z0-9-]{1,128}$/.test(body.waMessageId)) {
     ctx.addIssue({ code: "custom", path: ["waMessageId"], message: "Identificador nativo inválido" });
   }

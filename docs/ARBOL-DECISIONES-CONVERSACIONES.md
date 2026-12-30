@@ -76,7 +76,18 @@ Evidencia: comportamiento aprobado por el propietario para CRM 1.11.0.
 
 Evidencia: solicitud del propietario del 2026-12-10.
 
-## Reglas del piloto de WhatsApp sin Chromium
+## Línea WhatsApp sin Chromium en operación normal — CRM 1.11.37
+
+### +57 324 776 0836
+
+- Disparador: mensaje recibido por la sesión Rust de esta línea, individual o de grupo, con texto o archivo compatible.
+- Acción: guardar el evento en la Bandeja y aplicar las automatizaciones habilitadas para la conversación. Las respuestas, recordatorios y acciones manuales salen por la misma línea. Se admiten archivos de hasta 16 MiB, ubicaciones, contactos, stickers, reacciones, lectura y respuestas citadas.
+- Control de conexión: iniciar la sesión persistente automáticamente al levantar el contenedor. Si WhatsApp exige volver a vincular, mostrar el QR y esperar al administrador; no borrar el estado ni afectar otras líneas.
+- Controles: conservar pausa de contacto/chat, handoff, estado global de Irene, límites, exclusiones y reglas comerciales. Los grupos se guardan y se pueden atender manualmente; no se despacha al agente en grupos. Un mensaje que no se puede guardar no se confirma como recibido por el CRM.
+
+La limitación de línea individual y texto de la prueba inicial quedó retirada. Se conserva el identificador interno existente para no separar conversaciones, ventas ni recordatorios históricos.
+
+## Reglas históricas de la primera prueba sin Chromium
 
 ### Línea sin Chromium +57 324 776 0836 — candidato CRM 1.10.140
 
