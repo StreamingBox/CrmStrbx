@@ -1505,7 +1505,7 @@ fn servicio_completo(observacion: bool) -> bool {
 mod pruebas {
     use super::{
         campos_rechazados_crm, clave_reaccion, id_lectura_valido, id_reaccion_valido,
-        jid_destino, linea_autorizada, validar_sticker,
+        jid_destino, linea_autorizada, servicio_completo, validar_sticker,
     };
 
     #[test]
