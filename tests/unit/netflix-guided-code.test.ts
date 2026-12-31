@@ -46,7 +46,8 @@ vi.mock("@/server/streaming-box-codes/automation", () => ({
   StreamingBoxCodeAutomationError: Error,
 }));
 
-import { authorizeNetflixTemporaryGuide, deliverNetflixCode, isNetflixCodeKeyword, isNetflixTemporaryGuide } from "@/server/streaming-box-codes/delivery";
+import { authorizeNetflixTemporaryGuide, deliverNetflixCode, isNetflixCodeKeyword, isNetflixCodeRequestConfirmation, isNetflixTemporaryGuide } from "@/server/streaming-box-codes/delivery";
+import { netflixCodeRequestStatusText } from "@/lib/automation-status";
 
 const guide = `📺 Sigue estos pasos en tu TV para solucionarlo:
 
@@ -72,10 +73,25 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("autorización de Netflix en atención humana", () => {
-  it("exige que el cliente escriba la palabra exacta", () => {
+  it("mantiene el reconocimiento de la palabra CÓDIGO con puntuación", () => {
     expect(isNetflixCodeKeyword(" Código! ")).toBe(true);
     expect(isNetflixCodeKeyword("CO.DIGO")).toBe(false);
-    expect(isNetflixCodeKeyword("Dale ya")).toBe(false);
+  });
+
+  it.each([
+    "sí", "SI ✅", "ok", "Okay, por favor", "dale", "listo", "ya",
+    "hecho", "perfecto", "de una", "correcto", "ya lo solicité",
+    "ya solicité el código", "ya lo pedí", "ya envié el correo",
+    "ya me llegó el código", "sí, ya lo solicité ✅",
+  ])("reconoce una confirmación breve posterior a la guía: %s", (text) => {
+    expect(isNetflixCodeRequestConfirmation(text)).toBe(true);
+  });
+
+  it.each([
+    "gracias", "no", "no sé", "¿cuánto cuesta?", "necesito ayuda con Netflix",
+    "me pide código", "quiero renovar", "listo para comprar",
+  ])("no confunde una respuesta ajena con confirmación: %s", (text) => {
+    expect(isNetflixCodeRequestConfirmation(text)).toBe(false);
   });
 
   it("solo reconoce la guía completa que usa el administrador", () => {
@@ -118,6 +134,14 @@ describe("autorización de Netflix en atención humana", () => {
     }));
   });
 
+  it("acepta una confirmación afirmativa bajo la misma guía vigente", async () => {
+    mocks.reads[0] = [{ ...inbound, text: "Sí, ya lo solicité ✅" }];
+    mocks.reads.splice(4, 1, ["claim"], [{ phone: null }], [{ subscriptionId: 1, orderId: 2 }]);
+    const response = await deliverNetflixCode("org", "chat", "in");
+    expect(response.status).toBe(200);
+    expect(mocks.request).toHaveBeenCalledOnce();
+  });
+
   it("descarta el intento si cambió el turno antes de consultar al proveedor", async () => {
     mocks.token.mockResolvedValueOnce("12:8").mockResolvedValueOnce("13:8");
     expect((await deliverNetflixCode("org", "chat", "in")).status).toBe(409);
@@ -130,5 +154,15 @@ describe("autorización de Netflix en atención humana", () => {
     mocks.reads = [[inbound], []];
     expect((await deliverNetflixCode("org", "chat", "older")).status).toBe(409);
     expect(mocks.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("estado visible de la solicitud de código", () => {
+  it("distingue consulta en curso, envío confirmado y fallo", () => {
+    const createdAt = new Date("2026-11-19T17:00:00Z").toISOString();
+    expect(netflixCodeRequestStatusText({ status: "requesting", createdAt })).toContain("Todavía no se ha enviado");
+    expect(netflixCodeRequestStatusText({ status: "sent", createdAt })).toBe("Código de Netflix enviado al chat.");
+    expect(netflixCodeRequestStatusText({ status: "failed", createdAt })).toContain("requiere revisión");
+    expect(netflixCodeRequestStatusText({ status: "stalled", createdAt })).toContain("No cuentes con que el código llegó");
   });
 });

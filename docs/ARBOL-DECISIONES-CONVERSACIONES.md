@@ -5,12 +5,22 @@ comercial responde, qué respuesta rápida usa y cuándo deja el chat para atenc
 manual. Debe mantenerse junto con el código según la instrucción obligatoria de
 [`AGENTS.md`](../AGENTS.md).
 
-**Estado:** candidato CRM `1.11.8` / Irene `2.0.2-strbx-commercial.27` (2026-12-13).
-**Última actualización:** 2026-12-13
+**Estado:** candidato CRM `1.11.39` / Irene `2.0.2-strbx-commercial.27` (2026-12-30).
+**Última actualización:** 2026-12-30
 **Alcance:** conversaciones individuales de WhatsApp en todas las líneas
 conectadas, cuando el agente comercial está habilitado.
 El aviso manual «No disponible» es independiente de ese interruptor: no consulta
 al agente y no cambia su configuración.
+
+### Confirmación flexible y estado visible del código Netflix — CRM 1.11.39 / Irene 2.0.2-strbx-commercial.27
+
+- Disparador: el chat individual recibió la guía completa de Netflix enviada por el CRM en los últimos 30 minutos; luego el último mensaje del cliente dice «CÓDIGO» o confirma brevemente esa guía, por ejemplo «sí», «ok», «dale», «listo», «ya», «hecho», «perfecto», «de una», «ya lo solicité» o «ya envié el correo».
+- Acción: Irene llama la herramienta de códigos sin enviar otra respuesta. El CRM conserva todas las validaciones existentes: una suscripción Netflix vigente sin ambigüedad, línea elegible, control de la guía, candado de 30 días por pedido, solicitud única y entrega por el chat/línea de origen.
+- Límites: un «sí» u otra afirmación fuera de la guía no solicita un código. No se interpreta como confirmación una consulta, rechazo, agradecimiento suelto, mensaje ambiguo, soporte ni una mención de código. No aplica a otras plataformas, guías manuales, grupos ni sincronización histórica.
+- Estado para el operador: el panel de IA muestra en vivo «consultando» mientras el CRM consulta Streaming Box, «enviado» solo después de que WhatsApp confirme el envío, o «requiere revisión» si falla. Si sigue consultando más de dos minutos, indica que el envío no está confirmado. Nunca presenta el valor del código en ese estado.
+- Fallo: el CRM guarda silencio frente al cliente, mantiene el bloqueo de reintento y marca el chat para revisión; no promete entrega antes de confirmarla.
+
+Evidencia: solicitud del propietario del 2026-12-30.
 
 ### No responder con el modelo abierto si falta el árbol — candidato CRM 1.11.8 / Irene 2.0.2-strbx-commercial.27
 
@@ -838,6 +848,7 @@ márcala como retirada en el historial; no la borres sin dejar constancia.
 
 ## Historial
 
+| 2026-12-30 | Candidato `1.11.39` / Irene `2.0.2-strbx-commercial.27` | Permite confirmaciones naturales solo después de la guía Netflix completa y muestra al operador el estado consultando/enviado/revisión sin exponer el código. |
 | 2026-12-20 | `1.11.21` / Irene `2.0.2-strbx-commercial.28` | Restaura en código el saludo inicial con la pregunta de plataforma ya aprobada; evita duplicados y bloquea preguntas del modelo sin contexto comercial autorizado. |
 | 2026-12-13 | Candidato `1.11.8` / Irene `2.0.2-strbx-commercial.27` | Si falta el bloque del árbol comercial, no se abre el modelo; silencio y handoff interno. |
 | 2026-12-13 | Producción `1.11.7` / Irene `2.0.2-strbx-commercial.26`, commit `5986003` | Limita las respuestas a ramas e información aprobadas, bloquea ejemplos de plataformas no solicitadas, preguntas improvisadas y frases indirectas de revisión del dueño; ambigüedad sin rama aprobada queda en silencio y con handoff interno. |

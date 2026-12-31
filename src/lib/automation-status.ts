@@ -4,6 +4,9 @@ export const AUTOMATION_REASON_LABELS: Record<string, string> = {
   stock_unconfirmed: "Stock sin confirmar",
   netflix_guide: "Guía de Netflix autorizada para este chat",
   netflix_guide_used: "Autorización de la guía de Netflix utilizada",
+  netflix_code_requesting: "Irene está consultando el código de Netflix",
+  netflix_code_sent: "Código de Netflix enviado al chat",
+  netflix_code_failed: "No se pudo entregar el código de Netflix; requiere revisión",
   netflix_code_review: "Código de Netflix requiere revisión",
   policy_silent: "El turno se evaluó sin emitir otra respuesta (espera o repetición)",
   policy_reply: "El agente seleccionó una respuesta aprobada",
@@ -56,3 +59,13 @@ export function automationReasonLabel(reason: string): string {
 }
 
 export type AutomationEventDto = { kind: string; reason: string; actorId: string | null; createdAt: string };
+export type NetflixCodeRequestDto = { status: "requesting" | "sent" | "failed" | "stalled"; createdAt: string };
+
+export function netflixCodeRequestStatusText(request: NetflixCodeRequestDto): string {
+  switch (request.status) {
+    case "requesting": return "Irene está consultando el código de Netflix con Streaming Box. Todavía no se ha enviado al cliente.";
+    case "sent": return "Código de Netflix enviado al chat.";
+    case "failed": return "No se pudo entregar el código de Netflix. Este chat requiere revisión.";
+    case "stalled": return "La consulta lleva más de 2 minutos sin confirmar el envío. No cuentes con que el código llegó; revisa este chat.";
+  }
+}

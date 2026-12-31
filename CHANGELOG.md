@@ -1,5 +1,10 @@
 # Cambios de Strbx CRM
 
+## 1.11.39 — Confirmación flexible y estado visible de códigos Netflix
+
+- Después de la guía completa vigente del CRM, reconoce «CÓDIGO» y confirmaciones breves como «sí», «ok», «dale», «listo» o «ya lo solicité»; otras respuestas positivas fuera de esa guía no activan consultas.
+- La Bandeja muestra si Irene está consultando, si el código ya se envió o si la entrega falló y requiere revisión. Si la consulta sigue abierta por más de dos minutos, avisa que el envío no está confirmado. El estado nunca incluye el código.
+
 ## 1.11.38 — Publicación de estados desde la línea sin Chromium
 
 - Acepta el identificador histórico de la línea +57 324 776 0836 al publicar estados con varias líneas seleccionadas.
